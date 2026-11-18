@@ -4,9 +4,9 @@ type: entity
 owner: delegate
 status: current
 verified_at: 2026-11-18
-verify: "test -x bin/agent/gate.sh && test -x bin/agent/gate-all.sh && test -x bin/agent/audit.sh && test -x bin/agent/new-skill.sh && bash bin/agent/audit.sh >/dev/null && grep -q '^name: eyg-expressions' /home/chexxor/Git/eyg-skill-lab/skills/eyg-expressions/SKILL.md"
+verify: "test -x bin/agent/gate.sh && test -x bin/agent/gate-all.sh && test -x bin/agent/audit.sh && test -x bin/agent/new-skill.sh && bash bin/agent/audit.sh >/dev/null && grep -q '^name: eyg-expressions' /home/chexxor/Git/pi-eyg-expressions/skills/eyg-expressions/SKILL.md"
 confidence: high
-sources: [bin/agent/gate.sh, bin/agent/audit.sh, AGENTS.md, eyg_packages/overlay/skills.eyg, CONTRIBUTING.md, /home/chexxor/Git/eyg-skill-lab/skills/eyg-expressions/SKILL.md]
+sources: [bin/agent/gate.sh, bin/agent/audit.sh, AGENTS.md, eyg_packages/overlay/skills.eyg, CONTRIBUTING.md, ../pi-eyg-expressions/skills/eyg-expressions/SKILL.md]
 supersedes: null
 superseded_by: null
 ---
@@ -21,9 +21,12 @@ path for overlay agents, and Pi reads the same path for its own skill discovery.
 skill written once is therefore available to both. Seven exist in this tree as of 2026-11-18
 (eyg-run, eyg-test, gleam-gate, effect-change, snapshot-review, note-keeping, fork-sync); two
 are deliberately unwritten until first contact. `eyg-expressions` is no longer in this tree: it
-is developed and published from its own workspace, `/home/chexxor/Git/eyg-skill-lab/skills/eyg-expressions`, so
-this repository's overlay agents do not see it until that package is installed here - a skill
-outside `.agents/skills/` is invisible to `skills.eyg`, which reads only the in-tree path.
+is developed and published from its own workspace, `/home/chexxor/Git/pi-eyg-expressions/skills/eyg-expressions`,
+so this repository's overlay agents do not see it until that package is installed here - a skill
+outside `.agents/skills/` is invisible to `skills.eyg`, which reads only the in-tree path. That
+workspace was renamed on 2026-11-18 from `~/Git/eyg-skill-lab` to the pi-package naming (`pi-eyg-expressions`);
+the fixture worktree of this repository that it measures lives inside it, so a rename has to be
+followed by `git -C ~/Git/eyg-lang worktree repair <new path>` (its `docs/world/traps.md`, trap-14).
 
 `bin/agent/` holds the executable half:
 

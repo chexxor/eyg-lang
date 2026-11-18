@@ -34,7 +34,7 @@ frontmatter, so a skill written for one is a skill available to the other.
 | fork-sync | before starting work, and before opening a PR |
 
 `eyg-expressions` is published from its own workspace,
-`/home/chexxor/Git/eyg-skill-lab/skills/eyg-expressions/`, so it is not under `.agents/skills/`
+`/home/chexxor/Git/pi-eyg-expressions/skills/eyg-expressions/`, so it is not under `.agents/skills/`
 here; the other seven rows are, and `eyg_packages/overlay/skills.eyg` only reads that in-tree path.
 
 Two skills are deliberately not written yet: `hub-publish` (write it the first

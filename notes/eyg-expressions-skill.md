@@ -28,8 +28,10 @@ thing that keeps a reference from drifting into fiction.
 
 ## The package lives outside the language repository (2026-11-18)
 
-`~/Git/eyg-skill-lab/` is a git repo of its own: the skill (`skills/eyg-expressions/`), the eval
-harness (`instrument/`), the records (`evals/`), and `docs/world/` claims with verify commands.
+`~/Git/pi-eyg-expressions/` (renamed that same day from `~/Git/eyg-skill-lab`, and named like a
+pi package so `package.json` `name` matches the directory) is a git repo of its own: the skill
+(`skills/eyg-expressions/`), the eval harness (`instrument/`), the records (`evals/`), and `docs/world/`
+claims with verify commands.
 Reason, measured not styled: arms run in the language repository quoted the skill they were
 supposed to lack (2 of 10 pass-2 outputs cite `SKILL.md`) and wrote 10 tracked library files
 plus 13 artefacts. Arms now run in a detached fixture (`git worktree add --detach`) and name it:
