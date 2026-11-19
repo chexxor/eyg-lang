@@ -3,7 +3,7 @@ id: agent.tooling
 type: entity
 owner: delegate
 status: current
-verified_at: 2026-11-18
+verified_at: 2026-11-19
 verify: "test -x bin/agent/gate.sh && test -x bin/agent/gate-all.sh && test -x bin/agent/audit.sh && test -x bin/agent/new-skill.sh && bash bin/agent/audit.sh >/dev/null && grep -q '^name: eyg-expressions' /home/chexxor/Git/pi-eyg-expressions/skills/eyg-expressions/SKILL.md"
 confidence: high
 sources: [bin/agent/gate.sh, bin/agent/audit.sh, AGENTS.md, eyg_packages/overlay/skills.eyg, CONTRIBUTING.md, ../pi-eyg-expressions/skills/eyg-expressions/SKILL.md]
