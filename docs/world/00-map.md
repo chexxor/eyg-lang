@@ -1,0 +1,36 @@
+# Project world model - tier 0
+
+Read this first. It tells you where to look; the pages it points at carry the claims and
+the command that re-checks each one. Task state and session narrative do not belong here.
+
+<!-- BEGIN GENERATED: do not edit -->
+## Layout - what is in this repository
+
+| directory | purpose |
+| --- | --- |
+| dark/ | Go-to-market demos and per-partner EYG snippets (dnsimple, netlify, typesafe-ai) plus the API client notes; demo material, not library source. |
+| docs/ | The project world model (docs/world/) that the world_model tool reads: tier-0 map, entity pages, invariants, traps and decisions, each claim carrying a verify command. |
+| examples/ | Sample EYG programs that show the language in use; read them, they are not part of entry.eyg. |
+| eyg_packages/ | The EYG packages published from this repository; entry.eyg runs every suite here. |
+| guides/ | Human documentation: syntax, effects, CLI, installation and embedding guides. |
+| notes/ | Design notes recording trade-offs the code and guides do not make obvious. |
+| packages/ | Gleam source of the language, compiler, CLI, overlay, hub and website packages. |
+| spaces/ | Published Overlay spaces (spaces/oss) built on the packages here. |
+| spec/ | Language specification and the machine-readable IR and evaluation suites. |
+
+## Claim index
+
+| id | one line | owner | verified_at |
+| --- | --- | --- | --- |
+| cli.effect-surface | The effects available to a program run by the CLI: filesystem, `Fetch`, `Env`, `Now`, `Random`, `Sleep`, `Exit`, the ... | human | 2026-11-21 |
+| invariant.cli.test-suite | `eyg script entry.eyg` from the repository root runs every suite in `eyg_packages/`. | human | 2026-11-21 |
+| invariant.cli.effect-surface | Everything an EYG program can do to the outside world is one of the constructors of ... | human | 2026-11-21 |
+| invariant.world-model.project-local | The world model package is declared project-locally in `.pi/settings.json`, so a session opened in this repository ... | human | 2026-11-21 |
+| ADR-000-world-model | ## Context Sessions start in this repository with no memory of the last one. | human | 2026-11-21 |
+
+## Where to look for a claim
+
+- entities: 1 · invariants: 3 · decisions: 1 · runbooks: 0 · traps: 2
+- suspect right now: none
+- re-check everything: `npm run world` · gate: `npm run world:lint` · regenerate this index: `npm run world:map`
+<!-- END GENERATED -->

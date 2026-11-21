@@ -5,6 +5,28 @@ If anything is unclear about purpose then add updates to this file when making p
 
 Always read the [CONTRIBUTING](./CONTRIBUTING.md) guide, it explains how to set up local development and work in the repository.
 
+## Start of a session: the world model
+
+[`docs/world/`](./docs/world) is this project's world model. The `pi-simple-world-model`
+package declared in [`.pi/settings.json`](./.pi/settings.json) injects
+[`docs/world/00-map.md`](./docs/world/00-map.md) into the system prompt and registers the
+`world_model` tool, which returns claim records (`id | status | verified_at | verify |
+sources`) rather than prose. Use `world_model` with `action=claims` before acting on a claim
+from `docs/world/`, and `action=verify` to run that claim's command; act only when it exits
+0, otherwise the claim is stale and the code is right.
+
+To check or repair the model:
+
+- gate (lint, index freshness, every claim): `pi --world-model-check`
+- lint only: `node ../pi-eyg-expressions/pi-simple-world-model/bin/world_lint.mjs`
+- regenerate the index: `node ../pi-eyg-expressions/pi-simple-world-model/bin/world_map.mjs`
+
+The package lives in a sibling checkout, `~/Git/pi-eyg-expressions/pi-simple-world-model`.
+The map's generated footer names `npm run world`, `world:lint` and `world:map`: this
+repository has no root `package.json`, so those are the package's commands, not ours; the
+commands above are the real ones. A change that makes a claim false updates that claim's
+`verify` and `sources` in the same commit, and the index is regenerated with it.
+
 ## Writing EYG
 
 When writing eyg code read the [syntax guide](./guides/syntax.md).

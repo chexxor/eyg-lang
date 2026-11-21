@@ -1,0 +1,13 @@
+# Traps - what looks right and is wrong
+
+Append-only. One entry per trap, three lines at most, naming the wrong path taken and the
+command that proves the trap still applies. Earn an entry only after losing at least five
+tool calls to a wrong assumption.
+
+- 2026-11-21 — a fresh `docs/world/` still fails `world_lint` with `purpose-missing` for
+  every git-tracked top-level directory, so the gate is red until each one has a `PURPOSE`
+  file. verify: `test -f spec/PURPOSE && test -f guides/PURPOSE && test -f packages/PURPOSE`
+
+- 2026-11-21 — the map's generated footer names `npm run world`, `world:lint` and `world:map`,
+  which come from the package template; there is no root `package.json` here, so they fail
+  and the commands in AGENTS.md are the real ones. verify: `test ! -f package.json && grep -q 'npm run world:map' docs/world/00-map.md`
