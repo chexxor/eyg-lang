@@ -6,27 +6,36 @@ description: How the modula class-dictionary elaboration works - a class is a re
 ## Read this first
 
 This page documents the class-dictionary functionality added on the `modula` branch.
-It is experimental, library-only code in `packages/gleam_analysis/src/eyg/analysis/class_/`:
+It is experimental, in `packages/gleam_analysis/src/eyg/analysis/class_/`, and exactly
+one command reaches it:
 
-- **nothing in the CLI runs the elaboration pass.** `eyg run`, `eyg eval` and `eyg check`
-  never call it. A program that writes a class name where a dictionary belongs still fails,
-  and has always failed, with an undefined-variable error.
-- the pass is exercised by `gleam test` in `packages/gleam_analysis`
-  (98 tests, no failures, 2026-11-22). `aok` tests run surface EYG programs, so they
-  cannot reach the pass either.
-- there is no published package for this module and its path may move.
+- **`eyg elaborate` runs the pass.** It takes a program and a class table as JSON, prints
+  the dictionary selected for every class hole, then the rewritten program as IR JSON.
+  Nothing else calls the pass: `eyg run`, `eyg eval` and `eyg check` never do, and a
+  program that writes a class name where a dictionary belongs still fails in them, and
+  has always failed, with an undefined-variable error.
+- the pass is exercised by `gleam test` in `packages/gleam_analysis` (101 tests, no
+  failures, 2026-11-22) and in `packages/gleam_cli` (147 tests, no failures, same day),
+  where `test/eyg/cli/class_holes_test.gleam` pins what `check`, `eval` and `run` still
+  do with a class name. `aok` tests run surface EYG programs, so they cannot reach the
+  pass either.
+- there is no published package for this module and its path may move. `elaborate` is not
+  in a published `eyg` binary yet: every `elaborate` output on this page was captured from
+  a build of this branch with `cd packages/gleam_cli && gleam run --target javascript
+  --module eyg_cli -- elaborate …`, shortened here to `eyg elaborate`.
 
-So: everything on this page that says "the pass selects X" is pinned by a named test,
-not by a command you can type. The commands below are the parts that *are* reachable
-today, and each output was captured by running it.
+So: every claim on this page about what the pass selects is pinned by a named test, and
+the ones about selection are now also reproducible with a command you can type. The
+commands below were each captured by running them.
 
-Re-check that the pass is unreachable:
+Re-check who calls the pass:
 
 ```sh
 grep -rn "class_/elaborate" packages --include=*.gleam
 ```
 
-Only `test/` files import it.
+Outside the analysis tests, only `packages/gleam_cli/src/eyg/cli/elaborate.gleam` and its
+internal `packages/gleam_cli/src/eyg/cli/internal/class_table.gleam`.
 
 ## What is a class here
 
@@ -121,15 +130,72 @@ What the pass does with it (pinned by
 | `combine(monoid, "sum: ", "total")` | `string` | `monoid_string` |
 | `combine(monoid, {text: "<p>"}, {text: "</p>"})` | `record_text` | `monoid_record_text` |
 
-Running it through the CLI today still fails:
+### Running it, with the class table as data
 
+There is no surface syntax for declaring a class, so `eyg elaborate` takes the class
+table as JSON, mirroring the constructors of `eyg/analysis/type_/isomorphic`: a class is
+`label`, `parameter` (the index of the quantified variable standing for the type the class
+is about), `tail` (the index of the row's open tail) and `fields`, each a label and a
+type. `monoid.json`:
+
+```json
+[{
+  "label": "monoid",
+  "parameter": 1,
+  "tail": 2,
+  "fields": [
+    ["empty", ["var", 1]],
+    ["append", ["fun", ["var", 1], "empty", ["fun", ["var", 1], "empty", ["var", 1]]]]
+  ]
+}]
 ```
+
+The program with holes then elaborates, and says what it chose:
+
+```sh
+$ eyg elaborate --table monoid.json ex1.eyg
+monoid int -> monoid_int
+monoid string -> monoid_string
+monoid record_text -> monoid_record_text
+{"0":"l","l":"monoid_int","t":{"0":"l","l":"monoid_string","t":{"0":"l","l":"monoid_record
+```
+
+The three lines are one per hole, in the order the pass walks the program, spelled
+`<class> <head> -> <instance>`. The line after them is the rewritten program as IR JSON,
+one line, exactly what `eyg parse` writes for a program (2,405 bytes; cut at 96 here).
+
+That last claim is checkable rather than asserted: what the pass prints for the hole
+program is byte-identical to what `eyg parse` prints for the same program written with
+every instance named by hand (`ex1_named.eyg` — the "runs now" program above with
+`monoid_int`, `monoid_string` and `monoid_record_text` at the use sites):
+
+```sh
+$ eyg elaborate --table monoid.json ex1.eyg | tail -1 > rewritten.json
+$ eyg parse ex1_named.eyg > by_hand.json
+$ cmp rewritten.json by_hand.json && echo identical
+identical
+```
+
+`the_rewrite_is_the_program_written_by_hand_test` in
+`packages/gleam_cli/test/eyg/cli/elaborate_test.gleam` pins it the same way, and also
+requires the class name to be gone from what the command prints.
+
+Every other command still fails on the class name, exactly as it always did:
+
+```sh
+$ eyg check -c 'let sum_pair = (d, x, y) -> { d.append(x, y) }
+sum_pair(monoid, 1, 2)'
 error: missing variable 'monoid'
 hint: check 'monoid' is defined
+
+ 2 | sum_pair(monoid, 1, 2)
+              ^^^^^^
 ```
 
 (`eyg run` and `eyg eval` word the same failure `error: variable undefined: monoid` with
-hint `check the variable name or add a `let` binding before it is used`.)
+hint `check the variable name or add a `let` binding before it is used`.) Both halves of
+that — the failure elsewhere and the selection here — are pinned by
+`packages/gleam_cli/test/eyg/cli/class_holes_test.gleam`.
 
 ## Example 2: a test double that no call site has to know about
 
@@ -166,6 +232,29 @@ inference uses to resolve an ordinary variable (`contextual.gleam:323`). Pinned 
 `a_nearer_binding_of_the_instance_name_wins_test` and
 `a_later_definition_of_the_instance_name_wins_test`. That is the one mechanism for local
 override, test double and capability injection; it does not leak to earlier use sites.
+
+The command says the same thing:
+
+```json
+// showable.json
+[{
+  "label": "showable",
+  "parameter": 1,
+  "tail": 2,
+  "fields": [["show", ["fun", ["var", 1], "empty", "string"]]]
+}]
+```
+
+```sh
+$ eyg elaborate --table showable.json ex2.eyg
+showable int -> showable_int
+showable int -> showable_int
+{"0":"l","l":"showable_int","t":{"0":"l","l":"showable_string","t":{"0":"l","l":"report","t":{"0
+```
+
+Both holes name `showable_int`, and what the command prints is the 980-byte IR JSON of
+the program with `showable_int` written at both use sites: `cmp` against
+`eyg parse ex2_named.eyg` reports no difference.
 
 ## What the pass does, exactly
 
@@ -232,7 +321,9 @@ asked for (`a_broken_local_does_not_fall_back_to_the_table_test`).
 
 | limit | what happens | where |
 | --- | --- | --- |
-| The CLI does not run the pass. | `variable undefined` / `missing variable` as today. | this page, first section |
+| The pass runs only under `eyg elaborate`. | `variable undefined` / `missing variable` as always in `run`, `eval`, `check`. | `packages/gleam_cli/test/eyg/cli/class_holes_test.gleam` |
+| The class table is JSON, not source. | A class the caller did not put in the table is not a hole: its name stays an undefined variable. | `packages/gleam_cli/src/eyg/cli/internal/class_table.gleam` |
+| `elaborate` resolves no references. | A program that imports a module is inferred with an empty reference table, so an instance in another module is not a candidate yet; the pass itself takes the table `eyg check` builds. | `packages/gleam_cli/src/eyg/cli/elaborate.gleam` |
 | A hole inside a generic function whose caller picks the type | `UndeterminedDictionary`: reported, not lifted into an implicit parameter | `a_constraint_inside_a_generic_function_is_undetermined_test` |
 | Only one level of selection | a constraint inside a dictionary's own field types is not solved | `notes/metatheory-class-dictionaries.md` "Not proved" |
 | No module owns a class | instances are in-scope bindings; the ownership half of coherence is not checked | same note |
