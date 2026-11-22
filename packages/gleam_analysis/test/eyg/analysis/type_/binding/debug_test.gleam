@@ -1,5 +1,6 @@
 import birdie
 import eyg/analysis/type_/binding/debug
+import eyg/analysis/type_/binding/error
 import eyg/analysis/type_/isomorphic as t
 import gleeunit/should
 
@@ -128,4 +129,78 @@ pub fn long_effectful_function_breaks_test() {
     t.Promise(t.List(t.record([#("key", t.String), #("value", t.ast())]))),
   )
   |> snapshot(40, "large effectful function breaks across lines")
+}
+
+/// The class dictionary selection pass reports its failures as these reasons, so
+/// they render and hint like every other diagnostic does.
+pub fn class_dictionary_reasons_test() {
+  error.MissingDictionary(class: "monoid", head: "int")
+  |> debug.reason
+  |> should.equal("missing dictionary 'monoid_int'")
+
+  error.MissingDictionary(class: "monoid", head: "int")
+  |> debug.hint
+  |> should.equal(
+    "define 'monoid_int' in scope, or 'monoid_any' for one that fits every type",
+  )
+
+  error.AmbiguousDictionary(class: "monoid", head: "int", ids: [
+    "monoid_any",
+    "monoid_int",
+  ])
+  |> debug.reason
+  |> should.equal(
+    "more than one dictionary for class 'monoid' at 'int': monoid_any, monoid_int",
+  )
+
+  error.AmbiguousDictionary(class: "monoid", head: "int", ids: [
+    "monoid_any",
+    "monoid_int",
+  ])
+  |> debug.hint
+  |> should.equal(
+    "keep one dictionary per class and value type in scope; a nearer binding shadows a farther one",
+  )
+
+  error.UndeterminedDictionary(class: "monoid")
+  |> debug.reason
+  |> should.equal("the dictionary for class 'monoid' cannot be chosen yet")
+
+  error.UndeterminedDictionary(class: "monoid")
+  |> debug.hint
+  |> should.equal(
+    "the value type the class is used at is not known at this use site, so no dictionary can be picked here",
+  )
+
+  error.DictionaryMismatch(class: "monoid", reason: error.MissingRow("empty"))
+  |> debug.reason
+  |> should.equal(
+    "class 'monoid' is used at a type that is not of the class' shape: missing row 'empty'",
+  )
+
+  error.DictionaryMismatch(class: "monoid", reason: error.MissingRow("empty"))
+  |> debug.hint
+  |> should.equal(
+    "the value a class names must be used as a record with the class' fields",
+  )
+
+  error.DictionaryNotAMember(
+    class: "monoid",
+    instance: "monoid_int",
+    reason: error.MissingRow("empty"),
+  )
+  |> debug.reason
+  |> should.equal(
+    "'monoid_int' is not a value of class 'monoid': missing row 'empty'",
+  )
+
+  error.DictionaryNotAMember(
+    class: "monoid",
+    instance: "monoid_int",
+    reason: error.MissingRow("empty"),
+  )
+  |> debug.hint
+  |> should.equal(
+    "an instance must be a record with the class' fields, all at one value type",
+  )
 }

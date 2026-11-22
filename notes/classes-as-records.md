@@ -298,11 +298,49 @@ What the spike taught, that the design above had wrong or missing:
   its dictionary stays written for one concrete shape - the last test asserts the resulting
   `NotAMember` rather than hiding it.
 - **Ambiguity errors need the candidate list.** `Reason` here carries ids; `error.Reason` in
-  `type_/binding/error.gleam` has no shape for it, so a real implementation extends that type.
+  `type_/binding/error.gleam` now carries them too - see "The diagnostics, decided".
 
 Still not covered by the spike, by design: nested resolution (a dictionary whose own field
 constraints need solving), coherence *ownership* (the module-ownership rule is asserted in the
 algorithm and only simulated here by `canonical: Bool`), and anything law-shaped.
+
+## The diagnostics, decided (2026-11-22)
+
+`error.Reason` (`packages/gleam_analysis/src/eyg/analysis/type_/binding/error.gleam`) now
+carries selection failures, named after what the pass checks instead of after Haskell's
+vocabulary. `debug.render_reason`/`debug.hint` give each a message and a hint, and
+`elaborate.to_reason` converts a pass failure into these. Re-check:
+`grep -n Dictionary packages/gleam_analysis/src/eyg/analysis/type_/binding/error.gleam`
+plus the tests `class_dictionary_reasons_test` (debug_test) and `dictionary_reasons_test`
+(elaborate_test).
+
+| reason | what it says |
+| --- | --- |
+| `MissingDictionary(class, head)` | nothing named `<class>_<head>` or `<class>_any` was in scope; the message prints the name to define |
+| `AmbiguousDictionary(class, head, ids)` | more than one candidate was in scope; `ids` is the candidate list, in scope order, so the message is stable |
+| `UndeterminedDictionary(class)` | the value type the class is used at was never pinned at the use site, so there is no head to index by |
+| `DictionaryMismatch(class, reason)` | the type at the hole is not of the class' shape at all (`plus_one(monoid)`) |
+| `DictionaryNotAMember(class, instance, reason)` | a candidate was chosen but its fields do not fit the class row; `reason` is an ordinary unification reason |
+
+- `fits` unifies (class row, instance) - the row is *expected*, the program's value is
+  *given*. The exact strings are now pinned in `not_a_member_test` and `missing_field_test`:
+  a `{empty: "zero", append: (a, b) -> { a }}` dictionary reads
+  `type mismatch given: String expected: Integer`, and a record missing a field reads
+  `missing row '<the field it lacks>'`. The other argument order reverses the mismatch
+  reading; the row label is right either way, because `rewrite_row` reports the label the
+  *other* side ran out of.
+- The pass keeps its own `Failure` type and exposes `to_reason`, because `Unresolved` holds
+  the second inference pass's list of tree-path/reason pairs, which `Reason` cannot carry; the
+  paths are dropped and the pass does not try to re-point them. `Malformed` in `Failure`
+  records the internal invariant that the annotated and source trees have the same shape and
+  renders as `error.Todo`.
+- Reasons leave their types as inference wrote them. A caller that still holds the binding
+  store can call `error.resolve`; the pass does not, because `binding.resolve` asserts a
+  binding exists for every index and the store need not survive a failure.
+- `NotACanonicalOwner` is deliberately *not* emitted. The pass has no module provenance, so it
+  cannot decide the ownership half of coherence, and a reason that reads like a verdict for a
+  check that never ran would be wrong. What it needs: hub metadata naming the module that
+  declared the class and the module that declared the head constructor.
 
 ## Open questions carried forward
 
@@ -310,8 +348,8 @@ algorithm and only simulated here by `canonical: Bool`), and anything law-shaped
   enough for the spike, but a published package needs the hub to know a module is a class.
 - Does a blanket instance over `List t` need instance-local scope, or is table lookup by head
   constructor enough? The spike covers one level, not nested resolution.
-- Ambiguity reporting: the error type is `error.Reason`, which carries no list of candidates.
-  Good errors are part of the feature, not a later polish step.
+- Ambiguity reporting: solved - `error.AmbiguousDictionary` carries the candidate list and
+  `debug.hint` says how to disambiguate (see "The diagnostics, decided").
 
 ## Verdict, piece by piece
 

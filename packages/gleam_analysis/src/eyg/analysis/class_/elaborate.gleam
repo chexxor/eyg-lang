@@ -80,6 +80,10 @@ pub type Failure(annotation) {
   ClassMismatch(class: String, reason: error.Reason)
   NotAMember(class: String, instance: String, reason: error.Reason)
   Unresolved(errors: List(#(annotation, error.Reason)))
+  /// The annotated tree and the source tree do not have the same shape, so the pass
+  /// cannot say which node a hole was. Cannot happen while `contextual` preserves
+  /// shapes; reported rather than silently ignored.
+  Malformed
 }
 
 /// Elaborate `source`: solve every class-name hole, rewrite it to the instance
@@ -93,7 +97,7 @@ pub fn elaborate(
   let analysis = j.check_with_references(context, references, source)
   let annotated = nodes(analysis.tree)
   case list.strict_zip(annotated, nodes(analysis.original)) {
-    Error(Nil) -> Error([Undetermined(class: "<tree mismatch>")])
+    Error(Nil) -> Error([Malformed])
     Ok(pairs) -> {
       let holes =
         pairs
@@ -209,9 +213,12 @@ fn solve(
 /// The binding chosen for a hole must be a value of the class row at the type found
 /// for the hole. This is what keeps out a dictionary whose fields disagree with each
 /// other: the class ties every field to one value type, and unifying the binding's
-/// scheme against the row is what enforces that coupling. Bindings created by the
-/// attempt are discarded - the second inference pass re-derives everything, so a
-/// failed attempt must not leave the store half-updated.
+/// scheme against the row is what enforces that coupling. The class row is the
+/// expected type and the binding the given one, so the reason reads "given: what the
+/// program wrote, expected: what the class asks for", and a row error names the field
+/// the binding does not have. Bindings created by the attempt are discarded - the
+/// second inference pass re-derives everything, so a failed attempt must not leave
+/// the store half-updated.
 fn fits(
   instance: String,
   row: binding.Mono,
@@ -223,11 +230,42 @@ fn fits(
     Error(Nil) -> Error(error.MissingVariable(instance))
     Ok(#(_label, scheme)) -> {
       let #(dictionary, bindings) = binding.instantiate(scheme, level, bindings)
-      case unify.unify_with_bindings(dictionary, row, level, bindings) {
+      case unify.unify_with_bindings(row, dictionary, level, bindings) {
         Ok(_) -> Ok(Nil)
         Error(#(reason, _bindings)) -> Error(reason)
       }
     }
+  }
+}
+
+/// A pass failure as an ordinary analysis `Reason`, so a caller that reports type
+/// errors reports these the same way. Types inside `ClassMismatch`, `NotAMember` and
+/// `Unresolved` are left as inference wrote them: a caller that still holds the
+/// inference store can resolve them with `error.resolve`, which this pass cannot do
+/// because its own binding store need not survive the failure. The tree paths in
+/// `Unresolved` are dropped - `Reason` cannot carry them and this pass cannot re
+/// point them at a node of the rewritten tree.
+pub fn to_reason(failure: Failure(a)) -> List(error.Reason) {
+  case failure {
+    Missing(class: class, head: head) -> [
+      error.MissingDictionary(class: class, head: head),
+    ]
+    Ambiguous(class: class, head: head, ids: ids) -> [
+      error.AmbiguousDictionary(class: class, head: head, ids: ids),
+    ]
+    Undetermined(class: class) -> [error.UndeterminedDictionary(class: class)]
+    ClassMismatch(class: class, reason: reason) -> [
+      error.DictionaryMismatch(class: class, reason: reason),
+    ]
+    NotAMember(class: class, instance: instance, reason: reason) -> [
+      error.DictionaryNotAMember(
+        class: class,
+        instance: instance,
+        reason: reason,
+      ),
+    ]
+    Unresolved(errors: errors) -> list.map(errors, fn(entry) { entry.1 })
+    Malformed -> [error.Todo]
   }
 }
 

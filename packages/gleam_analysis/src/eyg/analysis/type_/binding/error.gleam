@@ -11,6 +11,15 @@ pub type Reason {
   MissingRow(String)
   Recursive
   SameTail(binding.Mono, binding.Mono)
+  // The reasons below are decided by the class dictionary selection pass in
+  // `eyg/analysis/class_/elaborate`: they are the ordinary `Reason` form of that
+  // pass's own failures, so anything that reports type errors can report them. See
+  // notes/classes-as-records.md for what the pass decides and does not decide.
+  MissingDictionary(class: String, head: String)
+  AmbiguousDictionary(class: String, head: String, ids: List(String))
+  UndeterminedDictionary(class: String)
+  DictionaryMismatch(class: String, reason: Reason)
+  DictionaryNotAMember(class: String, instance: String, reason: Reason)
 }
 
 /// Resolves the types embedded in a diagnostic using the retained bindings.
@@ -25,6 +34,14 @@ pub fn resolve(reason: Reason, bindings) -> Reason {
       SameTail(
         binding.resolve(expected, bindings),
         binding.resolve(given, bindings),
+      )
+    DictionaryMismatch(class: class, reason: reason) ->
+      DictionaryMismatch(class: class, reason: resolve(reason, bindings))
+    DictionaryNotAMember(class: class, instance: instance, reason: reason) ->
+      DictionaryNotAMember(
+        class: class,
+        instance: instance,
+        reason: resolve(reason, bindings),
       )
     _ -> reason
   }

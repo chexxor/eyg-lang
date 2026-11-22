@@ -132,6 +132,7 @@ fn render_failure(failure: e.Failure(a)) -> String {
         list.map(errors, fn(pair) { debug.render_reason(pair.1) }),
         " | ",
       )
+    e.Malformed -> "Malformed"
   }
 }
 
@@ -232,8 +233,27 @@ pub fn not_a_member_test() {
     "let first = (a, b) -> { a }\nlet monoid_int = {empty: \"zero\", append: first}\n"
     <> call
   case failures(elaborate_with(source, [monoid_class()])) {
-    ["NotAMember monoid monoid_int " <> _] -> should.equal(True, True)
-    other -> should.equal(other, ["NotAMember monoid monoid_int ..."])
+    [only] ->
+      should.equal(
+        only,
+        "NotAMember monoid monoid_int type mismatch given: String expected: Integer",
+      )
+    other -> should.equal(other, [])
+  }
+}
+
+pub fn class_mismatch_test() {
+  // the type at the hole is an Integer, not a record at all, so the class does not
+  // even have the right shape - a different report from a bad instance
+  let source = "let plus_one = (x) -> { !int_add(x, 1) }\nplus_one(monoid)"
+  case failures(elaborate_with(source, [monoid_class()])) {
+    [only] ->
+      should.equal(
+        string.starts_with(only, "ClassMismatch monoid ")
+          && string.contains(only, "type mismatch"),
+        True,
+      )
+    other -> should.equal(other, [])
   }
 }
 
@@ -248,34 +268,23 @@ pub fn wider_dictionary_test() {
 
 pub fn missing_field_test() {
   // a dictionary that is not a value of the class row: the row check rejects it,
-  // and the reason is an ordinary row error. Which label the message names is a
-  // property of `unify`, not of this pass, so the test only pins that it is a row
-  // error about the class' fields.
+  // and the reason is an ordinary row error naming the field the record lacks
   let source =
     "let append_int = (a, b) -> { !int_add(a, b) }\nlet monoid_int = {append: append_int}\n"
     <> call
-  let reason = "missing row"
   case failures(elaborate_with(source, [monoid_class()])) {
     [only] ->
-      should.equal(
-        string.contains(only, "NotAMember monoid monoid_int")
-          && string.contains(only, reason),
-        True,
-      )
-    other ->
-      should.equal(other, ["NotAMember monoid monoid_int missing row ..."])
+      should.equal(only, "NotAMember monoid monoid_int missing row 'empty'")
+    other -> should.equal(other, [])
   }
 
-  let lacking_append = "let monoid_int = {empty: 0}\n" <> call
+  let lacking_append =
+    "let append_int = (a, b) -> { !int_add(a, b) }\nlet monoid_int = {empty: 0}\n"
+    <> call
   case failures(elaborate_with(lacking_append, [monoid_class()])) {
     [only] ->
-      should.equal(
-        string.contains(only, "NotAMember monoid monoid_int")
-          && string.contains(only, reason),
-        True,
-      )
-    other ->
-      should.equal(other, ["NotAMember monoid monoid_int missing row ..."])
+      should.equal(only, "NotAMember monoid monoid_int missing row 'append'")
+    other -> should.equal(other, [])
   }
 }
 
@@ -411,5 +420,53 @@ pub fn generated_test() {
     // same program elaborates the same way every time
     should.equal(selections(twice), selections(once))
     should.equal(selections(once), ["monoid " <> form.2 <> " " <> form.3])
+  })
+}
+
+/// Every failure the pass reports has an ordinary analysis reason with a message and
+/// a hint, so a caller that prints type errors prints these too and points the
+/// program author at the binding the convention asks for.
+pub fn dictionary_reasons_test() {
+  let missing = call
+  let ambiguous =
+    int_dictionary
+    <> "let monoid_any = {empty: 0, append: append_int}\n"
+    <> call
+  let undetermined = "let use_dict = (d, x) -> { x }\nuse_dict(monoid, 1)"
+  let not_member =
+    "let first = (a, b) -> { a }\nlet monoid_int = {empty: \"zero\", append: first}\n"
+    <> call
+  let expected = [
+    #(
+      missing,
+      "missing dictionary 'monoid_int'",
+      "define 'monoid_int' in scope, or 'monoid_any' for one that fits every type",
+    ),
+    #(
+      ambiguous,
+      "more than one dictionary for class 'monoid' at 'int': monoid_any, monoid_int",
+      "keep one dictionary per class and value type in scope; a nearer binding shadows a farther one",
+    ),
+    #(
+      undetermined,
+      "the dictionary for class 'monoid' cannot be chosen yet",
+      "the value type the class is used at is not known at this use site, so no dictionary can be picked here",
+    ),
+    #(
+      not_member,
+      "'monoid_int' is not a value of class 'monoid': type mismatch given: String expected: Integer",
+      "an instance must be a record with the class' fields, all at one value type",
+    ),
+  ]
+  list.each(expected, fn(row) {
+    let outcome = elaborate_with(row.0, [monoid_class()])
+    let assert Error([failure]) = outcome
+    case e.to_reason(failure) {
+      [reason] -> {
+        should.equal(debug.render_reason(reason), row.1)
+        should.equal(debug.hint(reason), row.2)
+      }
+      _ -> should.equal(False, True)
+    }
   })
 }

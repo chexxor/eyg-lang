@@ -99,6 +99,29 @@ pub fn render_reason(reason) {
       <> render_type(given)
       <> " expected: "
       <> render_type(expected)
+    error.MissingDictionary(class: class, head: head) ->
+      "missing dictionary '" <> dictionary_name(class, head) <> "'"
+    error.AmbiguousDictionary(class: class, head: head, ids: ids) ->
+      "more than one dictionary for class '"
+      <> class
+      <> "' at '"
+      <> head
+      <> "': "
+      <> string.join(ids, ", ")
+    error.UndeterminedDictionary(class: class) ->
+      "the dictionary for class '" <> class <> "' cannot be chosen yet"
+    error.DictionaryMismatch(class: class, reason: inner) ->
+      "class '"
+      <> class
+      <> "' is used at a type that is not of the class' shape: "
+      <> render_reason(inner)
+    error.DictionaryNotAMember(class: class, instance: instance, reason: inner) ->
+      "'"
+      <> instance
+      <> "' is not a value of class '"
+      <> class
+      <> "': "
+      <> render_reason(inner)
   }
 }
 
@@ -136,7 +159,27 @@ pub fn hint(reason) {
     error.Recursive ->
       "this expression has a recursive type which is not supported"
     error.SameTail(_, _) -> "the row tails must be different"
+    error.MissingDictionary(class: class, head: head) ->
+      "define '"
+      <> dictionary_name(class, head)
+      <> "' in scope, or '"
+      <> class
+      <> "_any' for one that fits every type"
+    error.AmbiguousDictionary(_, _, ids: _) ->
+      "keep one dictionary per class and value type in scope; a nearer binding shadows a farther one"
+    error.UndeterminedDictionary(_) ->
+      "the value type the class is used at is not known at this use site, so no dictionary can be picked here"
+    error.DictionaryMismatch(_, _) ->
+      "the value a class names must be used as a record with the class' fields"
+    error.DictionaryNotAMember(_, _, _) ->
+      "an instance must be a record with the class' fields, all at one value type"
   }
+}
+
+/// The name of the binding the selection convention looks for: `<class>_<head>`,
+/// where `<head>` names the head constructor of the value type the class is used at.
+fn dictionary_name(class: String, head: String) -> String {
+  class <> "_" <> head
 }
 
 fn row_docs(r) -> List(Document) {
