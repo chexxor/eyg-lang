@@ -20,6 +20,11 @@ pub type Reason {
   UndeterminedDictionary(class: String)
   DictionaryMismatch(class: String, reason: Reason)
   DictionaryNotAMember(class: String, instance: String, reason: Reason)
+  // A class table entry the selection pass cannot use, and the shape invariant of
+  // the pass itself. Both come from `class_/elaborate`'s own failures; see
+  // notes/classes-as-records.md for what the pass decides.
+  IllFormedClass(class: String, problem: String)
+  AnnotatedTreeMismatch
 }
 
 /// Resolves the types embedded in a diagnostic using the retained bindings.

@@ -36,8 +36,11 @@
 ////   head constructor, which declared the class - is not checked here; the spike in
 ////   `canonical.gleam` studies that rule on its own;
 //// - a class parameterises exactly one type, as in the spike;
-//// - resolution is one level deep: no selection for a constraint inside a dictionary's
-////   own field types;
+//// - a class table entry is checked before it is used (see `well_formed`): an
+////   entry whose parameter does not occur in its row, or whose parameter index is
+////   already a row tail, is reported rather than silently mis-instantiated;
+//// - resolution is one level deep: no selection for a constraint inside a
+////   dictionary's own field types;
 //// - the first unsolvable hole stops the pass, so a program with several bad holes
 ////   reports one of them.
 ////
@@ -56,6 +59,16 @@ import gleam/list
 import gleam/result
 import gleam/string
 import multiformats/cid/v1
+
+/// Why a class table entry cannot be instantiated the way `instantiate` does it.
+/// The pass substitutes the parameter index with the type found at the hole, so an
+/// index that is not a value in the row, or that is already a row tail, makes the
+/// entry mean something else than it was written for.
+pub type IllFormedProblem {
+  NotARecordRow
+  UnusedParameter
+  ParameterIsRowTail
+}
 
 /// The metadata `contextual` attaches to every node of an annotated tree.
 pub type Meta =
@@ -79,6 +92,10 @@ pub type Failure(annotation) {
   Undetermined(class: String)
   ClassMismatch(class: String, reason: error.Reason)
   NotAMember(class: String, instance: String, reason: error.Reason)
+  /// A class table entry that this pass cannot use, whichever dictionary the
+  /// program supplies. Reported instead of letting a bad index mis-instantiate the
+  /// row - see `well_formed`.
+  ClassIllFormed(class: String, problem: IllFormedProblem)
   Unresolved(errors: List(#(annotation, error.Reason)))
   /// The annotated tree and the source tree do not have the same shape, so the pass
   /// cannot say which node a hole was. Cannot happen while `contextual` preserves
@@ -157,50 +174,62 @@ fn solve(
   list.try_fold(holes, #(bindings, []), fn(acc, at_hole) {
     let #(bindings, picked) = acc
     let #(index, #(class, type_, scope)) = at_hole
-    let #(parameter, bindings) = binding.mono(level, bindings)
-    let #(row, bindings) =
-      instantiate(class.dictionary, class.parameter, parameter, level, bindings)
-    case unify.unify_with_bindings(row, type_, level, bindings) {
-      Error(#(reason, _bindings)) ->
-        Error([ClassMismatch(class: class.label, reason: reason)])
-      Ok(bindings) -> {
-        let parameter = binding.resolve(parameter, bindings)
-        case parameter {
-          t.Var(_) -> Error([Undetermined(class: class.label)])
-          _ -> {
-            let head = canonical.head_of(parameter, bindings)
-            let head = head_name(head)
-            case candidates(class.label, head, scope) {
-              [] -> Error([Missing(class: class.label, head: head)])
-              [only] ->
-                case fits(only, row, scope, level, bindings) {
-                  Error(reason) ->
-                    Error([
-                      NotAMember(
-                        class: class.label,
-                        instance: only,
-                        reason: reason,
-                      ),
-                    ])
-                  Ok(Nil) ->
-                    Ok(#(
-                      bindings,
-                      list.append(picked, [
-                        #(
-                          index,
-                          Selection(
+    case well_formed(class) {
+      Error(problem) ->
+        Error([ClassIllFormed(class: class.label, problem: problem)])
+      Ok(Nil) -> {
+        let #(parameter, bindings) = binding.mono(level, bindings)
+        let #(row, bindings) =
+          instantiate(
+            class.dictionary,
+            class.parameter,
+            parameter,
+            level,
+            bindings,
+          )
+        case unify.unify_with_bindings(row, type_, level, bindings) {
+          Error(#(reason, _bindings)) ->
+            Error([ClassMismatch(class: class.label, reason: reason)])
+          Ok(bindings) -> {
+            let parameter = binding.resolve(parameter, bindings)
+            case parameter {
+              t.Var(_) -> Error([Undetermined(class: class.label)])
+              _ -> {
+                let head = canonical.head_of(parameter, bindings)
+                let head = head_name(head)
+                case candidates(class.label, head, scope) {
+                  [] -> Error([Missing(class: class.label, head: head)])
+                  [only] ->
+                    case fits(only, row, scope, level, bindings) {
+                      Error(reason) ->
+                        Error([
+                          NotAMember(
                             class: class.label,
                             instance: only,
-                            head: head,
+                            reason: reason,
                           ),
-                        ),
-                      ]),
-                    ))
+                        ])
+                      Ok(Nil) ->
+                        Ok(#(
+                          bindings,
+                          list.append(picked, [
+                            #(
+                              index,
+                              Selection(
+                                class: class.label,
+                                instance: only,
+                                head: head,
+                              ),
+                            ),
+                          ]),
+                        ))
+                    }
+                  many ->
+                    Error([
+                      Ambiguous(class: class.label, head: head, ids: many),
+                    ])
                 }
-              many ->
-                Error([
-                  Ambiguous(class: class.label, head: head, ids: many),
-                ])
+              }
             }
           }
         }
@@ -265,7 +294,105 @@ pub fn to_reason(failure: Failure(a)) -> List(error.Reason) {
       ),
     ]
     Unresolved(errors: errors) -> list.map(errors, fn(entry) { entry.1 })
-    Malformed -> [error.Todo]
+    ClassIllFormed(class: class, problem: problem) -> [
+      error.IllFormedClass(class: class, problem: ill_formed_problem(problem)),
+    ]
+    // The shape invariant of `contextual` (its `strict_zip` at contextual.gleam:131
+    // and :161) already panics before this pass could see a shape mismatch, so this
+    // reason names the invariant rather than pretending the program is incomplete,
+    // which is what `error.Todo` used to read.
+    Malformed -> [error.AnnotatedTreeMismatch]
+  }
+}
+
+/// How a class table entry reads in a diagnostic. The problem is kept as a value
+/// so a caller can branch on it, and rendered here so `error.Reason` stays a plain
+/// string field.
+fn ill_formed_problem(problem: IllFormedProblem) -> String {
+  case problem {
+    NotARecordRow -> "its dictionary type is not a record row"
+    UnusedParameter -> "its parameter does not occur in the row"
+    ParameterIsRowTail -> "its parameter index is also used as a row tail"
+  }
+}
+
+/// A class entry this pass can instantiate: a record row that mentions its
+/// parameter, and that parameter index is not used as a row tail anywhere in the
+/// entry. `instantiate` replaces that index with a monotype, so using it as a row
+/// tail would splice a type into a row position and make the class ask for a value
+/// where it meant a row. `solve` checks the entry a program actually mentions, not
+/// the whole table, so an unused bad entry cannot break an unrelated program.
+pub fn well_formed(class: canonical.Class) -> Result(Nil, IllFormedProblem) {
+  case class.dictionary {
+    t.Record(_row) ->
+      case occurs_in(class.parameter, class.dictionary) {
+        False -> Error(UnusedParameter)
+        True ->
+          case
+            list.any(row_tail_indices(class.dictionary, []), fn(index) {
+              index == class.parameter
+            })
+          {
+            True -> Error(ParameterIsRowTail)
+            False -> Ok(Nil)
+          }
+      }
+    _ -> Error(NotARecordRow)
+  }
+}
+
+/// Does the class' quantified index appear anywhere in the entry?
+fn occurs_in(index: Int, poly: binding.Poly) -> Bool {
+  case poly {
+    t.Var(#(_, i)) -> i == index
+    t.Fun(a, e, r) ->
+      occurs_in(index, a) || occurs_in(index, e) || occurs_in(index, r)
+    t.List(a) -> occurs_in(index, a)
+    t.Promise(a) -> occurs_in(index, a)
+    t.Record(r) -> occurs_in_row(index, r)
+    t.Union(r) -> occurs_in_row(index, r)
+    t.RowExtend(_label, field, rest) ->
+      occurs_in(index, field) || occurs_in_row(index, rest)
+    t.EffectExtend(_label, #(a, b), rest) ->
+      occurs_in(index, a) || occurs_in(index, b) || occurs_in_row(index, rest)
+    _ -> False
+  }
+}
+
+fn occurs_in_row(index: Int, row: binding.Poly) -> Bool {
+  case row {
+    t.Var(#(_, i)) -> i == index
+    t.RowExtend(_label, field, rest) ->
+      occurs_in(index, field) || occurs_in_row(index, rest)
+    _ -> False
+  }
+}
+
+/// The quantified indices this entry uses as a row tail, in record rows, union
+/// rows and effect rows alike: `instantiate` treats all three the same way, so an
+/// index used as any of them is unusable as the class parameter.
+fn row_tail_indices(poly: binding.Poly, acc: List(Int)) -> List(Int) {
+  case poly {
+    t.Fun(a, e, r) ->
+      row_tail_indices(a, row_tail_indices(e, row_tail_indices(r, acc)))
+    t.List(a) -> row_tail_indices(a, acc)
+    t.Promise(a) -> row_tail_indices(a, acc)
+    t.Record(row) -> tails_in_row(row, acc)
+    t.Union(row) -> tails_in_row(row, acc)
+    t.RowExtend(_label, field, rest) ->
+      row_tail_indices(field, tails_in_row(rest, acc))
+    t.EffectExtend(_label, #(a, b), rest) ->
+      row_tail_indices(a, row_tail_indices(b, tails_in_row(rest, acc)))
+    _ -> acc
+  }
+}
+
+fn tails_in_row(row: binding.Poly, acc: List(Int)) -> List(Int) {
+  case row {
+    t.Var(#(_, i)) -> [i, ..acc]
+    t.RowExtend(_label, field, rest) ->
+      row_tail_indices(field, tails_in_row(rest, acc))
+    _ -> acc
   }
 }
 
@@ -307,6 +434,7 @@ fn head_name(head: canonical.Head) -> String {
     canonical.BinaryHead -> "binary"
     canonical.ListHead -> "list"
     canonical.FunHead -> "fun"
+    canonical.PromiseHead -> "promise"
     canonical.OpenHead -> "any"
     canonical.RecordHead(labels) -> row_suffix("record", labels)
     canonical.UnionHead(labels) -> row_suffix("union", labels)

@@ -159,7 +159,7 @@ pub fn class_dictionary_reasons_test() {
   ])
   |> debug.hint
   |> should.equal(
-    "keep one dictionary per class and value type in scope; a nearer binding shadows a farther one",
+    "only one of monoid_any, monoid_int can be in scope at this use site: keep one and rename or delete the others, noting that a nearer binding only stands aside a farther one of the same name",
   )
 
   error.UndeterminedDictionary(class: "monoid")
@@ -202,5 +202,32 @@ pub fn class_dictionary_reasons_test() {
   |> debug.hint
   |> should.equal(
     "an instance must be a record with the class' fields, all at one value type",
+  )
+
+  error.IllFormedClass(
+    class: "monoid",
+    problem: "its parameter index is also used as a row tail",
+  )
+  |> debug.reason
+  |> should.equal(
+    "class 'monoid' is not usable as declared: its parameter index is also used as a row tail",
+  )
+
+  error.IllFormedClass(class: "", problem: "")
+  |> debug.hint
+  |> should.equal(
+    "a class row must be a record row that mentions its parameter, and that parameter index must not be used as a row tail",
+  )
+
+  error.AnnotatedTreeMismatch
+  |> debug.reason
+  |> should.equal(
+    "a node of the program has no inference annotation to go with it",
+  )
+
+  error.AnnotatedTreeMismatch
+  |> debug.hint
+  |> should.equal(
+    "inference annotates every node of the program it returns; report this to the tool's maintainers",
   )
 }

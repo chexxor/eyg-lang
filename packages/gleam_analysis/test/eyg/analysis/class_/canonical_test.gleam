@@ -325,3 +325,65 @@ pub fn blanket_instance_is_found_by_unification_test() {
     )
   should.equal(id, "monoid_concat_string")
 }
+
+/// A dictionary the program has in scope but which is not a value of the class
+/// row, made available as a local (a `via`, a test double).
+fn broken_local() -> canonical.Instance {
+  canonical.Instance(
+    id: "broken_local",
+    class: "Monoid",
+    head: canonical.IntegerHead,
+    key: t.Integer,
+    canonical: False,
+    dictionary: t.record([
+      #("empty", t.Integer),
+      #("append", t.Fun(t.String, t.Empty, t.Fun(t.String, t.Empty, t.Integer))),
+    ]),
+  )
+}
+
+/// The scope list is innermost first, the order inference keeps its environment
+/// in (`Lambda` and `Let` prepend a binding, `key_find` takes the head), so the
+/// nearest binding is the head of the list. `class_/elaborate` resolves with the
+/// same order; the two must not disagree about which end is near.
+pub fn the_nearest_local_dictionary_is_the_one_tried_test() {
+  // the good dictionary is nearer than the broken one: it is the one selected
+  let assert Ok(selection) =
+    canonical.resolve(
+      monoid_class(),
+      t.Integer,
+      [monoid_add_int(False), broken_local()],
+      [],
+      1,
+      dict.new(),
+    )
+  should.equal(selection.id, "monoid_add_int")
+
+  // the broken one is nearer: it is what gets tried, and what the report names
+  let assert Error(canonical.NotAMember(id: id, ..)) =
+    canonical.resolve(
+      monoid_class(),
+      t.Integer,
+      [broken_local(), monoid_add_int(False)],
+      [],
+      1,
+      dict.new(),
+    )
+  should.equal(id, "broken_local")
+}
+
+/// A local that is named but does not fit is fatal: the canonical table is not
+/// consulted behind it. A fallback would report a dictionary the program never
+/// asked for, so the nearest binding decides the outcome on its own.
+pub fn a_broken_local_does_not_fall_back_to_the_table_test() {
+  let assert Error(canonical.NotAMember(id: id, ..)) =
+    canonical.resolve(
+      monoid_class(),
+      t.Integer,
+      [broken_local()],
+      [monoid_add_int(True)],
+      1,
+      dict.new(),
+    )
+  should.equal(id, "broken_local")
+}

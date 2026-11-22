@@ -7,7 +7,16 @@
 //// it does not touch the IR.
 ////
 //// Spike limitations, stated rather than hidden:
-//// - a class parameterises exactly one type;
+//// - a class parameterises exactly one type, and the entry must be well formed:
+////   `parameter` has to occur in the class row and must not be a row tail (see
+////   `expected_dictionary`); an index already used as a row tail would be
+////   substituted with a type and turn the class' row into a value;
+//// - a class row and an instance key carry an open row tail, which is what makes
+////   a wider dictionary or a wider record match (see the tests);
+//// - the head constructor is only an index: entries indexed `OpenHead` are
+////   decided by unification, not by head equality;
+//// - selection is one level deep: no resolution of constraints inside a
+////   dictionary's own field types.
 //// - a class row and an instance key carry an open row tail, which is what makes
 ////   a wider dictionary or a wider record match (see the tests);
 //// - the head constructor is only an index: entries indexed `OpenHead` are
@@ -42,6 +51,7 @@ pub type Head {
   BinaryHead
   ListHead
   FunHead
+  PromiseHead
   RecordHead(List(String))
   UnionHead(List(String))
   OpenHead
@@ -82,6 +92,7 @@ pub fn head_of(type_: binding.Mono, bindings: Bindings) -> Head {
     t.Binary -> BinaryHead
     t.List(_) -> ListHead
     t.Fun(_, _, _) -> FunHead
+    t.Promise(_) -> PromiseHead
     t.Record(row) -> RecordHead(row_labels(row))
     t.Union(row) -> UnionHead(row_labels(row))
     _ -> OpenHead
@@ -130,7 +141,12 @@ pub fn resolve(
   bindings: Bindings,
 ) -> Result(Selection, Reason) {
   let head = head_of(type_, bindings)
-  let locals = list.reverse(scope)
+  // `scope` is innermost first, the same order inference keeps its environment in
+  // (`Lambda` prepends the parameter at contextual.gleam:371 and `key_find` at
+  // contextual.gleam:323 takes the head), so the nearest binding is the head of the
+  // list and needs no reversal. `class_/elaborate` resolves with that order too; the
+  // two modules must not disagree about which end of a scope list is near.
+  let locals = scope
   let canonicals =
     list.filter(table, fn(instance) {
       instance.canonical
@@ -149,10 +165,13 @@ pub fn resolve(
   }
 }
 
-/// An entry is usable only if it is for this type and its dictionary is a value
-/// of the class row pinned to this type. Both checks are ordinary unification; a
-/// failed attempt discards its bindings because `Bindings` is a value, not a
-/// mutable store.
+/// Try one entry. An entry is usable only if it is for this type and its
+/// dictionary is a value of the class row pinned to this type; both checks are
+/// ordinary unification.
+///
+/// A local that is named but does not fit is fatal: `resolve` reports the failure
+/// rather than trying the table behind it. Falling back would make the diagnostic
+/// name a dictionary the program never asked for.
 fn consider(
   class: Class,
   instance: Instance,

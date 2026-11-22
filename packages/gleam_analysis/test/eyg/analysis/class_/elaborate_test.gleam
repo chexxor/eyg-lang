@@ -8,14 +8,18 @@
 import eyg/analysis/class_/canonical
 import eyg/analysis/class_/elaborate as e
 import eyg/analysis/inference/levels_j/contextual as j
+import eyg/analysis/type_/binding
 import eyg/analysis/type_/binding/debug
+import eyg/analysis/type_/binding/error
 import eyg/analysis/type_/isomorphic as t
 import eyg/ir/tree as ir
 import eyg/parser
-import gleam/dict
+import gleam/dict.{type Dict}
 import gleam/list
 import gleam/string
 import gleeunit/should
+import multiformats/cid/v1
+import multiformats/hashes
 
 /// `class monoid(a) { empty: a  append: (a, a) -> a }` as the analysis sees it: a
 /// row over one parameter, quantified at index 1, with an open tail at index 2 so a
@@ -143,6 +147,8 @@ fn render_failure(failure: e.Failure(a)) -> String {
       <> name
       <> " "
       <> debug.render_reason(reason)
+    e.ClassIllFormed(class: class, problem: problem) ->
+      "ClassIllFormed " <> class <> " " <> ill_formed(problem)
     e.Unresolved(errors: errors) ->
       "Unresolved "
       <> string.join(
@@ -150,6 +156,16 @@ fn render_failure(failure: e.Failure(a)) -> String {
         " | ",
       )
     e.Malformed -> "Malformed"
+  }
+}
+
+/// The entry problem as it reads in a diagnostic, kept next to `render_failure`
+/// here so the test names the shape rule rather than an opaque tag.
+fn ill_formed(problem: e.IllFormedProblem) -> String {
+  case problem {
+    e.NotARecordRow -> "not_a_record_row"
+    e.UnusedParameter -> "unused_parameter"
+    e.ParameterIsRowTail -> "parameter_is_row_tail"
   }
 }
 
@@ -376,15 +392,40 @@ pub fn table_order_test() {
 pub fn head_naming_test() {
   should.equal(e.instance_name("monoid", canonical.IntegerHead), "monoid_int")
   should.equal(e.instance_name("monoid", canonical.StringHead), "monoid_string")
+  should.equal(e.instance_name("monoid", canonical.BinaryHead), "monoid_binary")
   should.equal(e.instance_name("monoid", canonical.ListHead), "monoid_list")
+  should.equal(e.instance_name("monoid", canonical.FunHead), "monoid_fun")
+  should.equal(
+    e.instance_name("monoid", canonical.PromiseHead),
+    "monoid_promise",
+  )
   should.equal(e.instance_name("monoid", canonical.OpenHead), "monoid_any")
+  // an empty record or union row has no labels to join, so the kind alone names it,
+  // which is the same name `OpenHead` does not get: `t.Empty` indexes as `any`
+  should.equal(
+    e.instance_name("monoid", canonical.RecordHead([])),
+    "monoid_record",
+  )
+  should.equal(
+    e.instance_name("monoid", canonical.UnionHead([])),
+    "monoid_union",
+  )
+  // labels are sorted before joining, so field order never changes the name
   should.equal(
     e.instance_name("monoid", canonical.RecordHead(["age", "name"])),
     "monoid_record_age_name",
   )
   should.equal(
-    e.instance_name("monoid", canonical.UnionHead(["a"])),
-    "monoid_union_a",
+    e.instance_name("monoid", canonical.RecordHead(["name", "age"])),
+    "monoid_record_age_name",
+  )
+  // the name is an index, so two different shapes can share it: a two-variant union
+  // `[a | b]` and a one-variant union `[a_b]` both name `union_a_b`. Eligibility is
+  // re-decided by unification, which is what `a_colliding_instance_name_is_refused_by_the_row_check_test`
+  // pins at the record side.
+  should.equal(
+    e.instance_name("monoid", canonical.UnionHead(["a", "b"])),
+    e.instance_name("monoid", canonical.UnionHead(["a_b"])),
   )
 }
 
@@ -502,7 +543,7 @@ pub fn dictionary_reasons_test() {
     #(
       ambiguous,
       "more than one dictionary for class 'monoid' at 'int': monoid_any, monoid_int",
-      "keep one dictionary per class and value type in scope; a nearer binding shadows a farther one",
+      "only one of monoid_any, monoid_int can be in scope at this use site: keep one and rename or delete the others, noting that a nearer binding only stands aside a farther one of the same name",
     ),
     #(
       undetermined,
@@ -672,5 +713,200 @@ pub fn a_colliding_instance_name_is_refused_by_the_row_check_test() {
   should.equal(
     string.starts_with(only, "NotAMember monoid monoid_record_x_y "),
     True,
+  )
+}
+
+/// Shadowing is innermost first, the same order inference keeps its environment in
+/// (`Lambda`/`Let` prepend, `key_find` takes the head), so a binding of the
+/// instance name nearer to the hole is the one selected and checked - whichever
+/// way the nesting goes. `class_/canonical.resolve` uses that same order.
+pub fn a_nearer_binding_of_the_instance_name_wins_test() {
+  let bad = "{empty: \"zero\", append: (a, b) -> { a }}\n"
+  let good = "{empty: 0, append: (a, b) -> { !int_add(a, b) }}\n"
+  let use_hole = sum_pair_definition <> "\nsum_pair(monoid, 1, 2)"
+
+  // the inner definition shadows the outer one: the good dictionary is checked
+  let outer_bad =
+    "let monoid_int = "
+    <> bad
+    <> "let run = (x) -> {\nlet monoid_int = "
+    <> good
+    <> use_hole
+    <> "}\nrun(0)"
+  should.equal(selections(elaborate_with(outer_bad, [monoid_class()])), [
+    "monoid monoid_int int",
+  ])
+
+  // and the other way round: the inner one is what the report is about
+  let inner_bad =
+    "let monoid_int = "
+    <> good
+    <> "let run = (x) -> {\nlet monoid_int = "
+    <> bad
+    <> use_hole
+    <> "}\nrun(0)"
+  should.equal(rejected(elaborate_with(inner_bad, [monoid_class()])), [
+    "NotAMember monoid monoid_int type mismatch given: String expected: Integer",
+  ])
+}
+
+/// A specific and a blanket instance are ambiguous whichever of the two is nearer:
+/// shadowing only stands aside a binding of the *same* name, and these names
+/// differ. A "specific beats blanket" preference would be a different coherence
+/// rule, and the metatheory note would have to be redone for it.
+pub fn blanket_and_specific_are_ambiguous_whichever_is_nearer_test() {
+  let exact =
+    "let monoid_int = {empty: 0, append: (a, b) -> { !int_add(a, b) }}\n"
+  let blanket =
+    "let monoid_any = {empty: 0, append: (a, b) -> { !int_add(a, b) }}\n"
+  let use_hole = sum_pair_definition <> "\nsum_pair(monoid, 1, 2)"
+
+  // at one level the ids come out innermost first
+  let assert [flat] =
+    failures(elaborate_with(exact <> blanket <> use_hole, [monoid_class()]))
+  should.equal(flat, "Ambiguous monoid int [monoid_any monoid_int]")
+
+  // a specific instance nested inside a function, a blanket one outside it
+  let assert [inner] =
+    failures(
+      elaborate_with(
+        blanket <> "let run = (x) -> {\n" <> exact <> use_hole <> "}\nrun(0)",
+        [monoid_class()],
+      ),
+    )
+  should.equal(inner, "Ambiguous monoid int [monoid_int monoid_any]")
+
+  // and the other way round
+  let assert [outer] =
+    failures(
+      elaborate_with(
+        exact <> "let run = (x) -> {\n" <> blanket <> use_hole <> "}\nrun(0)",
+        [monoid_class()],
+      ),
+    )
+  should.equal(outer, "Ambiguous monoid int [monoid_any monoid_int]")
+}
+
+/// A class table entry this pass cannot instantiate gets its own diagnostic
+/// instead of a wrong selection or a vague `Undetermined`: the pass substitutes
+/// `parameter` with the type found at the hole, so an index that does not occur in
+/// the row, or that is already a row tail, makes the entry mean something else.
+pub fn an_ill_formed_class_entry_is_reported_test() {
+  let source =
+    int_dictionary <> sum_pair_definition <> "\nsum_pair(monoid, 1, 2)"
+
+  // the parameter index appears nowhere in the row
+  let unused =
+    canonical.Class(
+      label: "monoid",
+      parameter: 5,
+      dictionary: monoid_class().dictionary,
+    )
+  let assert [only] = failures(elaborate_with(source, [unused]))
+  should.equal(only, "ClassIllFormed monoid unused_parameter")
+
+  // the parameter index is the class' own row tail
+  let row_tail =
+    canonical.Class(
+      label: "monoid",
+      parameter: 2,
+      dictionary: monoid_class().dictionary,
+    )
+  let assert [only] = failures(elaborate_with(source, [row_tail]))
+  should.equal(only, "ClassIllFormed monoid parameter_is_row_tail")
+
+  // the class' type is not a record row at all
+  let not_a_row =
+    canonical.Class(label: "monoid", parameter: 1, dictionary: t.Integer)
+  let assert [only] = failures(elaborate_with(source, [not_a_row]))
+  should.equal(only, "ClassIllFormed monoid not_a_record_row")
+
+  // an entry the program never mentions cannot break an unrelated program
+  should.equal(
+    rejected(elaborate_with("let show = (x) -> { x }\nshow(1)", [not_a_row])),
+    [],
+  )
+}
+
+/// The pass reports the errors of the *second* inference pass, so an unrelated
+/// type error in the program is still reported after a selection succeeds. This is
+/// the only test that produces `Unresolved`, which every other program in this
+/// file avoids.
+pub fn an_unrelated_type_error_is_still_reported_test() {
+  let source =
+    "let bad = !int_add(\"a\", 1)\n"
+    <> int_dictionary
+    <> sum_pair_definition
+    <> "\nsum_pair(monoid, 1, 2)"
+  let outcome = elaborate_with(source, [monoid_class()])
+  let assert Error([failure]) = outcome
+  let assert e.Unresolved(errors: errors) = failure
+  let assert [only_error] = errors
+  should.equal(
+    string.contains(debug.render_reason(only_error.1), "type mismatch"),
+    True,
+  )
+  // the reason is the ordinary one, unchanged: the pass does not invent a tag for
+  // it and does not report "code incomplete"
+  should.equal(e.to_reason(failure), [only_error.1])
+}
+
+/// The class pass's own shape failure has an honest message. `Malformed` cannot
+/// happen while `contextual` preserves shapes (it already asserts that with
+/// `strict_zip`), so it must not read "code incomplete", which is what an
+/// unfinished program says.
+pub fn the_class_pass_reasons_are_honest_test() {
+  case e.to_reason(e.Malformed) {
+    [error.AnnotatedTreeMismatch] ->
+      should.equal(
+        debug.render_reason(error.AnnotatedTreeMismatch),
+        "a node of the program has no inference annotation to go with it",
+      )
+    _ -> should.equal([], [1])
+  }
+  case
+    e.to_reason(e.ClassIllFormed(class: "monoid", problem: e.UnusedParameter))
+  {
+    [
+      error.IllFormedClass(
+        class: "monoid",
+        problem: "its parameter does not occur in the row",
+      ),
+    ] ->
+      should.equal(
+        debug.hint(error.IllFormedClass(class: "", problem: "")),
+        "a class row must be a record row that mentions its parameter, and that parameter index must not be used as a row tail",
+      )
+    _ -> should.equal([], [1])
+  }
+}
+
+/// The reference table and the caller's context are carried through both
+/// inference passes: a reference entry the program never mentions changes nothing,
+/// and a context that already admits effects still picks the same instance.
+pub fn references_and_effects_do_not_change_selection_test() {
+  let source = int_dictionary <> call
+  let plain = elaborate_with(source, [monoid_class()])
+  let with_context =
+    e.elaborate(parsed(source), [monoid_class()], j.unpure(), refs())
+  should.equal(selections(with_context), selections(plain))
+  should.equal(selections(with_context), ["monoid monoid_int int"])
+}
+
+fn parsed(source: String) -> ir.Node(#(Int, Int)) {
+  let assert Ok(node) = parser.all_from_string(source)
+  node
+}
+
+/// A content identifier for a module the program never references, so the table
+/// only has to survive the pass unchanged.
+fn refs() -> Dict(v1.Cid, binding.Poly) {
+  dict.insert(dict.new(), an_id(), t.Integer)
+}
+
+fn an_id() -> v1.Cid {
+  v1.Cid(
+    content_type: 297,
+    content: hashes.Multihash(algorithm: hashes.Sha256, digest: <<0, 0, 0, 0>>),
   )
 }

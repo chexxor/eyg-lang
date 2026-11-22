@@ -122,6 +122,10 @@ pub fn render_reason(reason) {
       <> class
       <> "': "
       <> render_reason(inner)
+    error.IllFormedClass(class: class, problem: problem) ->
+      "class '" <> class <> "' is not usable as declared: " <> problem
+    error.AnnotatedTreeMismatch ->
+      "a node of the program has no inference annotation to go with it"
   }
 }
 
@@ -165,14 +169,20 @@ pub fn hint(reason) {
       <> "' in scope, or '"
       <> class
       <> "_any' for one that fits every type"
-    error.AmbiguousDictionary(_, _, ids: _) ->
-      "keep one dictionary per class and value type in scope; a nearer binding shadows a farther one"
+    error.AmbiguousDictionary(_, _, ids: ids) ->
+      "only one of "
+      <> string.join(ids, ", ")
+      <> " can be in scope at this use site: keep one and rename or delete the others, noting that a nearer binding only stands aside a farther one of the same name"
     error.UndeterminedDictionary(_) ->
       "the value type the class is used at is not known at this use site, so no dictionary can be picked here"
     error.DictionaryMismatch(_, _) ->
       "the value a class names must be used as a record with the class' fields"
     error.DictionaryNotAMember(_, _, _) ->
       "an instance must be a record with the class' fields, all at one value type"
+    error.IllFormedClass(_, _) ->
+      "a class row must be a record row that mentions its parameter, and that parameter index must not be used as a row tail"
+    error.AnnotatedTreeMismatch ->
+      "inference annotates every node of the program it returns; report this to the tool's maintainers"
   }
 }
 
