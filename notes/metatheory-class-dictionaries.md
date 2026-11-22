@@ -329,13 +329,16 @@ where generated programs are cross-products of named pools (`value_forms`,
 case reproduces without a seed. Gate: `gleam format --check src test`,
 `gleam build --target javascript --warnings-as-errors`,
 `gleam test --target javascript --runtime bun` in `packages/gleam_analysis`
-(97 tests, no failures, 2026-11-22; the additions since the 89-test state are
+(98 tests, no failures, 2026-11-22; the additions since the 89-test state are
 `the_nearest_local_dictionary_is_the_one_tried_test` and
 `a_broken_local_does_not_fall_back_to_the_table_test` in `canonical_test`, and
-`head_naming_test`,
 `a_nearer_binding_of_the_instance_name_wins_test`,
 `blanket_and_specific_are_ambiguous_whichever_is_nearer_test`,
 `an_ill_formed_class_entry_is_reported_test`,
 `an_unrelated_type_error_is_still_reported_test`,
 `the_class_pass_reasons_are_honest_test`,
-`references_and_effects_do_not_change_selection_test` in `elaborate_test`).
+`references_and_effects_do_not_change_selection_test` in `elaborate_test`, and
+`the_guide_programs_select_as_documented_test`, which runs the two guide programs
+through the pass and asserts their selections. `head_naming_test` is not in this list
+because it came with `92f998b`, inside the 89-test state. The count is checked again on
+2026-11-22 for both targets: javascript/bun and the erlang container.
