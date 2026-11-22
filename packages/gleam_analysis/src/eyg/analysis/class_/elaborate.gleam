@@ -319,7 +319,7 @@ pub fn to_reason(failure: Failure(a)) -> List(error.Reason) {
     ]
     Unresolved(errors: errors) -> list.map(errors, fn(entry) { entry.1 })
     ClassIllFormed(class: class, problem: problem) -> [
-      error.IllFormedClass(class: class, problem: ill_formed_problem(problem)),
+      error.IllFormedClass(class: class, problem: ill_formed_message(problem)),
     ]
     // The shape invariant of `contextual` (its `strict_zip` at contextual.gleam:131
     // and :161) already panics before this pass could see a shape mismatch, so this
@@ -331,8 +331,9 @@ pub fn to_reason(failure: Failure(a)) -> List(error.Reason) {
 
 /// How a class table entry reads in a diagnostic. The problem is kept as a value
 /// so a caller can branch on it, and rendered here so `error.Reason` stays a plain
-/// string field.
-fn ill_formed_problem(problem: IllFormedProblem) -> String {
+/// string field. A table read from data is rejected with this same text, so the
+/// message a program author sees is the same whichever way the entry arrived.
+pub fn ill_formed_message(problem: IllFormedProblem) -> String {
   case problem {
     NotARecordRow -> "its dictionary type is not a record row"
     UnusedParameter -> "its parameter does not occur in the row"
