@@ -11,3 +11,7 @@ tool calls to a wrong assumption.
 - 2026-11-21 — the map's generated footer names `npm run world`, `world:lint` and `world:map`,
   which come from the package template; there is no root `package.json` here, so they fail
   and the commands in AGENTS.md are the real ones. verify: `test ! -f package.json && grep -q 'npm run world:map' docs/world/00-map.md`
+
+- 2026-11-21 — the BEAM half of the CONTRIBUTING gate cannot run on this host: no `erl`, `erlc`
+  or `escript`, so use the container invocation given there. Never `,z`/`,Z` on a bind mount (it
+  relabels the tree to `container_file_t`), never `-u 1000:1000` (rootless maps a subuid). verify: `test -z "$(command -v escript)" && podman images --format '{{.Repository}}:{{.Tag}}' | grep -qx 'docker.io/library/erlang:27-slim'`

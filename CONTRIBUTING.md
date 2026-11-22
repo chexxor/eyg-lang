@@ -9,6 +9,21 @@ for pkg in packages/{gleam_analysis,gleam_hub,gleam_ir,gleam_parser,intelligence
   ( cd "$pkg" && gleam format --check src test && gleam build --warnings-as-errors && gleam test )
 done
 ```
+That loop needs `erl`, `erlc` and `escript` on the host. Without them run the same loop in the
+Erlang image, passing the `gleam` binary in from the host. Do not add `,z` or `,Z` to the mount:
+that relabels the working tree, and `--security-opt label=disable` is what keeps host labels
+intact.
+```sh
+podman run --rm --security-opt label=disable -v "$PWD":/work:rw \
+  -v "$HOME/.local/bin/gleam":/usr/local/bin/gleam:ro -w /work \
+  docker.io/library/erlang:27-slim sh -c '
+  for pkg in packages/gleam_analysis packages/gleam_hub packages/gleam_ir packages/gleam_parser packages/intelligence packages/overlay_llm packages/topological packages/touch_grass packages/untethered; do
+    ( cd "$pkg" && gleam format --check src test && gleam build --warnings-as-errors && gleam test )
+  done'
+```
+The image is `docker.io/library/erlang:27-slim`; no Gleam image is published to a registry this
+repository can pull from.
+
 To test all the packages on the JavaScript environment.
 ```sh
 for pkg in packages/{gleam_analysis,gleam_cli,gleam_compiler,gleam_hub,gleam_interpreter,gleam_ir,gleam_parser,gleam_x,intelligence,morph,overlay_llm,topological,touch_grass,untethered,website}; do
