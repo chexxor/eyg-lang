@@ -657,3 +657,20 @@ pub fn a_constraint_inside_a_generic_function_is_undetermined_test() {
   let assert [only] = failures(elaborate_with(source, [monoid_class()]))
   should.equal(only, "Undetermined monoid")
 }
+
+/// The instance name is an index, not a proof: `record_x_y` names both the type
+/// `{x: Int, y: Int}` and the type `{x_y: Int}`, since labels are joined with the same
+/// separator the naming convention uses. A dictionary under the colliding name is
+/// still refused, because eligibility is re-decided by unifying the class row at the
+/// real type rather than by matching the name.
+pub fn a_colliding_instance_name_is_refused_by_the_row_check_test() {
+  let source =
+    "let monoid_record_x_y = {empty: {x: 0, y: 1}, append: (a, b) -> { a }}\n"
+    <> sum_pair_definition
+    <> "\nsum_pair(monoid, {x_y: 0}, {x_y: 1})"
+  let assert [only] = failures(elaborate_with(source, [monoid_class()]))
+  should.equal(
+    string.starts_with(only, "NotAMember monoid monoid_record_x_y "),
+    True,
+  )
+}

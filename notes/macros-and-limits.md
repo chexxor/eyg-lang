@@ -57,9 +57,12 @@ The cheap version of a hygiene story, if one is wanted:
   non-whitespace character, so `#tmp7` needs no spec change) plus a lint that user-facing
   surfaces never display or accept such labels;
 - a check that an elaboration pass emits labels that cannot collide with labels present in
-  the input (the class-dictionary elaboration in `notes/classes-as-records.md` needs this
-  for the parameters it inserts, and `notes/classes-as-records.md`'s spike has a test shaped
-  the same way).
+  the input. The class-dictionary elaboration that landed on `modula` sidesteps this
+  entirely: it rewrites a hole into a binding the program already has and emits no label
+  at all, so capture is impossible (`nothing_is_invented_for_generated_programs_test`,
+  and the hygiene theorem in `notes/metatheory-class-dictionaries.md`). The pass that
+  would need the check is the deferred-constraint one, which adds an implicit parameter to
+  an enclosing function - not implemented, and the reason the theorem above stays simple.
 
 The expensive version - a staged, quoting, expanding macro system inside the language -
 would need a phase that runs after types exist, and it forks the language unless that phase

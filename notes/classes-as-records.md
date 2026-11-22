@@ -378,6 +378,9 @@ properties asserted over every case, and the behaviours checked by running them:
   an instance, never its equations; the law half stays in the "Laws, two tiers" section
   and is checked, if at all, by separate tooling.
 
+The same behaviours, stated as rules with progress, preservation, determinism, hygiene and
+coherence proofs, are in `notes/metatheory-class-dictionaries.md`.
+
 ## Open questions carried forward
 
 - Where do class and instance declarations live without an IR node? A package convention is

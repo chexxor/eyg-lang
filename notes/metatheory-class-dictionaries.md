@@ -1,0 +1,298 @@
+---
+name: metatheory-class-dictionaries
+description: Sequent-form rules, progress, preservation, determinism and hygiene for the class-as-record dictionary selection elaboration landed on the modula branch, and the parts deliberately left unproved.
+date: 2026-11-22
+---
+
+# Scope
+
+This note describes the one new piece of functionality on `modula`: the elaboration
+pass `eyg/analysis/class_/elaborate.gleam` that resolves class-name holes to record
+dictionaries. It adds no parser form, no IR node and no spec change, so "the new
+language" is a relation on existing IR, not a new grammar.
+
+The rules below are read off the implementation (`elaborate`, `hole`, `solve`,
+`fits`, `rewrite`, `instance_name`), not written from a separate specification -
+they are the implementation's own definition, so they cannot drift from it while
+the module is the only implementation. Each theorem says which half is a hand
+argument and which half is pinned by a named test.
+
+# Judgements
+
+Everything is written in the single-conclusion style EYG already uses: one
+judgement, one answer, no backtracking. The store `θ : Meta ↦ Mono` is the
+`Dict(Int, binding.Binding)` the analysis threads through every rule; `Γ` is the
+value environment (a list of `(label, scheme)`, innermost first, as `contextual`
+builds it); `C` is the class table; `Δ` records per-node annotations.
+
+```
+Γ ; θ ⊢ e ⇓ τ ; θ' ; ε        (base inference, contextual.gleam)
+```
+
+reads: in scope `Γ` and store `θ`, expression `e` synthesises the monotype `τ`,
+updating the store to `θ'` and producing an outcome `ε ∈ {Ok, Error(reason)}`.
+`Δ` is the tree of `(ε, τ, effect, quantified variables)` pairs, i.e. exactly
+`ir.Node(Meta)`. Nothing here changes this judgement.
+
+The extension adds one relation, read as "this node is a class hole and this
+dictionary solves it":
+
+```
+C ; Γ ; θ ⊢ c ▹ i @ h          (selection, solve + fits)
+```
+
+and one relation on whole programs, the elaboration itself:
+
+```
+C ⊢ e ⇒ e' ; {i₁ … iₙ}         (elaborate)
+```
+
+The base rules used below, abbreviated to the three that matter:
+
+```
+                     x : σ ∈ Γ, first such (innermost)
+  (Var)  ---------------------------------------------
+                     Γ ; θ ⊢ x ⇒ Inst(σ) ; θ' ; Ok
+
+                      c ∉ dom(Γ), α fresh meta
+  (Hole)  --------------------------------------------------
+          Γ ; θ ⊢ c ⇒ α ; θ ; Error(MissingVariable(c))
+
+          Γ, x : Poly(τ) ; θ ⊢ e₁ ⇓ τ₁ ; θ₁ ; _     θ₁ ⊢ body ⇓ …
+  (Let)  -------------------------------------------------------------
+          Γ ; θ ⊢ let x = e₁ in body ⇒ …
+```
+
+`(Hole)` is the whole reason the extension is expressible at all: `contextual`
+gives an unbound identifier a fresh meta and records the reason, it does not
+stop. A class name is therefore a legal program that has a type, and that type
+is what selection keys on. `Poly(τ)` is the generalisation `Lambda` and `Let`
+do in `contextual.gleam`; nothing about generalisation is changed.
+
+# The selection rules
+
+`C` is a list of classes; `class c(a) { r } ∈ C` means a `canonical.Class` with
+label `c`, one quantified parameter at index `a`, and dictionary row `r` with an
+open tail so instances may be wider than the class asks for.
+
+```
+   Γ ; θ ⊢ c ⇓ α ; θ₀ ; Error(MissingVariable(c))      class c(a) { r } ∈ C
+   p fresh                                        (α is the hole's annotation)
+   r* = instantiate(r, a := p)
+   θ₁ = unify(r*, θ₀ α)                                (Pin; failure -> ClassMismatch)
+   τ = resolve(p, θ₁)
+  --------------------------------------------------------------------------
+   the class is being used at τ
+```
+
+`instantiate` is `elaborate.instantiate`: the class parameter becomes one known
+meta `p` rather than a fresh one, which is what lets the parameter be read back
+after unification. Any other quantified variable gets a fresh meta. Unifying the
+row against the hole's annotation is the only place the parameter is pinned;
+there is no type-level syntax for it, and the class row never mentions the
+dictionary that will be chosen.
+
+```
+   τ = h            h a head constructor          k = instance_name(c, h)
+   candidates(C, Γ, c, h) = [k, c_any] ∩ Γ, de-duplicated, in scope order
+  ------------------------------------------------------------------------   (Index)
+   candidates = [i₁ … iₙ]
+
+   n = 0                     -> Missing(c, h)
+   n = 1 and fits fails      -> NotAMember(c, i₁, reason)
+   n > 1                     -> Ambiguous(c, h, [i₁ … iₙ])
+   n = 1 and fits succeeds   -> C ; Γ ; θ₁ ⊢ c ▹ i₁ @ h            (Select)
+```
+
+```
+   (i, σ) ∈ Γ, first such                                   (the same (Var) lookup)
+   d = instantiate(σ)                    unify(r*, d) succeeds
+  ---------------------------------------------------------------------------      (Fits)
+   fits(i, r*, Γ) = Ok
+```
+
+```
+   C ; Γ ; θ ⊢ c ▹ i @ h        e' = e[hole at pre-order position p := Var i]
+   ⊢ e' ✓  (second inference pass, all_errors = ∅)
+  ----------------------------------------------------------------------------     (Elab)
+   C ⊢ e ⇒ e' ; {…}
+```
+
+Reading `(Elab)`: the last premise is what `elaborate` runs literally -
+`j.check_with_references(context, references, rewritten)` then
+`j.all_errors(second) == []`. The pass never claims a rewritten program is well
+typed without re-deriving it.
+
+# Theorems
+
+## 1. Progress (the pass is total, it never gets stuck)
+
+For every IR `e`, class table `C`, context and reference table, `elaborate`
+returns either `Ok(#(e', σ))` or `Error(f)` with `f` a non-empty list.
+
+Proof sketch, by case analysis on the code: `list.strict_zip` yields `Ok` or
+`Error(Nil)`, mapped to `[Malformed]`; `solve` is a `try_fold` whose every
+failure branch constructs exactly one `Failure`; `rewrite` is structural and
+total; the final case yields `Ok` or `[Unresolved(errors)]`, and `Unresolved`
+is only built when `errors ≠ []`. The pass never returns `Error([])`. ∎
+
+This is the "progress" half of the claim: a program in the extended language
+either elaborates or gets a reason, never silence and never a crash. The second
+disjunct is a *report*, and `elaborate.to_reason` maps it into the ordinary
+`error.Reason` type, so a caller that prints type errors prints these too.
+
+## 2. Preservation (elaboration does not break the type)
+
+If `C ⊢ e ⇒ e' ; {…}` then `e'` is a program of the **base** language that
+type-checks: `⊢ e' ✓` with no errors at all.
+
+Proof, by construction: `(Elab)`'s last premise is that check. ∎ — and that is
+the honest proof: the rule is defined as elaborate-then-check.
+
+The non-vacuous statement worth keeping is *why the check ever succeeds*.
+Suppose the hole at `p` had annotation `α`, selection pinned `α := r*[p := τ]`
+in the store, and `fits` gave `Inst(Γ(i)) ⊑ r*[p := τ]`. `rewrite` changes only
+the node at `p`, replacing `Var c` with `Var i`, and keeps every annotation.
+The second pass re-derives `Var i` by `(Var)` with a fresh instantiation of
+`Γ(i)`, and the surrounding context asks that node for a type compatible with
+`r*[p := τ]`; `fits` is exactly a unification of that pair, so the same
+unification succeeds again. The one thing the second pass adds is that it
+re-derives everything *outside* `p` too, which catches the case where the first
+pass's errors elsewhere depended on the hole being unconstrained. ∎
+
+Consequence: **type safety of the extension reduces to the base theorem**. The
+extended language has no new reduction rule, no new IR node, and no new value
+form: `rewrite` produces a base-language term, so progress and preservation for
+programs containing class holes are the base language's theorems applied to
+`e'`. Anything that could go wrong must go wrong in the base language.
+
+Pinned by: `accepted_programs_still_type_check_test` (every generated
+program's rewritten tree has `j.all_errors == []`), plus `wider_dictionaries_are_accepted_test`,
+`elaboration_is_deterministic_for_generated_programs_test`,
+`instances_that_are_not_values_of_the_class_are_rejected_test`,
+`scope_shape_decides_missing_ambiguous_and_selection_test`,
+`a_later_definition_of_the_instance_name_wins_test`,
+`nothing_is_invented_for_generated_programs_test`,
+`a_constraint_inside_a_generic_function_is_undetermined_test`,
+`a_colliding_instance_name_is_refused_by_the_row_check_test`.
+
+## 3. Determinism (selection is a function)
+
+`C ⊢ e ⇒ e' ; σ` and `C ⊢ e ⇒ e'' ; σ'` imply `e' = e''` and `σ = σ'`.
+
+Proof sketch: holes are located by a left fold over `nodes(e)`, a fixed
+pre-order traversal of a fixed tree, so the hole list is fixed. `solve` is a
+`try_fold` in that list's order, threading the store, so each hole sees exactly
+the store the earlier ones produced; every step is a pure function of that
+store (`instantiate`, `unify`, `binding.resolve`, `canonical.head_of`,
+`candidates`, `fits`), and `rewrite` is a function of the pick list. Two runs on
+the same input therefore pick the same dictionaries at the same positions. ∎
+
+Corollary (class-table monotonicity): a class whose label no hole mentions
+cannot change the result, since `hole` matches on `class.label` and
+`candidates` builds names from that label only. Pinned by
+`elaboration_is_deterministic_for_generated_programs_test`.
+
+## 4. Coherence (at most one dictionary per (class, head), up to shadowing)
+
+For a fixed scope `Γ` and head `h`, `candidates` has length ≤ 1 unless both
+`c_h` and `c_any` are in scope, in which case it is 2 and the report is
+`Ambiguous` naming both in scope order.
+
+Proof sketch: `wanted = [c_h, c_any]` are distinct labels; `candidates` filters
+`Γ` by membership in `wanted` and de-duplicates, so it contains each of the two
+names at most once. Length > 1 with one name means the same label appears twice
+in `Γ` - a shadowing chain - and `fits` uses `list.find`, i.e. the innermost
+entry, so a shadowed duplicate is not a candidate. ∎
+
+There is no coherence *check*: nothing here asks which module declared the
+class or the head constructor, so "the visible instance is the one in scope"
+is the whole rule. That is a decision, recorded in
+notes/classes-as-records.md ("The diagnostics, decided"), and the reason
+`NotACanonicalOwner` is not emitted.
+
+## 5. Hygiene (no capture, no invented names)
+
+`rewrite(e, picks)` preserves the shape of `e`, its binders, and its
+annotations; the only labels it introduces are labels already in `Γ` at that
+node, i.e. labels the program already wrote.
+
+Proof sketch: `rewrite` maps each IR case to the same IR case with children
+recursively rewritten, and the only expression it replaces is
+`Variable(c) -> Variable(i)` with `i` an instance name found in that node's
+scope. `nodes`/`rewrite` count pre-order positions identically, so position
+`p` in the source is position `p` in the result. No `Lambda` or `Let` label is
+added, so no binder can be captured. ∎
+
+This is the reason the extension needs no hygiene machinery, and it is the
+boundary stated in notes/macros-and-limits.md: a macro-style expansion that
+*introduces* binders would need renaming; this pass never introduces one. The
+one place a fresh label would be needed is the deferred-constraint case -
+lifting a hole into an implicit parameter of the enclosing function - and that
+feature is not implemented (see below).
+
+Pinned by: `nothing_is_invented_for_generated_programs_test` (same skeleton,
+same binders, every name already written, class label absent after the rewrite).
+
+## 6. Termination
+
+`solve` recurses structurally over a finite list of holes; `instantiate`,
+`head_of`, `candidates` and `rewrite` recurse over the finite type/tree
+structures; `unify` termination is inherited from the base analysis and not
+re-proved here. Row unification in EYG terminates because rows are finite and
+monotypes built by `!fix` are reached, not unfolded, by the existing
+`unify`. ∎ (the inherited half: assumed, as everywhere in this repo.)
+
+## 7. The naming convention is an index, not a test
+
+`instance_name(c, h)` is *not* injective: `record_x_y` is the name of both
+`{x : Int, y : Int}` and `{x_y : Int}`, because `row_suffix` sorts labels and
+joins them with `_` while labels themselves may contain `_`. Labels may not
+contain whitespace (`spec/README.md`), but may contain `_`, so the collision is
+reachable.
+
+The convention stays sound because eligibility is never decided by the name:
+`(Fits)` re-unifies the class row at the *real* pinned type. A dictionary under
+a colliding name is refused with `NotAMember`. Pinned by
+`a_colliding_instance_name_is_refused_by_the_row_check_test`.
+
+The general statement: for any `τ`, selection either names a binding whose
+instantiation is a value of `c`'s row at `τ`, or reports. It never selects a
+dictionary that is not a value of the class at the type in use. ∎
+
+# Not proved, and why not
+
+- **Laws are outside this system.** `{empty: 0, append: (a, b) -> { a }}` is
+  accepted as a `monoid` value: the row constrains the shape and the types of an
+  instance, never its equations. There is no proposition layer, so there is no
+  law judgement to prove soundness for; the two-tier plan for laws lives in
+  notes/classes-as-records.md ("Laws, two tiers").
+- **No superclass/exactly-once resolution.** Selection is one level deep: a
+  constraint inside a dictionary's own field types is not solved. The rules
+  above have no premise for "solve the sub-constraints of the chosen instance".
+- **Deferred constraints.** A hole whose class parameter is not determined at
+  the use site is `Undetermined`, not pushed up into the enclosing function.
+  There is no implicit-parameter form in the surface language, and adding one
+  would be the first place a gensym label is needed, which would put the
+  hygiene theorem above out of reach. The rule is: report, don't invent.
+- **Cross-module canonical tables.** Instances are in-scope bindings only, so
+  a `Reference` node is never emitted and no package can own a class.
+- **Multi-hole error reporting is first-only, not all-holes.** `(Elab)` stops at
+  the first unsolvable hole in pre-order, so a program with two bad holes gets
+  one report, deterministically but not complete. Making it complete means
+  keeping the store alive across failures, which is what `Unresolved` and
+  `to_reason`'s "types are not resolved" comment are about.
+- **The base system's own progress and preservation** (EYG's inference, rows,
+  effects) are not proved anywhere in this repository, machine-checked or
+  otherwise. Everything above is conditional on them.
+
+# Evidence
+
+The claim "these rules are the implementation" is the module itself; the claim
+"the implementation behaves as the rules say" is `test/eyg/analysis/class_/elaborate_test.gleam`,
+where generated programs are cross-products of named pools (`value_forms`,
+`bad_dictionaries`, `extra_fields`) rather than a random generator, so a red
+case reproduces without a seed. Gate: `gleam format --check src test`,
+`gleam build --target javascript --warnings-as-errors`,
+`gleam test --target javascript --runtime bun` in `packages/gleam_analysis`
+(89 tests, no failures, 2026-11-22).
