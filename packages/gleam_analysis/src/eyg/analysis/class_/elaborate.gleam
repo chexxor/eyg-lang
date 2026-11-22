@@ -16,10 +16,10 @@
 ////    unify it against the type at the hole. That pins the parameter - the type the
 ////    class is being used at - without any type-level syntax;
 //// 3. take the head of the pinned parameter and look for an in-scope binding named
-////    `<class>_<head>`, or `<class>_any` for a blanket instance. The canonical table
-////    is ordinary scope named by convention, so nearest-binding-wins shadowing is
-////    what makes `via`, a test double or a local override work with no extra
-////    mechanism;
+////    `<class>_<head>`, or `<class>_any` for a blanket instance, with an exact match
+////    hiding the blanket one. The canonical table is ordinary scope named by
+////    convention, so nearest-binding-wins shadowing is what makes `via`, a test
+////    double or a local override work with no extra mechanism;
 //// 4. rewrite the hole to that binding and infer again. That the chosen dictionary
 ////    actually fits is decided by ordinary unification in the second inference pass,
 ////    not by a parallel type system inside this module.
@@ -32,9 +32,17 @@
 ////   label would be needed - see notes/macros-and-limits.md;
 //// - instances are in-scope bindings, so a cross-module canonical table would need a
 ////   `Reference` to be emitted. Not done yet;
-//// - the coherence rule is "visible in scope". Provenance - which module declared the
-////   head constructor, which declared the class - is not checked here; the spike in
-////   `canonical.gleam` studies that rule on its own;
+//// - the coherence rule is one scope: a name visible from a scope has one meaning
+////   there, and an exact entry hides the blanket entry of that scope. Provenance -
+////   which module declared the head constructor, which declared the class - is not
+////   checked here; the spike in `canonical.gleam` studies that rule on its own.
+////   Overlapping class tables from separate modules therefore have no rule yet, and
+////   that is the open case `Ambiguous` is kept for;
+//// - specificity is depth-blind: the scope inference hands over is one flat list,
+////   innermost first, with no depth marker, so "the entry in the nearer scope wins"
+////   cannot be said over it. Two entries visible from one scope resolve to the exact
+////   one, which leaves `Ambiguous` unreachable from a single program's scope - see
+////   `candidates`;
 //// - a class parameterises exactly one type, as in the spike;
 //// - a class table entry is checked before it is used (see `well_formed`): an
 ////   entry whose parameter does not occur in its row, or whose parameter index is
@@ -90,6 +98,11 @@ pub type Selection {
 /// second inference pass, which is where a dictionary that does not fit is caught.
 pub type Failure(annotation) {
   Missing(class: String, head: String)
+  /// More than one visible canonical entry for one hole with no rule to prefer
+  /// between them. An exact entry hides a blanket entry (`candidates`) and a class
+  /// has one entry name per head, so a single program's scope cannot produce this;
+  /// it arises when class tables from separate modules are merged and agree on no
+  /// rule.
   Ambiguous(class: String, head: String, ids: List(String))
   Undetermined(class: String)
   ClassMismatch(class: String, reason: error.Reason)
@@ -426,15 +439,24 @@ fn candidates(
   head: String,
   scope: List(#(String, binding.Poly)),
 ) -> List(String) {
-  let wanted = [class <> "_" <> head, class <> "_any"]
-  scope
-  |> list.filter_map(fn(entry) {
-    case list.any(wanted, fn(w) { w == entry.0 }) {
-      True -> Ok(entry.0)
-      False -> Error(Nil)
-    }
-  })
-  |> unique
+  let exact = class <> "_" <> head
+  let wanted = [exact, class <> "_any"]
+  let names =
+    scope
+    |> list.filter_map(fn(entry) {
+      case list.any(wanted, fn(w) { w == entry.0 }) {
+        True -> Ok(entry.0)
+        False -> Error(Nil)
+      }
+    })
+    |> unique
+  // Specificity: an entry written for this exact type hides the class' blanket
+  // entry, wherever the two sit in one scope. Why that stays coherent and
+  // deterministic is argued in `notes/metatheory-class-dictionaries.md`.
+  case list.any(names, fn(name) { name == exact }) {
+    True -> [exact]
+    False -> names
+  }
 }
 
 fn unique(labels: List(String)) -> List(String) {

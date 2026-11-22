@@ -249,14 +249,31 @@ pub fn missing_test() {
   ])
 }
 
-pub fn ambiguous_test() {
+/// The exact entry hides the blanket one: the hole used at `int` takes
+/// `monoid_int`, and the ill-typed blanket next to it is never consulted.
+pub fn an_exact_instance_hides_the_blanket_one_test() {
   let source =
     int_dictionary
-    <> "let monoid_any = {empty: 0, append: append_int}\n"
+    <> "let monoid_any = {empty: \"zero\", append: (a, b) -> { a }}\n"
     <> call
-  should.equal(failures(elaborate_with(source, [monoid_class()])), [
-    "Ambiguous monoid int [monoid_any monoid_int]",
+  should.equal(selections(elaborate_with(source, [monoid_class()])), [
+    "monoid monoid_int int",
   ])
+}
+
+/// Specificity is not "try both until one fits": the exact entry *is* the candidate,
+/// so a broken `monoid_int` is reported even with a working blanket entry in scope.
+pub fn a_broken_exact_instance_is_not_rescued_by_the_blanket_test() {
+  let source =
+    "let first = (a, b) -> { a }\n"
+    <> "let monoid_int = {empty: \"zero\", append: first}\n"
+    <> "let monoid_any = {empty: 0, append: (a, b) -> { !int_add(a, b) }}\n"
+    <> call
+  let assert [only] = rejected(elaborate_with(source, [monoid_class()]))
+  should.equal(
+    only,
+    "NotAMember monoid monoid_int type mismatch given: String expected: Integer",
+  )
 }
 
 pub fn not_a_member_test() {
@@ -526,10 +543,6 @@ pub fn accepted_programs_still_type_check_test() {
 /// program author at the binding the convention asks for.
 pub fn dictionary_reasons_test() {
   let missing = call
-  let ambiguous =
-    int_dictionary
-    <> "let monoid_any = {empty: 0, append: append_int}\n"
-    <> call
   let undetermined = "let use_dict = (d, x) -> { x }\nuse_dict(monoid, 1)"
   let not_member =
     "let first = (a, b) -> { a }\nlet monoid_int = {empty: \"zero\", append: first}\n"
@@ -539,11 +552,6 @@ pub fn dictionary_reasons_test() {
       missing,
       "missing dictionary 'monoid_int'",
       "define 'monoid_int' in scope, or 'monoid_any' for one that fits every type",
-    ),
-    #(
-      ambiguous,
-      "more than one dictionary for class 'monoid' at 'int': monoid_any, monoid_int",
-      "only one of monoid_any, monoid_int can be in scope at this use site: keep one and rename or delete the others, noting that a nearer binding only stands aside a farther one of the same name",
     ),
     #(
       undetermined,
@@ -567,6 +575,31 @@ pub fn dictionary_reasons_test() {
       _ -> should.equal(False, True)
     }
   })
+
+  // `Ambiguous` is the report for two visible entries with no rule between them.
+  // An exact entry hides a blanket one, and a class has one entry name per head, so
+  // no single program's scope reaches it - it is kept for class tables that come from
+  // separate modules. Its reason is therefore checked on the value itself.
+  case
+    e.to_reason(
+      e.Ambiguous(class: "monoid", head: "int", ids: [
+        "monoid_any",
+        "monoid_int",
+      ]),
+    )
+  {
+    [reason] -> {
+      should.equal(
+        debug.render_reason(reason),
+        "more than one dictionary for class 'monoid' at 'int': monoid_any, monoid_int",
+      )
+      should.equal(
+        debug.hint(reason),
+        "only one of monoid_any, monoid_int can be in scope at this use site: keep one and rename or delete the others, noting that a nearer binding only stands aside a farther one of the same name",
+      )
+    }
+    _ -> should.equal(False, True)
+  }
 }
 
 /// The pass is a function of the program: the same source elaborates the same way
@@ -618,8 +651,9 @@ pub fn instances_that_are_not_values_of_the_class_are_rejected_test() {
   })
 }
 
-/// Which binding is in scope decides the report: none, one, a blanket one, or both.
-pub fn scope_shape_decides_missing_ambiguous_and_selection_test() {
+/// Which binding is in scope decides the outcome: none, an exact one, a blanket one,
+/// or both - and when both are in scope the exact one fills the hole.
+pub fn scope_shape_decides_missing_and_selection_test() {
   let exact =
     "let monoid_int = {empty: 0, append: (a, b) -> { !int_add(a, b) }}\n"
   let blanket =
@@ -635,9 +669,10 @@ pub fn scope_shape_decides_missing_ambiguous_and_selection_test() {
   should.equal(selections(elaborate_with(blanket <> body, [monoid_class()])), [
     "monoid monoid_any int",
   ])
-  let assert [both] =
-    failures(elaborate_with(exact <> blanket <> body, [monoid_class()]))
-  should.equal(both, "Ambiguous monoid int [monoid_any monoid_int]")
+  should.equal(
+    selections(elaborate_with(exact <> blanket <> body, [monoid_class()])),
+    ["monoid monoid_int int"],
+  )
 }
 
 /// The name looked for is resolved by ordinary shadowing, which is also how the
@@ -750,41 +785,44 @@ pub fn a_nearer_binding_of_the_instance_name_wins_test() {
   ])
 }
 
-/// A specific and a blanket instance are ambiguous whichever of the two is nearer:
-/// shadowing only stands aside a binding of the *same* name, and these names
-/// differ. A "specific beats blanket" preference would be a different coherence
-/// rule, and the metatheory note would have to be redone for it.
-pub fn blanket_and_specific_are_ambiguous_whichever_is_nearer_test() {
+/// An exact and a blanket instance resolve to the exact one whichever of the two is
+/// nearer, and at any depth. Shadowing only stands aside a binding of the *same*
+/// name, so a nearer blanket entry does not hide a more distant exact one - see the
+/// coherence argument in `notes/metatheory-class-dictionaries.md`.
+pub fn an_exact_instance_wins_whichever_is_nearer_test() {
   let exact =
     "let monoid_int = {empty: 0, append: (a, b) -> { !int_add(a, b) }}\n"
   let blanket =
     "let monoid_any = {empty: 0, append: (a, b) -> { !int_add(a, b) }}\n"
   let use_hole = sum_pair_definition <> "\nsum_pair(monoid, 1, 2)"
 
-  // at one level the ids come out innermost first
-  let assert [flat] =
-    failures(elaborate_with(exact <> blanket <> use_hole, [monoid_class()]))
-  should.equal(flat, "Ambiguous monoid int [monoid_any monoid_int]")
+  // both at one level
+  should.equal(
+    selections(elaborate_with(exact <> blanket <> use_hole, [monoid_class()])),
+    ["monoid monoid_int int"],
+  )
 
   // a specific instance nested inside a function, a blanket one outside it
-  let assert [inner] =
-    failures(
+  should.equal(
+    selections(
       elaborate_with(
         blanket <> "let run = (x) -> {\n" <> exact <> use_hole <> "}\nrun(0)",
         [monoid_class()],
       ),
-    )
-  should.equal(inner, "Ambiguous monoid int [monoid_int monoid_any]")
+    ),
+    ["monoid monoid_int int"],
+  )
 
-  // and the other way round
-  let assert [outer] =
-    failures(
+  // and the other way round: the nearer entry is the blanket one, the exact still wins
+  should.equal(
+    selections(
       elaborate_with(
         exact <> "let run = (x) -> {\n" <> blanket <> use_hole <> "}\nrun(0)",
         [monoid_class()],
       ),
-    )
-  should.equal(outer, "Ambiguous monoid int [monoid_any monoid_int]")
+    ),
+    ["monoid monoid_int int"],
+  )
 }
 
 /// A class table entry this pass cannot instantiate gets its own diagnostic
@@ -894,20 +932,20 @@ pub fn references_and_effects_do_not_change_selection_test() {
 }
 
 /// Several unsolvable holes give several reports, in the order the pass walks the
-/// tree, not the first one only. The two holes here fail differently on purpose: the
-/// earlier one has no dictionary in scope at all, the later one has both an exact and
-/// a blanket instance, so the list reads as the program's two problems in the order a
-/// reader meets them.
+/// tree, not the first one only. The holes here fail at different types on purpose:
+/// the list reads as the program's problems in the order a reader meets them, and no
+/// report can be mistaken for a duplicate of another.
 pub fn every_unsolvable_hole_is_reported_test() {
   let source =
     "let pair_sum = (d, x, y) -> { d.append(x, y) }\n"
     <> "let _ = pair_sum(monoid, 1, 2)\n"
     <> "let monoid_int = {empty: 0, append: (a, b) -> { !int_add(a, b) }}\n"
-    <> "let monoid_any = {empty: 0, append: (a, b) -> { !int_add(a, b) }}\n"
-    <> "pair_sum(monoid, 3, 4)"
+    <> "let _ = pair_sum(monoid, \"a\", \"b\")\n"
+    <> "pair_sum(monoid, { x: 1 }, { x: 2 })"
   should.equal(failures(elaborate_with(source, [monoid_class()])), [
     "Missing monoid int",
-    "Ambiguous monoid int [monoid_any monoid_int]",
+    "Missing monoid string",
+    "Missing monoid record_x",
   ])
 }
 

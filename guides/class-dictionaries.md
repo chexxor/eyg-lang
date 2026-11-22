@@ -67,10 +67,23 @@ failure into a selection - it cannot change what a working program means.
 For class `c` used at a type whose head constructor is `h`, the candidate is named
 `c_h`. Heads are `int`, `string`, `binary`, `list`, `fun`, `promise`, `record` and `union`
 (the last two suffixed with the class' labels), and `any` for a type with no other head -
-a blanket instance for every type. See `head_of` in
+so `c_any` is a class' blanket entry, one dictionary for every type the class has no exact
+entry for. See `head_of` in
 `packages/gleam_analysis/src/eyg/analysis/class_/canonical.gleam` and `head_name` in
 `elaborate.gleam`; the names, including `promise` (a type carrying an effect row - what
 `perform` gives you) and the sorted label order, are pinned by `head_naming_test`.
+
+When both the exact entry and the blanket entry are in scope, the exact one fills the hole;
+the blanket entry is only consulted when no exact entry is visible. The preference is
+depth-blind: a blanket binding nearer to the hole does not hide an exact one further out,
+because the scope the pass is given is one flat innermost-first list with nothing marking
+where one scope ends and the next begins. Shadowing itself stays ordinary named scope - two
+bindings of the *same* name, nearest wins - and a local instance still overrides the
+table's (`an_exact_instance_hides_the_blanket_one_test`,
+`an_exact_instance_wins_whichever_is_nearer_test`,
+`a_nearer_binding_of_the_instance_name_wins_test`). Theorem 4 of
+`notes/metatheory-class-dictionaries.md` argues that this leaves at most one candidate per
+(class, head) in a scope, and states what the rule does not yet cover.
 
 The name is an **index, not a test**. `record_x_y` is the name of both `{x: Int, y: Int}`
 and `{x_y: Int}`, since labels may contain `_`. If a dictionary under a colliding name is
@@ -263,8 +276,9 @@ the program with `showable_int` written at both use sites: `cmp` against
 2. For each such hole, unify the class' record row with that variable, with the class
    parameter pinned to a known variable. The value arguments at the call site then pin the
    parameter to a real type.
-3. Read that type's head constructor, look up `c_h` and `c_any` in scope (innermost-first),
-   and check the candidate is a value of the class row at that type.
+3. Read that type's head constructor, look up `c_h` and `c_any` in scope (innermost-first,
+   and an exact `c_h` hides `c_any`), and check the candidate is a value of the class row at
+   that type.
 4. Rewrite the hole to the chosen binding and **run inference again**. The pass only accepts
    a rewrite when the rewritten program type-checks with no errors at all
    (`accepted_programs_still_type_check_test`).
@@ -301,12 +315,19 @@ missing a field) and `type mismatch given: String expected: Integer` (a dictiona
 fields do not agree at one type) read exactly that way
 (`missing_field_test`, `not_a_member_test`).
 
-`AmbiguousDictionary` is why a specific instance and a blanket `c_any` instance do not
-silently prefer one another
-(`ambiguous_test`, `blanket_and_specific_are_ambiguous_whichever_is_nearer_test`). And a
-named local dictionary that does not fit is fatal - the pass does not quietly fall back to
-the table, because a fallback would make the message name a dictionary the program never
-asked for (`a_broken_local_does_not_fall_back_to_the_table_test`).
+`AmbiguousDictionary` is not reachable from a program today: an exact entry hides the
+blanket entry, and a class has exactly one entry name per head, so no scope can offer two
+candidates for one hole. The report is kept for the case that can produce two - class
+tables coming from separate modules, where nothing yet says which module's entry wins - and
+its text should be revisited when that rule exists. What is pinned instead is specificity
+itself, and the fact that specificity is a commitment rather than a search: when the exact
+entry does not fit, the pass says so even if a working blanket entry sits beside it
+(`an_exact_instance_hides_the_blanket_one_test`,
+`a_broken_exact_instance_is_not_rescued_by_the_blanket_test`). The same discipline applies
+across the local/table boundary - a named local dictionary that does not fit is fatal, the
+pass does not quietly fall back to the table, because a fallback would make the message
+name a dictionary the program never asked for
+(`a_broken_local_does_not_fall_back_to_the_table_test`).
 
 ## Holes, `todo` and `vacant` are different things
 

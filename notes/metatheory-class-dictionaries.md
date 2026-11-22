@@ -111,25 +111,36 @@ dictionary that will be chosen.
 
 ```
    τ = h            h a head constructor          k = instance_name(c, h)
-   candidates(C, Γ, c, h) = [k, c_any] ∩ Γ, de-duplicated, in scope order
+   matched(Γ, c, h) = [k, c_any] ∩ Γ, de-duplicated, in scope order
   ------------------------------------------------------------------------   (Index)
-   candidates = [i₁ … iₙ]
+   matched = [m₁ … mₘ]
 
-   n = 0                     -> Missing(c, h)
-   n = 1 and fits fails      -> NotAMember(c, i₁, reason)
-   n > 1                     -> Ambiguous(c, h, [i₁ … iₙ])
-   n = 1 and fits succeeds   -> C ; Γ ; θ₁ ⊢ c ▹ i₁ @ h            (Select)
+   k ∈ [m₁ … mₘ]      candidates = [k]
+  ----------------------------------------------------------------  (Specificity)
+   k ∉ [m₁ … mₘ]      candidates = [m₁ … mₘ]
+
+   candidates = []                 -> Missing(c, h)
+   candidates = [i₁], fits fails   -> NotAMember(c, i₁, reason)
+   candidates = [i₁], fits ok      -> C ; Γ ; θ₁ ⊢ c ▹ i₁ @ h        (Select)
+   candidates = [i₁ … iₙ], n > 1   -> Ambiguous(c, h, [i₁ … iₙ])
 ```
+
+`(Specificity)` is the rule `candidates` adopted on 2026-11-22: an entry written for
+this exact head hides the class' blanket entry of the same scope, at any depth. Before
+it, `matched` was `candidates` and two visible entries were `Ambiguous`. The rule is
+depth-blind because that is all the scope can say - see theorem 4.
 
 "in scope order" and "first such" are **innermost-first**: `Γ` is built by prepending
 in `contextual`, so the nearest binding of a label is the one tried. `elaborate.candidates`
 uses `list.find` over that list, `contextual.gleam:323` `key_find` uses the same order for
 ordinary variables, and `canonical.resolve` was fixed to match it on 2026-11-22 (it used to
 `list.reverse` the scope and then take the head, i.e. outermost-first - two modules with
-opposite rules). Pinned by
+opposite rules). That order decides which binding of one *label* is used; it does not rank
+two different labels against each other, which is why `(Specificity)` is stated without
+depth. Pinned by
 `the_nearest_local_dictionary_is_the_one_tried_test`,
 `a_nearer_binding_of_the_instance_name_wins_test`, and
-`blanket_and_specific_are_ambiguous_whichever_is_nearer_test`.
+`an_exact_instance_wins_whichever_is_nearer_test`.
 
 ```
    (i, σ) ∈ Γ, first such                                   (the same (Var) lookup)
@@ -197,7 +208,7 @@ Pinned by: `accepted_programs_still_type_check_test` (every generated
 program's rewritten tree has `j.all_errors == []`), plus `wider_dictionaries_are_accepted_test`,
 `elaboration_is_deterministic_for_generated_programs_test`,
 `instances_that_are_not_values_of_the_class_are_rejected_test`,
-`scope_shape_decides_missing_ambiguous_and_selection_test`,
+`scope_shape_decides_missing_and_selection_test`,
 `a_later_definition_of_the_instance_name_wins_test`,
 `nothing_is_invented_for_generated_programs_test`,
 `a_constraint_inside_a_generic_function_is_undetermined_test`,
@@ -221,17 +232,49 @@ cannot change the result, since `hole` matches on `class.label` and
 `candidates` builds names from that label only. Pinned by
 `elaboration_is_deterministic_for_generated_programs_test`.
 
-## 4. Coherence (at most one dictionary per (class, head), up to shadowing)
+## 4. Coherence (at most one dictionary per (class, head) in a scope)
 
-For a fixed scope `Γ` and head `h`, `candidates` has length ≤ 1 unless both
-`c_h` and `c_any` are in scope, in which case it is 2 and the report is
-`Ambiguous` naming both in scope order.
+For a fixed scope `Γ` and head `h`, `candidates(c, h, Γ)` has length at most 1, so
+`(Select)` never sees `n > 1` and `Ambiguous` cannot come out of one scope.
 
-Proof sketch: `wanted = [c_h, c_any]` are distinct labels; `candidates` filters
-`Γ` by membership in `wanted` and de-duplicates, so it contains each of the two
-names at most once. Length > 1 with one name means the same label appears twice
-in `Γ` - a shadowing chain - and `fits` uses `list.find`, i.e. the innermost
-entry, so a shadowed duplicate is not a candidate. ∎
+Proof sketch: the only labels that can match are the two distinct labels `c_h` and
+`c_any` (`wanted`), so `matched ⊆ {c_h, c_any}` with each name at most once - a label
+repeated in `Γ` (a shadowing chain) contributes one entry, and `fits` reads it with
+`list.find`, the innermost binding of that label. `(Specificity)` then returns
+`[c_h]` when `c_h` is a member, otherwise `matched` minus it, which is `[]` or
+`[c_any]`. Every branch has length ≤ 1. ∎
+
+The other half of coherence is that a (class, head) pair has one name to look for at
+all: `instance_name(c, h)` is a function of `(c, h)`, so two entries of one class for
+one head cannot sit under two different labels. Identity of a dictionary *is* its
+label, and two bindings of one label is ordinary shadowing, which theorem 3 already
+resolves deterministically. Collision in the other direction - two heads sharing one
+name - is harmless because eligibility is decided by `(Fits)`, not by the name
+(theorem 7).
+
+What changed on 2026-11-22, and what it costs. The old rule reported `Ambiguous`
+when both `c_h` and `c_any` were visible, whichever depth each sat at. The new rule
+prefers the exact entry wherever the two sit. Depth between *different* labels is not
+available to the pass: `contextual` hands each hole one flat
+`List(#(String, binding.Poly))`, innermost first with no boundary marker, and the
+order in that list only says which binding of a label a lookup takes - so "the nearer
+one wins" between `monoid_any` and `monoid_int` is not expressible over what the pass
+reads. The rule is therefore stated at the level it can be proved at: one scope, exact
+hides blanket; between scopes there is no rule, which is the open case `Ambiguous` is
+kept for (see "Not proved", cross-module canonical tables). `Ambiguous` and
+`error.AmbiguousDictionary` stay in the code as the report for that case, so its text
+should be revisited when a provenance rule exists - no program in the current
+language can print it.
+
+Pinned by: `an_exact_instance_hides_the_blanket_one_test` (`c_h` and `c_any` in one
+scope select `c_h`); `a_broken_exact_instance_is_not_rescued_by_the_blanket_test`
+(specificity is a commitment, not a search - `NotAMember` names the exact entry even
+with a fitting blanket beside it, the same discipline as
+`a_broken_local_does_not_fall_back_to_the_table_test`); and
+`an_exact_instance_wins_whichever_is_nearer_test` (flat, blanket nearer, exact nearer
+- all three select `c_h`). Shadowing on one label is unchanged:
+`a_later_definition_of_the_instance_name_wins_test`,
+`a_nearer_binding_of_the_instance_name_wins_test`.
 
 There is no coherence *check*: nothing here asks which module declared the
 class or the head constructor, so "the visible instance is the one in scope"
@@ -311,7 +354,11 @@ dictionary that is not a value of the class at the type in use. ∎
   would be the first place a gensym label is needed, which would put the
   hygiene theorem above out of reach. The rule is: report, don't invent.
 - **Cross-module canonical tables.** Instances are in-scope bindings only, so
-  a `Reference` node is never emitted and no package can own a class.
+  a `Reference` node is never emitted and no package can own a class. This is
+  also where `Ambiguous` comes back: merging two modules' tables into one scope
+  can name two dictionaries for one (class, head) with no provenance rule to
+  prefer between them, and `(Specificity)` says nothing about that - it ranks an
+  exact and a blanket entry inside one scope, not two scopes.
 - **Reporting is complete per hole, but there is no partial rewrite.** Every
   unsolvable hole gets its own report, in pre-order, and a failed attempt leaves
   the store as it was, so a later hole is answered from the store it would have
@@ -335,16 +382,22 @@ where generated programs are cross-products of named pools (`value_forms`,
 case reproduces without a seed. Gate: `gleam format --check src test`,
 `gleam build --target javascript --warnings-as-errors`,
 `gleam test --target javascript --runtime bun` in `packages/gleam_analysis`
-(98 tests, no failures, 2026-11-22; the additions since the 89-test state are
+(102 tests, no failures, 2026-11-22; among the additions since the 89-test state are
 `the_nearest_local_dictionary_is_the_one_tried_test` and
 `a_broken_local_does_not_fall_back_to_the_table_test` in `canonical_test`, and
 `a_nearer_binding_of_the_instance_name_wins_test`,
-`blanket_and_specific_are_ambiguous_whichever_is_nearer_test`,
+`an_exact_instance_wins_whichever_is_nearer_test`,
+`an_exact_instance_hides_the_blanket_one_test`,
+`a_broken_exact_instance_is_not_rescued_by_the_blanket_test`,
+`every_unsolvable_hole_is_reported_test`, `one_outcome_per_hole_test`,
+`a_failing_hole_leaves_the_others_alone_test`,
 `an_ill_formed_class_entry_is_reported_test`,
 `an_unrelated_type_error_is_still_reported_test`,
 `the_class_pass_reasons_are_honest_test`,
 `references_and_effects_do_not_change_selection_test` in `elaborate_test`, and
 `the_guide_programs_select_as_documented_test`, which runs the two guide programs
-through the pass and asserts their selections. `head_naming_test` is not in this list
+through the pass and asserts their selections. `ambiguous_test` and
+`blanket_and_specific_are_ambiguous_whichever_is_nearer_test` are gone: `(Specificity)`
+makes their expectation unreachable, and the tests above pin what replaced it. `head_naming_test` is not in this list
 because it came with `92f998b`, inside the 89-test state. The count is checked again on
 2026-11-22 for both targets: javascript/bun and the erlang container.
