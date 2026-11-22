@@ -893,6 +893,72 @@ pub fn references_and_effects_do_not_change_selection_test() {
   should.equal(selections(with_context), ["monoid monoid_int int"])
 }
 
+/// Several unsolvable holes give several reports, in the order the pass walks the
+/// tree, not the first one only. The two holes here fail differently on purpose: the
+/// earlier one has no dictionary in scope at all, the later one has both an exact and
+/// a blanket instance, so the list reads as the program's two problems in the order a
+/// reader meets them.
+pub fn every_unsolvable_hole_is_reported_test() {
+  let source =
+    "let pair_sum = (d, x, y) -> { d.append(x, y) }\n"
+    <> "let _ = pair_sum(monoid, 1, 2)\n"
+    <> "let monoid_int = {empty: 0, append: (a, b) -> { !int_add(a, b) }}\n"
+    <> "let monoid_any = {empty: 0, append: (a, b) -> { !int_add(a, b) }}\n"
+    <> "pair_sum(monoid, 3, 4)"
+  should.equal(failures(elaborate_with(source, [monoid_class()])), [
+    "Missing monoid int",
+    "Ambiguous monoid int [monoid_any monoid_int]",
+  ])
+}
+
+/// Every hole gets exactly one outcome, a selection or a report, never both and
+/// never neither: three holes with a good dictionary give three selections, and the
+/// same three holes with nothing in scope give three reports.
+pub fn one_outcome_per_hole_test() {
+  let nested =
+    sum_pair_definition
+    <> "\nsum_pair(monoid, sum_pair(monoid, sum_pair(monoid, 1, 2), 3), 4)"
+  should.equal(
+    selections(elaborate_with(int_dictionary <> nested, [monoid_class()])),
+    [
+      "monoid monoid_int int",
+      "monoid monoid_int int",
+      "monoid monoid_int int",
+    ],
+  )
+  let assert [first, second, third] =
+    failures(elaborate_with(nested, [monoid_class()]))
+  should.equal([first, second, third], [
+    "Missing monoid int",
+    "Missing monoid int",
+    "Missing monoid int",
+  ])
+}
+
+/// A failed attempt leaves the inference store as it was: the hole that cannot be
+/// solved reports its own problem, and the hole after it is untouched - it still
+/// selects its dictionary, so it adds no report of its own. The elaboration as a
+/// whole still fails, because the pass rewrites only when no hole failed.
+pub fn a_failing_hole_leaves_the_others_alone_test() {
+  let dictionaries =
+    "let monoid_int = {empty: \"zero\", append: (a, b) -> { a }}\n"
+    <> "let appendable_int = {append: (a, b) -> { !int_add(a, b) }}\n"
+  let pair_sum = "let pair_sum = (d, x, y) -> { d.append(x, y) }\n"
+  let solvable = "pair_sum(appendable, 3, 4)"
+  let classes = [monoid_class(), appendable_class()]
+  // on its own the `appendable` hole is solved
+  should.equal(
+    selections(elaborate_with(dictionaries <> pair_sum <> solvable, classes)),
+    ["appendable appendable_int int"],
+  )
+  // with a failing monoid hole in front of it that hole still adds no report, and
+  // the monoid report reads exactly as `not_a_member_test` reports it
+  let source =
+    dictionaries <> pair_sum <> "let _ = pair_sum(monoid, 1, 2)\n" <> solvable
+  let assert [only] = failures(elaborate_with(source, classes))
+  should.equal(string.starts_with(only, "NotAMember monoid monoid_int "), True)
+}
+
 fn parsed(source: String) -> ir.Node(#(Int, Int)) {
   let assert Ok(node) = parser.all_from_string(source)
   node

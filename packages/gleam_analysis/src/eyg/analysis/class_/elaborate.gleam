@@ -41,8 +41,10 @@
 ////   already a row tail, is reported rather than silently mis-instantiated;
 //// - resolution is one level deep: no selection for a constraint inside a
 ////   dictionary's own field types;
-//// - the first unsolvable hole stops the pass, so a program with several bad holes
-////   reports one of them.
+//// - every unsolvable hole is reported, not just the first: the pass collects one
+////   failure per hole in the order it walks the tree, and rewrites only when there
+////   are none, so a program with three bad call sites gets three reports and a
+////   half-rewritten program is never inferred.
 ////
 //// No label is invented by this pass: it only ever rewrites a hole into a reference to
 //// a binding the program already has, so there is nothing that can capture a name.
@@ -161,9 +163,14 @@ fn hole(
   }
 }
 
-/// Choose an instance for every hole, in position order, threading the bindings so
-/// each hole sees the metas the earlier ones created. Deterministic: holes are solved
-/// left to right and the first unsolvable one stops the pass.
+/// Choose an instance for every hole, in the order the pass walks the tree, threading
+/// the bindings so each hole sees the metas the earlier ones created. Deterministic:
+/// holes are solved left to right. A hole that cannot be solved does not stop the
+/// others - its failure is collected and the store is left exactly as it was before
+/// the attempt, the way `fits` throws away the bindings of a failed fit, so every
+/// later hole is answered from the store it would have seen had the failing hole not
+/// been there. The pass rewrites only when nothing failed, so a report is always
+/// about the program as written, never about a half-rewritten one.
 fn solve(
   holes: List(
     #(Int, #(canonical.Class, binding.Mono, List(#(String, binding.Poly)))),
@@ -171,72 +178,89 @@ fn solve(
   level: Int,
   bindings: Dict(Int, binding.Binding),
 ) -> Result(List(#(Int, Selection)), List(Failure(a))) {
-  list.try_fold(holes, #(bindings, []), fn(acc, at_hole) {
-    let #(bindings, picked) = acc
-    let #(index, #(class, type_, scope)) = at_hole
-    case well_formed(class) {
-      Error(problem) ->
-        Error([ClassIllFormed(class: class.label, problem: problem)])
-      Ok(Nil) -> {
-        let #(parameter, bindings) = binding.mono(level, bindings)
-        let #(row, bindings) =
-          instantiate(
-            class.dictionary,
-            class.parameter,
-            parameter,
-            level,
-            bindings,
-          )
-        case unify.unify_with_bindings(row, type_, level, bindings) {
-          Error(#(reason, _bindings)) ->
-            Error([ClassMismatch(class: class.label, reason: reason)])
-          Ok(bindings) -> {
-            let parameter = binding.resolve(parameter, bindings)
-            case parameter {
-              t.Var(_) -> Error([Undetermined(class: class.label)])
-              _ -> {
-                let head = canonical.head_of(parameter, bindings)
-                let head = head_name(head)
-                case candidates(class.label, head, scope) {
-                  [] -> Error([Missing(class: class.label, head: head)])
-                  [only] ->
-                    case fits(only, row, scope, level, bindings) {
-                      Error(reason) ->
-                        Error([
-                          NotAMember(
-                            class: class.label,
-                            instance: only,
-                            reason: reason,
-                          ),
-                        ])
-                      Ok(Nil) ->
-                        Ok(#(
-                          bindings,
-                          list.append(picked, [
-                            #(
-                              index,
-                              Selection(
-                                class: class.label,
-                                instance: only,
-                                head: head,
-                              ),
-                            ),
-                          ]),
-                        ))
-                    }
-                  many ->
-                    Error([
-                      Ambiguous(class: class.label, head: head, ids: many),
-                    ])
-                }
+  let #(picked, failures) =
+    list.fold(holes, #(bindings, [], []), fn(acc, at_hole) {
+      let #(store, picked, failures) = acc
+      let #(index, #(class, type_, scope)) = at_hole
+      case choose(class, type_, scope, level, store) {
+        Error(failure) -> #(store, picked, list.append(failures, [failure]))
+        Ok(#(store, selection)) -> #(
+          store,
+          list.append(picked, [#(index, selection)]),
+          failures,
+        )
+      }
+    })
+    |> fn(acc) { #(acc.1, acc.2) }
+  case failures {
+    [] -> Ok(picked)
+    _ -> Error(failures)
+  }
+}
+
+/// One hole: check the class entry, pin the class parameter to the type the program
+/// uses at this hole, and pick the in-scope binding for that head. The store is
+/// threaded only on success; every failure branch discards the metas this attempt
+/// created.
+fn choose(
+  class: canonical.Class,
+  type_: binding.Mono,
+  scope: List(#(String, binding.Poly)),
+  level: Int,
+  bindings: Dict(Int, binding.Binding),
+) -> Result(#(Dict(Int, binding.Binding), Selection), Failure(a)) {
+  case well_formed(class) {
+    Error(problem) ->
+      Error(ClassIllFormed(class: class.label, problem: problem))
+    Ok(Nil) -> {
+      let #(parameter, bindings) = binding.mono(level, bindings)
+      let #(row, bindings) =
+        instantiate(
+          class.dictionary,
+          class.parameter,
+          parameter,
+          level,
+          bindings,
+        )
+      case unify.unify_with_bindings(row, type_, level, bindings) {
+        Error(#(reason, _bindings)) ->
+          Error(ClassMismatch(class: class.label, reason: reason))
+        Ok(bindings) -> {
+          let parameter = binding.resolve(parameter, bindings)
+          case parameter {
+            t.Var(_) -> Error(Undetermined(class: class.label))
+            _ -> {
+              let head = canonical.head_of(parameter, bindings)
+              let head = head_name(head)
+              case candidates(class.label, head, scope) {
+                [] -> Error(Missing(class: class.label, head: head))
+                [only] ->
+                  case fits(only, row, scope, level, bindings) {
+                    Error(reason) ->
+                      Error(NotAMember(
+                        class: class.label,
+                        instance: only,
+                        reason: reason,
+                      ))
+                    Ok(Nil) ->
+                      Ok(#(
+                        bindings,
+                        Selection(
+                          class: class.label,
+                          instance: only,
+                          head: head,
+                        ),
+                      ))
+                  }
+                many ->
+                  Error(Ambiguous(class: class.label, head: head, ids: many))
               }
             }
           }
         }
       }
     }
-  })
-  |> result.map(fn(acc) { acc.1 })
+  }
 }
 
 /// The binding chosen for a hole must be a value of the class row at the type found

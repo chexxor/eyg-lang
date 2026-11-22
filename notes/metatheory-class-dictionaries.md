@@ -209,8 +209,9 @@ program's rewritten tree has `j.all_errors == []`), plus `wider_dictionaries_are
 
 Proof sketch: holes are located by a left fold over `nodes(e)`, a fixed
 pre-order traversal of a fixed tree, so the hole list is fixed. `solve` is a
-`try_fold` in that list's order, threading the store, so each hole sees exactly
-the store the earlier ones produced; every step is a pure function of that
+fold in that list's order that threads the store on success and restores it on
+failure, so each hole sees exactly the store the earlier successful ones
+produced; every step is a pure function of that
 store (`instantiate`, `unify`, `binding.resolve`, `canonical.head_of`,
 `candidates`, `fits`), and `rewrite` is a function of the pick list. Two runs on
 the same input therefore pick the same dictionaries at the same positions. ∎
@@ -311,11 +312,16 @@ dictionary that is not a value of the class at the type in use. ∎
   hygiene theorem above out of reach. The rule is: report, don't invent.
 - **Cross-module canonical tables.** Instances are in-scope bindings only, so
   a `Reference` node is never emitted and no package can own a class.
-- **Multi-hole error reporting is first-only, not all-holes.** `(Elab)` stops at
-  the first unsolvable hole in pre-order, so a program with two bad holes gets
-  one report, deterministically but not complete. Making it complete means
-  keeping the store alive across failures, which is what `Unresolved` and
-  `to_reason`'s "types are not resolved" comment are about.
+- **Reporting is complete per hole, but there is no partial rewrite.** Every
+  unsolvable hole gets its own report, in pre-order, and a failed attempt leaves
+  the store as it was, so a later hole is answered from the store it would have
+  seen without the failing one (`every_unsolvable_hole_is_reported_test`,
+  `one_outcome_per_hole_test`, `a_failing_hole_leaves_the_others_alone_test`).
+  What is still not done: the pass will not rewrite a program in which any hole
+  failed, so a program with two bad holes and one good one gets three answers
+  and no rewritten term, and the reports carry no tree path - `error.Reason`
+  cannot hold one, which is also why `to_reason` leaves the types inside
+  `ClassMismatch`, `NotAMember` and `Unresolved` as inference wrote them.
 - **The base system's own progress and preservation** (EYG's inference, rows,
   effects) are not proved anywhere in this repository, machine-checked or
   otherwise. Everything above is conditional on them.

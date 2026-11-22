@@ -236,7 +236,7 @@ asked for (`a_broken_local_does_not_fall_back_to_the_table_test`).
 | A hole inside a generic function whose caller picks the type | `UndeterminedDictionary`: reported, not lifted into an implicit parameter | `a_constraint_inside_a_generic_function_is_undetermined_test` |
 | Only one level of selection | a constraint inside a dictionary's own field types is not solved | `notes/metatheory-class-dictionaries.md` "Not proved" |
 | No module owns a class | instances are in-scope bindings; the ownership half of coherence is not checked | same note |
-| The first unsolvable hole is reported, not all of them | `an_unrelated_type_error_is_still_reported_test` pins what an unrelated error gives you | same note |
+| If any hole fails, nothing is rewritten | every unsolvable hole gets its own report, in the order the program is walked, but the pass will not insert a partial selection set | `every_unsolvable_hole_is_reported_test`, `one_outcome_per_hole_test`, `a_failing_hole_leaves_the_others_alone_test` |
 | Laws are not checked | `{empty: 0, append: (a, b) -> { a }}` is a legal `monoid` value: the row constrains shape and types, never equations | `notes/classes-as-records.md` "Laws, two tiers" |
 | Associated types and `f : Type -> Type` | not expressible; the type language has one kind | `notes/classes-as-records.md` "Associated types" |
 
