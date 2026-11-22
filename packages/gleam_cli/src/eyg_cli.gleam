@@ -2,6 +2,7 @@ import argv
 import eyg/cli/args
 import eyg/cli/check
 import eyg/cli/compile
+import eyg/cli/elaborate
 import eyg/cli/eval
 import eyg/cli/fetch
 import eyg/cli/internal/config
@@ -75,6 +76,8 @@ fn with_config(parsed: args.Args) -> promise.Promise(Result(Int, String)) {
     args.Check(input:) -> check.execute(input, config) |> system.run()
     args.Compile(input:) -> compile.execute(input, config) |> system.run()
     args.Parse(input:) -> parse.execute(input, config) |> system.run()
+    args.Elaborate(input:, table:) ->
+      elaborate.execute(input, table, config) |> system.run()
     args.Share(input:) -> share.execute(input, config) |> system.run()
     args.Fetch(cid:) -> fetch.execute(cid, config) |> system.run()
     args.Publish(package:, file:) ->

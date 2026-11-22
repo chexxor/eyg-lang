@@ -95,3 +95,38 @@ pub fn overlay_without_file_shows_usage_test() {
     == "usage: eyg overlay <file> | eyg overlay -c <code> | eyg overlay -"
   let assert args.InvalidArguments(_) = args.parse(["overlay", "--help"])
 }
+
+pub fn elaborate_takes_a_program_and_a_class_table_test() {
+  assert args.parse(["elaborate", "main.eyg"])
+    == args.Elaborate(source.File("main.eyg"), source.Code("[]"))
+  assert args.parse(["elaborate", "main.eyg", "--table", "classes.json"])
+    == args.Elaborate(source.File("main.eyg"), source.File("classes.json"))
+  assert args.parse(["elaborate", "--table", "classes.json", "main.eyg"])
+    == args.Elaborate(source.File("main.eyg"), source.File("classes.json"))
+  assert args.parse(["elaborate", "-c", "1", "--table", "classes.json"])
+    == args.Elaborate(source.Code("1"), source.File("classes.json"))
+  assert args.parse(["elaborate", "--table", "classes.json", "-c", "1"])
+    == args.Elaborate(source.Code("1"), source.File("classes.json"))
+}
+
+pub fn elaborate_can_read_either_input_from_stdin_test() {
+  assert args.parse(["elaborate", "-"])
+    == args.Elaborate(source.Stdin, source.Code("[]"))
+  assert args.parse(["elaborate", "--stdin", "--table", "classes.json"])
+    == args.Elaborate(source.Stdin, source.File("classes.json"))
+  assert args.parse(["elaborate", "main.eyg", "--table", "-"])
+    == args.Elaborate(source.File("main.eyg"), source.Stdin)
+  assert args.parse(["elaborate", "--table", "-", "-c", "1"])
+    == args.Elaborate(source.Code("1"), source.Stdin)
+}
+
+/// A malformed `elaborate` invocation must not fall through to running a script
+/// called `elaborate`.
+pub fn malformed_elaborate_commands_are_not_scripts_test() {
+  let assert args.InvalidArguments(message) = args.parse(["elaborate"])
+  assert string.starts_with(message, "usage: eyg elaborate")
+  let assert args.InvalidArguments(_) = args.parse(["elaborate", "--table"])
+  let assert args.InvalidArguments(_) = args.parse(["elaborate", "--help"])
+  let assert args.InvalidArguments(_) = args.parse(["elaborate", "-x", "y"])
+  assert string.contains(args.help_text, "elaborate <file>")
+}

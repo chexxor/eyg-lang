@@ -10,6 +10,7 @@ pub type Args {
   Check(input: source.Input)
   Compile(input: source.Input)
   Parse(input: source.Input)
+  Elaborate(input: source.Input, table: source.Input)
   Share(input: source.Input)
   Fetch(cid: String)
   SignatoryInitial(name: String)
@@ -75,6 +76,42 @@ pub fn parse(args) {
     ["parse", "#" <> _ as code] | ["parse", "@" <> _ as code] ->
       Parse(source.Code(code))
     ["parse", file] -> Parse(source.File(file))
+    ["elaborate"]
+    | ["elaborate", "--help"]
+    | ["elaborate", "-h"]
+    | ["elaborate", "--table"] -> InvalidArguments(elaborate_usage)
+    // inline program, class table on stdin
+    ["elaborate", "-c", code, "--table", "-"]
+    | ["elaborate", "--table", "-", "-c", code]
+    | ["elaborate", "--code", code, "--table", "-"]
+    | ["elaborate", "--table", "-", "--code", code] ->
+      Elaborate(source.Code(code), source.Stdin)
+    // inline program, class table from a file
+    ["elaborate", "-c", code, "--table", table]
+    | ["elaborate", "--table", table, "-c", code]
+    | ["elaborate", "--code", code, "--table", table]
+    | ["elaborate", "--table", table, "--code", code] ->
+      Elaborate(source.Code(code), source.File(table))
+    // program on stdin, class table from a file
+    ["elaborate", "-", "--table", table]
+    | ["elaborate", "--table", table, "-"]
+    | ["elaborate", "--stdin", "--table", table]
+    | ["elaborate", "--table", table, "--stdin"] ->
+      Elaborate(source.Stdin, source.File(table))
+    // program from a file, class table on stdin
+    ["elaborate", file, "--table", "-"] | ["elaborate", "--table", "-", file] ->
+      Elaborate(source.File(file), source.Stdin)
+    // program and class table both from files
+    ["elaborate", file, "--table", table]
+    | ["elaborate", "--table", table, file] ->
+      Elaborate(source.File(file), source.File(table))
+    // no class table: an empty one, so every class name is a hole with nothing to pick
+    ["elaborate", "-c", code] | ["elaborate", "--code", code] ->
+      Elaborate(source.Code(code), source.Code("[]"))
+    ["elaborate", "-"] | ["elaborate", "--stdin"] ->
+      Elaborate(source.Stdin, source.Code("[]"))
+    ["elaborate", file] -> Elaborate(source.File(file), source.Code("[]"))
+    ["elaborate", ..] -> InvalidArguments(elaborate_usage)
     ["share", "-c", code] | ["share", "--code", code] ->
       Share(source.Code(code))
     ["share", "-"] | ["share", "--stdin"] -> Share(source.Stdin)
@@ -104,6 +141,9 @@ pub fn parse(args) {
     [file, ..arguments] -> Script(source.File(file), arguments)
   }
 }
+
+pub const elaborate_usage =
+  "usage: eyg elaborate <file> | - | -c <code> [--table <file> | --table -]"
 
 pub const help_text =
   "eyg — run EYG programs and interact with the EYG hub
@@ -148,6 +188,13 @@ commands:
   parse -, --stdin       parse EYG source read from stdin and write JSON to stdout
   parse -c, --code <code>parse inline EYG source and write JSON to stdout
   parse #<mod>, @<pkg>   parse a module or package and write JSON to stdout
+  elaborate <file>       run the class-dictionary pass over a script
+  elaborate -, --stdin   elaborate EYG source read from stdin
+  elaborate -c, --code <code>
+                         elaborate inline EYG source
+  elaborate --table <file>
+                         the class table, as JSON (see the flag after any form;
+                         --table - reads the table from stdin)
   share <file>           share EYG source from file
   share -, --stdin       share EYG source read from stdin
   share -c, --code <code>share inline EYG source

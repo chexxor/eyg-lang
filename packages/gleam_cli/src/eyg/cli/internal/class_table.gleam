@@ -1,0 +1,438 @@
+//// Class tables as data, so a caller can hand the elaboration pass the classes a
+//// program uses without any surface syntax for declaring a class.
+////
+//// There is no wire format for a type in this repository: a published module's
+//// type is re-derived by checking the source it was published from, and `dag_json`
+//// carries terms, not types. So this is the format: JSON that mirrors the
+//// constructors of `eyg/analysis/type_/isomorphic`, one entry per class.
+////
+//// A class entry is an object with `label`, `parameter` and either `fields` or
+//// `dictionary`.
+////
+//// - `fields` is the shape a class actually has in this design: a record row with
+////   an open tail. It desugars to `Record(RowExtend(f1, t1, ... RowExtend(fn, tn,
+////   Var(tail))))`, which is what `canonical.open_rows` builds; the open tail is
+////   what lets a wider dictionary fit.
+//// - `dictionary` is the same row spelled as a type, for a caller that has one.
+////
+//// A type is a string for a constant, or an array whose first element is the tag:
+////
+//// - `"int"`, `"string"`, `"binary"`, `"empty"`, `"never"`
+//// - `["var", 1]` a quantified variable, `["meta", 1]` an inference meta
+//// - `["fun", argument, effect, return]`
+//// - `["list", inner]`, `["promise", inner]`
+//// - `["record", row]`, `["union", row]`
+//// - a row is `"empty"`, `["var", 1]` (an open tail), `["extend", label, field,
+////   rest]` or `["effect", label, lift, lower, rest]`
+////
+//// So the monoid class of the guide, `class monoid(a) { empty: a  append: (a, a)
+//// -> a }`, is:
+////
+//// ```json
+//// [{
+////   "label": "monoid",
+////   "parameter": 1,
+////   "tail": 2,
+////   "fields": [
+////     ["empty", ["var", 1]],
+////     ["append", ["fun", ["var", 1], "empty", ["fun", ["var", 1], "empty", ["var", 1]]]]
+////   ]
+//// }]
+//// ```
+////
+//// Entry well-formedness is checked here rather than left to the pass: an entry
+//// whose parameter does not occur in its row, or that uses it as a row tail, cannot
+//// mean what it was written for, and a caller that supplied it wants to hear that
+//// before its program is elaborated.
+
+import eyg/analysis/class_/canonical
+import eyg/analysis/class_/elaborate
+import eyg/analysis/type_/binding
+import eyg/analysis/type_/isomorphic as t
+import gleam/dict.{type Dict}
+import gleam/dynamic
+import gleam/dynamic/decode
+import gleam/int
+import gleam/json
+import gleam/list
+import gleam/result
+import gleam/string
+
+/// A class table written as JSON. `Error` names what is wrong and which entry.
+pub fn decode_table(source: String) -> Result(List(canonical.Class), String) {
+  case json.parse(source, decode.dynamic) {
+    Error(_) -> Error("the class table is not valid JSON")
+    Ok(value) -> entries(to_data(value))
+  }
+}
+
+// JSON parsed into an untyped shape, so the errors below can say what was found
+// rather than what a decoder expected. `gleam/dynamic` has no accessors in this
+// stdlib version, only the decoder DSL, and that DSL cannot express "any value"
+// in one place - so the whole tree is decoded once, generically, and walked here.
+type Data {
+  Text(String)
+  Whole(Int)
+  Items(List(Data))
+  Fields(Dict(String, Data))
+  Other(String)
+}
+
+fn data_decoder() -> decode.Decoder(Data) {
+  decode.recursive(fn() {
+    decode.one_of(decode.map(decode.string, Text), [
+      decode.map(decode.int, Whole),
+      decode.map(decode.list(data_decoder()), Items),
+      decode.map(decode.dict(decode.string, data_decoder()), Fields),
+    ])
+  })
+}
+
+fn to_data(value: decode.Dynamic) -> Data {
+  case decode.run(value, data_decoder()) {
+    Ok(data) -> data
+    Error(_) -> Other(dynamic.classify(value))
+  }
+}
+
+fn entries(data: Data) -> Result(List(canonical.Class), String) {
+  case data {
+    Items(list) ->
+      list
+      |> list.index_map(fn(entry, at) { #(entry, at) })
+      |> list.try_map(fn(pair) { entry(pair.0, pair.1) })
+    _ -> Error("the class table must be an array of class objects")
+  }
+}
+
+fn entry(data: Data, at: Int) -> Result(canonical.Class, String) {
+  case data {
+    Fields(object) -> {
+      use label <- result.try(string_field(object, "label", at))
+      use label <- result.try(label_must_be_a_label(label, at))
+      use parameter <- result.try(numeric_field(object, "parameter", at))
+      use dictionary <- result.try(dictionary_field(object, at))
+      let class =
+        canonical.Class(
+          label: label,
+          parameter: parameter,
+          dictionary: dictionary,
+        )
+      case elaborate.well_formed(class) {
+        Ok(Nil) -> Ok(class)
+        Error(problem) ->
+          Error(
+            "class "
+            <> at_label(at, label)
+            <> " is unusable: "
+            <> elaborate.ill_formed_message(problem),
+          )
+      }
+    }
+    _ -> Error("class " <> entry_at(at) <> " must be an object")
+  }
+}
+
+/// The `fields`/`tail` sugar, or an explicit `dictionary`.
+fn dictionary_field(
+  object: Dict(String, Data),
+  at: Int,
+) -> Result(binding.Poly, String) {
+  let fields = dict.get(object, "fields")
+  let dictionary = dict.get(object, "dictionary")
+  let tail = dict.get(object, "tail")
+  case fields, dictionary {
+    Ok(f), Error(_) ->
+      case tail {
+        Ok(Whole(t)) -> field_rows(f, t, at)
+        Ok(_) -> Error("class " <> entry_at(at) <> " `tail` must be an integer")
+        Error(_) ->
+          Error(
+            "class " <> entry_at(at) <> " with `fields` needs a `tail` integer",
+          )
+      }
+    Error(_), Ok(dictionary) -> type_of(dictionary, at)
+    Error(_), Error(_) ->
+      Error("class " <> entry_at(at) <> " needs `fields` or `dictionary`")
+    Ok(_), Ok(_) ->
+      Error("class " <> entry_at(at) <> " has both `fields` and `dictionary`")
+  }
+}
+
+fn field_rows(data: Data, tail: Int, at: Int) -> Result(binding.Poly, String) {
+  case data {
+    Items(list) -> {
+      use rows <- result.try(
+        list.try_map(list, fn(item) { field_row(item, at) }),
+      )
+      Ok(t.Record(canonical.open_rows(rows, tail)))
+    }
+    _ -> Error("class " <> entry_at(at) <> " `fields` must be an array")
+  }
+}
+
+fn field_row(data: Data, at: Int) -> Result(#(String, binding.Poly), String) {
+  case data {
+    Items([Text(label), type_]) -> {
+      use label <- result.try(label_must_be_a_label(label, at))
+      use type_ <- result.try(type_of(type_, at))
+      Ok(#(label, type_))
+    }
+    _ ->
+      Error(
+        "class "
+        <> entry_at(at)
+        <> " fields are pairs of a label and a type, like [\"empty\", [\"var\", 1]]",
+      )
+  }
+}
+
+fn type_of(data: Data, at: Int) -> Result(binding.Poly, String) {
+  case data {
+    Text(name) -> constant(name, at)
+    Items([Text(tag), ..rest]) -> tagged(tag, rest, at)
+    _ ->
+      Error(
+        "class "
+        <> entry_at(at)
+        <> " has a type that is neither a name nor a tagged array",
+      )
+  }
+}
+
+fn constant(name: String, at: Int) -> Result(binding.Poly, String) {
+  case name {
+    "int" -> Ok(t.Integer)
+    "string" -> Ok(t.String)
+    "binary" -> Ok(t.Binary)
+    "empty" -> Ok(t.Empty)
+    "never" -> Ok(t.Never)
+    _ ->
+      Error("class " <> entry_at(at) <> " has an unknown type `" <> name <> "`")
+  }
+}
+
+fn tagged(
+  tag: String,
+  rest: List(Data),
+  at: Int,
+) -> Result(binding.Poly, String) {
+  case tag {
+    "var" -> one_index(rest, fn(index) { t.Var(#(True, index)) }, at)
+    "meta" -> one_index(rest, fn(index) { t.Var(#(False, index)) }, at)
+    "list" -> one_type(rest, t.List, at)
+    "promise" -> one_type(rest, t.Promise, at)
+    "record" -> one_type(rest, t.Record, at)
+    "union" -> one_type(rest, t.Union, at)
+    "fun" ->
+      case rest {
+        [argument, effect, returns] -> {
+          use argument <- result.try(type_of(argument, at))
+          use effect <- result.try(type_of(effect, at))
+          use returns <- result.try(type_of(returns, at))
+          Ok(t.Fun(argument, effect, returns))
+        }
+        _ ->
+          Error(
+            "class "
+            <> entry_at(at)
+            <> " `fun` takes an argument, an effect and a return",
+          )
+      }
+    "extend" ->
+      case rest {
+        [Text(label), field, rest] -> {
+          use label <- result.try(label_must_be_a_label(label, at))
+          use field <- result.try(type_of(field, at))
+          use rest <- result.try(type_of(rest, at))
+          Ok(t.RowExtend(label, field, rest))
+        }
+        _ ->
+          Error(
+            "class "
+            <> entry_at(at)
+            <> " `extend` takes a label, a field and a row",
+          )
+      }
+    "effect" ->
+      case rest {
+        [Text(label), lift, lower, rest] -> {
+          use label <- result.try(label_must_be_a_label(label, at))
+          use lift <- result.try(type_of(lift, at))
+          use lower <- result.try(type_of(lower, at))
+          use rest <- result.try(type_of(rest, at))
+          Ok(t.EffectExtend(label, #(lift, lower), rest))
+        }
+        _ ->
+          Error(
+            "class "
+            <> entry_at(at)
+            <> " `effect` takes a label, a lift, a lower and a row",
+          )
+      }
+    _ ->
+      Error(
+        "class " <> entry_at(at) <> " has an unknown type tag `" <> tag <> "`",
+      )
+  }
+}
+
+fn one_type(
+  rest: List(Data),
+  build: fn(binding.Poly) -> binding.Poly,
+  at: Int,
+) -> Result(binding.Poly, String) {
+  case rest {
+    [inner] -> result.map(type_of(inner, at), build)
+    _ -> Error("class " <> entry_at(at) <> " that tag takes exactly one type")
+  }
+}
+
+fn one_index(
+  rest: List(Data),
+  build: fn(Int) -> binding.Poly,
+  at: Int,
+) -> Result(binding.Poly, String) {
+  case rest {
+    [Whole(index)] -> Ok(build(index))
+    [other] ->
+      Error(
+        "class "
+        <> entry_at(at)
+        <> " an index must be an integer, found "
+        <> found(other),
+      )
+    _ -> Error("class " <> entry_at(at) <> " an index takes a single integer")
+  }
+}
+
+/// Labels share one namespace across variables, fields, variants and effects, and
+/// the only rule the spec states is non-empty with no whitespace. The whitespace
+/// test covers the four cuts a JSON string or a source file can carry; there is no
+/// regexp dependency in this package to do better.
+fn label_must_be_a_label(label: String, at: Int) -> Result(String, String) {
+  case label == "" || has_whitespace(label) {
+    True ->
+      Error(
+        "class "
+        <> entry_at(at)
+        <> " has the label `"
+        <> label
+        <> "`, which is empty or contains whitespace",
+      )
+    False -> Ok(label)
+  }
+}
+
+fn has_whitespace(label: String) -> Bool {
+  list.any([" ", "\t", "\n", "\r"], fn(cut) { string.contains(label, cut) })
+}
+
+fn string_field(
+  object: Dict(String, Data),
+  name: String,
+  at: Int,
+) -> Result(String, String) {
+  case dict.get(object, name) {
+    Ok(Text(value)) -> Ok(value)
+    Ok(value) ->
+      Error(
+        "class "
+        <> entry_at(at)
+        <> " `"
+        <> name
+        <> "` must be a string, found "
+        <> found(value),
+      )
+    Error(_) -> Error("class " <> entry_at(at) <> " needs a `" <> name <> "`")
+  }
+}
+
+fn numeric_field(
+  object: Dict(String, Data),
+  name: String,
+  at: Int,
+) -> Result(Int, String) {
+  case dict.get(object, name) {
+    Ok(Whole(value)) -> Ok(value)
+    Ok(value) ->
+      Error(
+        "class "
+        <> entry_at(at)
+        <> " `"
+        <> name
+        <> "` must be an integer, found "
+        <> found(value),
+      )
+    Error(_) -> Error("class " <> entry_at(at) <> " needs a `" <> name <> "`")
+  }
+}
+
+fn found(data: Data) -> String {
+  case data {
+    Text(_) -> "a string"
+    Whole(_) -> "an integer"
+    Items(_) -> "an array"
+    Fields(_) -> "an object"
+    Other(kind) -> "something (" <> kind <> ")"
+  }
+}
+
+/// Which entry a message is about.
+fn entry_at(at: Int) -> String {
+  "entry " <> int.to_string(at)
+}
+
+fn at_label(at: Int, label: String) -> String {
+  "entry " <> int.to_string(at) <> " '" <> label <> "'"
+}
+
+/// The class table as JSON, so a caller can echo what it asked for. It uses the
+/// explicit `dictionary` form and round-trips through `decode_table` for every
+/// entry this module accepts.
+pub fn encode_table(classes: List(canonical.Class)) -> json.Json {
+  json.array(from: classes, of: encode_entry)
+}
+
+fn encode_entry(class: canonical.Class) -> json.Json {
+  json.object([
+    #("label", json.string(class.label)),
+    #("parameter", json.int(class.parameter)),
+    #("dictionary", encode_type(class.dictionary)),
+  ])
+}
+
+fn encode_type(type_: binding.Poly) -> json.Json {
+  case type_ {
+    t.Var(#(True, index)) -> node([json.string("var"), json.int(index)], [])
+    t.Var(#(False, index)) -> node([json.string("meta"), json.int(index)], [])
+    t.Fun(argument, effect, returns) ->
+      node([json.string("fun")], [
+        argument,
+        effect,
+        returns,
+      ])
+    t.List(inner) -> node([json.string("list")], [inner])
+    t.Promise(inner) -> node([json.string("promise")], [inner])
+    t.Record(row) -> node([json.string("record")], [row])
+    t.Union(row) -> node([json.string("union")], [row])
+    t.RowExtend(label, field, rest) ->
+      node([json.string("extend"), json.string(label)], [field, rest])
+    t.EffectExtend(label, #(lift, lower), rest) ->
+      node([json.string("effect"), json.string(label)], [lift, lower, rest])
+    t.Integer -> json.string("int")
+    t.String -> json.string("string")
+    t.Binary -> json.string("binary")
+    t.Empty -> json.string("empty")
+    t.Never -> json.string("never")
+  }
+}
+
+/// A tagged array: the leading JSON pieces are the tag and any string arguments,
+/// the tail is the encoded types it takes.
+fn node(head: List(json.Json), types: List(binding.Poly)) -> json.Json {
+  json.array(
+    from: list.append(head, list.map(types, encode_type)),
+    of: fn(piece) { piece },
+  )
+}
