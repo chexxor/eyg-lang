@@ -81,6 +81,50 @@ row, with the field types left as unbound `Var`s. That representation is what ma
 spike expressible without touching the IR: resolving means binding those vars to a record
 value already in scope.
 
+## The spelling, decided
+
+A constraint has to be *written* with syntax that already exists: no parser, IR or builtin
+change is allowed. Chosen: **an unbound identifier whose label is a declared class name**,
+in a value position - `total(monoid, steps)`.
+
+Why that one:
+
+- it is legal syntax today and already an error today: `contextual.gleam:330-333` gives an
+  unbound variable a fresh meta and records `error.MissingVariable(x)`, and the CLI prints
+  "variable undefined". So the spelling can only turn an existing failure into a selection;
+  it cannot change what a working program means.
+  re-check: `eyg run -c 'perform StandardOut(monoid)'` prints `error: variable undefined: monoid`.
+- inference already tolerates the unbound variable and pins its type from the surrounding
+  call, so the elaborator can read the type at that node after a normal inference run
+  instead of inventing a constraint language. re-check:
+  `sed -n '330,333p' packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam`.
+- a dictionary is a value, so the hole sits in a value position: no type syntax is touched.
+- the override case needs no mechanism: a `let monoid = {...}` in scope is an ordinary
+  binding and nearest-binding-wins shadowing hides the class name, which *is* `via`, the
+  test double and the capability injection, all at once.
+  re-check: `eyg run -c 'let x = 1 let x = 2 perform StandardOut(!int_to_string(x))'` prints `2`.
+
+Rejected:
+
+| alternative | why not |
+| --- | --- |
+| `vacant` as the hole | it has no textual syntax (`guides/syntax.md` "Vacant"), and the word itself parses as an identifier: `eyg eval -c 'vacant'` reports `variable undefined: vacant`. |
+| a hand-written `<class>_canonical` accessor | it is explicit, so it performs no selection; a `let` already does this today. Useful as the *table*, not as the spelling. |
+| a new builtin (`!select`) | builtin signatures live in the spec suite; a new builtin is a spec change, out of bounds. |
+| a new IR node or type annotations | both are IR/parser changes, out of bounds, and the node-for-node invariant in `contextual.gleam:131,161` is what keeps analysis consumers working. |
+
+Declarations are conventions, not syntax: a class lives in the module that exports its
+canonical dictionaries, and an instance for class `c` and type head `h` is an exported value
+named `c_h`, with heads `int`, `string`, `binary`, `list`, `record`, `union`, `fun`, `promise`
+or the lowercased tag label that builds the type. That is the same assumption the spike in
+`packages/gleam_analysis/src/eyg/analysis/class_/canonical.gleam` already makes.
+
+Known boundary, stated rather than hidden: selection needs the type at the use site. When
+the type is still an unresolved meta there - a generic function whose caller chooses it -
+the constraint must be deferred to the call site as an added parameter. The first
+implementation reports a diagnostic for that case instead of deferring; the deferral is the
+next feature, not part of this one.
+
 ## Resolution algorithm (the part worth getting right)
 
 `resolve(class, type, scope, table, bindings)`:
