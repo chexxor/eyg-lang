@@ -910,3 +910,62 @@ fn an_id() -> v1.Cid {
     content: hashes.Multihash(algorithm: hashes.Sha256, digest: <<0, 0, 0, 0>>),
   )
 }
+
+/// The hole versions of the two programs in `guides/class-dictionaries.md`. The
+/// guide is the user-facing document for this functionality and the CLI cannot
+/// reach the pass, so these sources are the guide's evidence: the selections it
+/// claims are pinned here rather than only printed in prose.
+pub fn the_guide_programs_select_as_documented_test() {
+  should.equal(
+    selections(elaborate_effects(example_1_source(), [monoid_class()])),
+    [
+      "monoid monoid_int int",
+      "monoid monoid_string string",
+      "monoid monoid_record_text record_text",
+    ],
+  )
+  should.equal(
+    selections(elaborate_effects(example_2_source(), [showable_class()])),
+    [
+      "showable showable_int int",
+      // the nearer definition of `showable_int` is the one used and checked, so both
+      // use sites still name the instance label and the program is accepted; which
+      // definition it is follows from `a_nearer_binding_of_the_instance_name_wins_test`
+      "showable showable_int int",
+    ],
+  )
+}
+
+/// Example 1 as written with class holes: one call-site shape, three value types.
+fn example_1_source() -> String {
+  "let monoid_int = {empty: 0, append: (a, b) -> { !int_add(a, b) }}\n"
+  <> "let monoid_string = {empty: \"\", append: (a, b) -> { !string_append(a, b) }}\n"
+  <> "let monoid_record_text = {empty: {text: \"\"}, append: (a, b) -> { {text: !string_append(a.text, b.text)} }}\n"
+  <> "let combine = (d, x, y) -> { d.append(x, y) }\n"
+  <> "let n = combine(monoid, 3, 4)\n"
+  <> "let title = combine(monoid, \"sum: \", \"total\")\n"
+  <> "let doc = combine(monoid, {text: \"<p>\"}, {text: \"</p>\"})\n"
+  <> "perform StandardOut(!string_append(!int_to_string(n), !string_append(title, doc.text)))"
+}
+
+/// Example 2 as written with class holes: the mock is a nearer definition of the
+/// instance name, so no call site changes.
+fn example_2_source() -> String {
+  "let showable_int = {show: (x) -> { !int_to_string(x) }}\n"
+  <> "let showable_string = {show: (x) -> { x }}\n"
+  <> "let report = (d, x) -> { d.show(x) }\n"
+  <> "let _ = perform StandardOut(report(showable, 42))\n"
+  <> "let showable_int = {show: (x) -> { \"N/A\" }}\n"
+  <> "perform StandardOut(report(showable, 42))"
+}
+
+/// The guide's programs print, so the caller's context must admit the effect.
+fn elaborate_effects(
+  source: String,
+  classes: List(canonical.Class),
+) -> Result(
+  #(ir.Node(#(Int, Int)), List(e.Selection)),
+  List(e.Failure(#(Int, Int))),
+) {
+  e.elaborate(parsed(source), classes, j.unpure(), dict.new())
+}

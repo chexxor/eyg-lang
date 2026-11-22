@@ -63,6 +63,11 @@ let b = "line one\nline two"
 
 A variable is any lowercase identifier (letters, digits, and underscores, starting with a letter or underscore).
 
+An unbound lowercase identifier is an error (`variable undefined`), except in one case
+documented separately: when its label names a class, a dictionary-selection elaboration
+can replace it with the instance for the value type at that use site. See
+[class dictionaries](./class-dictionaries.md); the CLI does not run that pass today.
+
 ```eyg
 let _ = x
 let _ = my_value

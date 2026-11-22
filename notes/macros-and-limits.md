@@ -73,7 +73,7 @@ is the elaborator itself. It is not the short path to anything currently wanted.
 | argument | evidence |
 | --- | --- |
 | Dictionary selection is keyed on the head constructor of the inferred type, never on a name, so no generated name can change which dictionary is chosen. | `resolve` over `isomorphic.Type` heads, `packages/gleam_analysis/src/eyg/analysis/class_/canonical.gleam` |
-| Deriving a compound instance is an ordinary function from dictionaries to dictionaries. Haskell needs `deriving via`, `newtype` and Template Haskell there because its instances are entries in a global name-indexed table; in EYG an instance is a value in scope. | the `both` combinator in `guides/` (see the classes guide) and the table in `notes/classes-as-records.md` |
+| Deriving a compound instance is an ordinary function from dictionaries to dictionaries. Haskell needs `deriving via`, `newtype` and Template Haskell there because its instances are entries in a global name-indexed table; in EYG an instance is a value in scope. | the `both` combinator in `guides/class-dictionaries.md` and the table in `notes/classes-as-records.md` |
 | A consumer that needs two fields accepts a dictionary carrying three, so class extension is record extension: a value operation, not generated code. | `rewrite_row` in `packages/gleam_analysis/src/eyg/analysis/type_/binding/unify.gleam` |
 | Resolution and law checking must not be done by source generation: both are type-directed, and before analysis they would re-implement the search that belongs inside the type system. | design decision recorded in `notes/classes-as-records.md`, "The macro boundary" |
 

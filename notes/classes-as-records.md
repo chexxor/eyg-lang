@@ -4,6 +4,27 @@ description: Design plan and feasibility survey for replacing Haskell-style type
 date: 2026-11-21
 ---
 
+# Where this stands (2026-11-22)
+
+**Nothing in the CLI runs the selection pass.** `class_/elaborate.gleam` is a library
+module whose only importer is its own test file, so `eyg run`, `eyg eval` and `eyg check`
+never call it: a program that writes a class-name hole still fails today. Re-check:
+
+```sh
+grep -rn "class_/elaborate" packages --include=*.gleam   # only test/ files and comments
+eyg run -c 'perform StandardOut(monoid)'
+```
+
+The second command prints exactly `error: variable undefined: monoid` (hint: `check the
+variable name or add a \`let\` binding before it is used`); `eyg check` words the same
+failure as `error: missing variable 'monoid'`. Only `gleam test` in
+`packages/gleam_analysis` exercises the pass. The module is experimental and library-only:
+it has no published package name and its path may move.
+
+The user-facing explanation, with the two programs that need this functionality, is in
+`guides/class-dictionaries.md`. Everything below is the design record: what is expressible
+in the language today, what the spike demonstrates, and what is blocked on what.
+
 # Why
 
 Type classes solve "one name, behaviour chosen by type". EYG has no such mechanism:
@@ -115,8 +136,11 @@ Rejected:
 
 Declarations are conventions, not syntax: a class lives in the module that exports its
 canonical dictionaries, and an instance for class `c` and type head `h` is an exported value
-named `c_h`, with heads `int`, `string`, `binary`, `list`, `record`, `union`, `fun`, `promise`
-or the lowercased tag label that builds the type. That is the same assumption the spike in
+named `c_h`, with heads `int`, `string`, `binary`, `list`, `record`, `union`, `fun`, `promise`,
+`any` (a type whose head is not one of those: an unresolved variable), or the sorted
+`_`-joined labels for a record or union - see `head_of` in
+`packages/gleam_analysis/src/eyg/analysis/class_/canonical.gleam` and `head_name` in
+`elaborate.gleam`, pinned by `head_naming_test`.
 `packages/gleam_analysis/src/eyg/analysis/class_/canonical.gleam` already makes.
 
 Known boundary, stated rather than hidden: selection needs the type at the use site. When
@@ -134,6 +158,13 @@ next feature, not part of this one.
 2. Candidates in order of specificity: an entry bound in `scope` for this class and a
    unifiable type; then the canonical table entry whose key head matches; then a table entry
    for the same class whose key is a variable (a blanket instance).
+
+`scope` is searched **innermost-first**: the nearest binding of a label is the one tried,
+exactly as `Lambda`/`Let` prepend to `env` and as `list.key_find` at
+`contextual.gleam:323` resolves a variable. Both `canonical.resolve` and
+`elaborate.candidates` use that order; pinned by
+`the_nearest_local_dictionary_is_the_one_tried_test` (canonical) and
+`a_nearer_binding_of_the_instance_name_wins_test` (elaborate).
 3. Coherence, applied when step 2 reaches the table: only the module that declares the head
    constructor of the type, or the module that declares the class, may contribute a canonical
    entry. Third-party modules contribute named values only.
@@ -174,9 +205,34 @@ needs and leaves the rest. Two encodings, both expressible now:
 - **nested**: `{collection: {...}, fold: ...}`. Cleaner ownership, but every use is
   `d.collection.insert`, which reads like a module rather than a class.
 
-Recommend flat with one rule: a subclass dictionary is built by `..`-extension of the parent
-value (`{fold: ..., ..collection_dict}`), so composition is a value operation and cannot get
-out of sync.
+Recommend flat, but build it field by field, not with `..`. Corrected 2026-11-22: `..` is an
+*overwrite*, it cannot add a field (`guides/syntax.md` "Record Update (Overwrite)"), so
+`{fold: ..., ..collection_dict}` is a program that fails at runtime:
+
+```sh
+$ eyg run -c 'let coll = {empty: 0, append: (a, b) -> { !int_add(a, b) }}
+let sub = {sum: 1, ..coll}
+perform StandardOut(!int_to_string(sub.sum))'
+error: missing record field: sum
+hint: check the record contains this field before selecting or overwriting it
+```
+
+What works is writing the parent's fields out, which is what a derived instance would emit:
+
+```sh
+$ eyg run -c 'let coll = {empty: 0, append: (a, b) -> { !int_add(a, b) }}
+let sub = {empty: coll.empty, append: coll.append, sum: 1}
+let use = (d) -> { !int_add(d.empty, d.sum) }
+perform StandardOut(!int_to_string(use(sub)))'
+1
+```
+
+Field order is irrelevant on both sides of the equation: a consumer of `{empty, sum}`
+accepts `{sum: 1, append: ..., empty: 0}` (the command above with fields shuffled also
+prints `1`), the value printer sorts fields (`eyg eval -c 'let r = {b: 1, a: 2} r'` prints
+`{a: 2, b: 1}`), and the *index* name sorts labels too - `row_suffix` does
+`list.sort(labels, string.compare)` (`elaborate.gleam:447`), so `{x, y}` and `{y, x}` are
+both `record_x_y`.
 
 ## Associated types
 
@@ -398,7 +454,7 @@ Each row's evidence is a command that was run on 2026-11-21, not an intention.
 | --- | --- | --- |
 | Class as a record type, instance as an ordinary value, dictionary passing as the only mechanism | **works now**, in library code, no compiler change | `eyg run -c '...'` prints `10 24 9` (command above): two dictionaries over `Int`, explicit passing, wider dictionary accepted |
 | Composition by row extension (the thing MPTCs and fundeps paper over in Haskell) | **works now**, with a representation rule | the `10 24 9` command at the value level; `wider_dictionary_is_accepted_for_a_parent_class_test` and `dictionary_missing_a_required_field_is_rejected_test` at the type level - both need an open class tail and a closed instance row |
-| Coherence: one canonical instance per (class, head), everything else a named value | **spike-demonstrated** | `canonical_dictionary_is_selected_at_a_call_site_test`, `two_canonical_instances_for_one_type_are_ambiguous_test` (packages/gleam_analysis, 62 tests pass on javascript/bun and in the erlang container) |
+| Coherence: one canonical instance per (class, head), everything else a named value | **spike-demonstrated** | `canonical_dictionary_is_selected_at_a_call_site_test`, `two_canonical_instances_for_one_type_are_ambiguous_test` (packages/gleam_analysis, 97 tests pass on javascript/bun and in the erlang container) |
 | `via` as a scoped override that never leaks | **spike-demonstrated** | `via_dictionary_overrides_locally_and_does_not_leak_test`: the scope dictionary wins, the next call sees the canonical one |
 | Canonical found by the inferred type, not the call's syntax; head constructor as an index only | **spike-demonstrated** | `blanket_instance_is_found_by_unification_test`: used for `String`, refused for `Integer` by the key check |
 | Elaborating the dictionary into the term (inserting the implicit argument) | **not possible without an elaboration pass before analysis** | `contextual.gleam:131,161` `strict_zip` original to annotated tree; option (A) in the design section keeps that invariant, option (B) breaks it |

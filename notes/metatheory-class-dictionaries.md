@@ -75,6 +75,23 @@ do in `contextual.gleam`; nothing about generalisation is changed.
 label `c`, one quantified parameter at index `a`, and dictionary row `r` with an
 open tail so instances may be wider than the class asks for.
 
+A table entry is checked before it is used. `well_formed(r, a)` is the side
+condition `elaborate` added on 2026-11-22:
+
+```
+   a occurs inside r          a differs from every row-tail index of r
+  -------------------------------------------------------------------   (WellFormed)
+   class c(a) { r } is instantiated at a hole; otherwise IllFormedClass(c, problem)
+```
+
+`problem ∈ {NotARecordRow, UnusedParameter, ParameterIsRowTail}`. Without it a class
+whose parameter does not occur in its row instantiates to a row that says nothing
+about the use site, and a parameter bound to a row tail lets any record fit. Those
+are the only two shapes `(Pin)` and `(Fits)` silently relied on. The check runs per
+hole inside `solve` (`well_formed`, `occurs_in`, `occurs_in_row`, `row_tail_indices`,
+`tails_in_row`), so an unused bad entry cannot break an unrelated program. Pinned by
+`an_ill_formed_class_entry_is_reported_test`.
+
 ```
    Γ ; θ ⊢ c ⇓ α ; θ₀ ; Error(MissingVariable(c))      class c(a) { r } ∈ C
    p fresh                                        (α is the hole's annotation)
@@ -103,6 +120,16 @@ dictionary that will be chosen.
    n > 1                     -> Ambiguous(c, h, [i₁ … iₙ])
    n = 1 and fits succeeds   -> C ; Γ ; θ₁ ⊢ c ▹ i₁ @ h            (Select)
 ```
+
+"in scope order" and "first such" are **innermost-first**: `Γ` is built by prepending
+in `contextual`, so the nearest binding of a label is the one tried. `elaborate.candidates`
+uses `list.find` over that list, `contextual.gleam:323` `key_find` uses the same order for
+ordinary variables, and `canonical.resolve` was fixed to match it on 2026-11-22 (it used to
+`list.reverse` the scope and then take the head, i.e. outermost-first - two modules with
+opposite rules). Pinned by
+`the_nearest_local_dictionary_is_the_one_tried_test`,
+`a_nearer_binding_of_the_instance_name_wins_test`, and
+`blanket_and_specific_are_ambiguous_whichever_is_nearer_test`.
 
 ```
    (i, σ) ∈ Γ, first such                                   (the same (Var) lookup)
@@ -211,6 +238,13 @@ is the whole rule. That is a decision, recorded in
 notes/classes-as-records.md ("The diagnostics, decided"), and the reason
 `NotACanonicalOwner` is not emitted.
 
+The rule is one lookup, not two: `canonical.resolve` and `elaborate.candidates` both
+read `Γ` innermost-first now. Related decision, pinned by
+`a_broken_local_does_not_fall_back_to_the_table_test`: a named local dictionary that
+does not fit is fatal (`NotAMember`), the pass does not quietly try the canonical
+table behind it. A fallback would make the diagnostic name a dictionary the program
+never asked for.
+
 ## 5. Hygiene (no capture, no invented names)
 
 `rewrite(e, picks)` preserves the shape of `e`, its binders, and its
@@ -295,4 +329,13 @@ where generated programs are cross-products of named pools (`value_forms`,
 case reproduces without a seed. Gate: `gleam format --check src test`,
 `gleam build --target javascript --warnings-as-errors`,
 `gleam test --target javascript --runtime bun` in `packages/gleam_analysis`
-(89 tests, no failures, 2026-11-22).
+(97 tests, no failures, 2026-11-22; the additions since the 89-test state are
+`the_nearest_local_dictionary_is_the_one_tried_test` and
+`a_broken_local_does_not_fall_back_to_the_table_test` in `canonical_test`, and
+`head_naming_test`,
+`a_nearer_binding_of_the_instance_name_wins_test`,
+`blanket_and_specific_are_ambiguous_whichever_is_nearer_test`,
+`an_ill_formed_class_entry_is_reported_test`,
+`an_unrelated_type_error_is_still_reported_test`,
+`the_class_pass_reasons_are_honest_test`,
+`references_and_effects_do_not_change_selection_test` in `elaborate_test`).
