@@ -342,6 +342,42 @@ plus the tests `class_dictionary_reasons_test` (debug_test) and `dictionary_reas
   check that never ran would be wrong. What it needs: hub metadata naming the module that
   declared the class and the module that declared the head constructor.
 
+## What the generative tests pin (2026-11-22)
+
+The tests in `test/eyg/analysis/class_/elaborate_test.gleam` build programs by cross
+product out of named pools (`value_forms`, `bad_dictionaries`, `extra_fields`) rather than
+from a random generator, so a red case reproduces in CI with no seed to recover. The
+properties asserted over every case, and the behaviours checked by running them:
+
+- **the rewritten program is still an ordinary program**: for each generated program the
+  final inference pass reports no errors at all on the tree the pass returned, and the
+  selection is the one the naming convention predicts from the head constructor of the
+  value type the arguments pin at the hole.
+- **nothing is invented**: the tree keeps the same skeleton and the same binders, every
+  name it mentions was already written by the program, and the class label is gone - the
+  hole now names a binding the program has. So generated labels cannot capture anything.
+- **resolution is a function of the program**: the same source elaborates the same way
+  twice, and an instance table that adds classes the program never mentions changes nothing.
+- **eligibility is subsumption, not exact shape**: an instance with extra fields is
+  accepted, for every extra field type.
+- **a bad instance is always refused**: missing field, wrong shape, fields that cannot
+  agree, all end in `NotAMember` with an ordinary reason - never a silent selection.
+- **scope decides the report**: no instance -> `Missing`; the exact one -> selected;
+  only a blanket one -> that one; both -> `Ambiguous` listing the candidates in scope
+  order.
+- **shadowing is the same shadowing inference uses**: a later definition of the instance
+  name wins, so `bad; good` selects the good dictionary and `good; bad` reports the bad
+  one. This is `list.find` on an innermost-first environment, matching `list.key_find`
+  at `contextual.gleam:323` and `Lambda` prepending `[#(x, scheme_x), ..env]`.
+- **a constraint inside a generic function is reported, not deferred**: `Undetermined`,
+  because the caller decides the value type and this pass cannot see it. It is not pushed
+  up into the function's dictionary argument - there is no such argument in the surface
+  language (see "The inference fork").
+- **laws are not part of eligibility**: `{empty: 0, append: (a, b) -> { a }}` - left
+  identity, not a monoid - is accepted. The class row constrains the *shape and types* of
+  an instance, never its equations; the law half stays in the "Laws, two tiers" section
+  and is checked, if at all, by separate tooling.
+
 ## Open questions carried forward
 
 - Where do class and instance declarations live without an IR node? A package convention is

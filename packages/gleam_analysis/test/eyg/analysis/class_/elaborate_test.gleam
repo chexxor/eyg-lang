@@ -77,6 +77,9 @@ fn showable_class() -> canonical.Class {
 const int_dictionary: String =
   "let append_int = (a, b) -> { !int_add(a, b) }\nlet monoid_int = {empty: 0, append: append_int}\n"
 
+const sum_pair_definition: String =
+  "let sum_pair = (d, x, y) -> { d.append(x, y) }"
+
 const call: String =
   "let sum_pair = (d, x, y) -> { d.append(x, y) }\nsum_pair(monoid, 1, 2)"
 
@@ -103,6 +106,20 @@ fn failures(
 ) -> List(String) {
   let assert Error(reasons) = outcome
   list.map(reasons, render_failure)
+}
+
+/// `failures` above asserts the pass refused; most generated programs are
+/// accepted, so this is the variant that reports nothing for a successful pass.
+fn rejected(
+  outcome: Result(
+    #(ir.Node(#(Int, Int)), List(e.Selection)),
+    List(e.Failure(#(Int, Int))),
+  ),
+) -> List(String) {
+  case outcome {
+    Ok(_) -> []
+    Error(reasons) -> list.map(reasons, render_failure)
+  }
 }
 
 fn render_failure(failure: e.Failure(a)) -> String {
@@ -232,29 +249,23 @@ pub fn not_a_member_test() {
   let source =
     "let first = (a, b) -> { a }\nlet monoid_int = {empty: \"zero\", append: first}\n"
     <> call
-  case failures(elaborate_with(source, [monoid_class()])) {
-    [only] ->
-      should.equal(
-        only,
-        "NotAMember monoid monoid_int type mismatch given: String expected: Integer",
-      )
-    other -> should.equal(other, [])
-  }
+  let assert [only] = rejected(elaborate_with(source, [monoid_class()]))
+  should.equal(
+    only,
+    "NotAMember monoid monoid_int type mismatch given: String expected: Integer",
+  )
 }
 
 pub fn class_mismatch_test() {
   // the type at the hole is an Integer, not a record at all, so the class does not
   // even have the right shape - a different report from a bad instance
   let source = "let plus_one = (x) -> { !int_add(x, 1) }\nplus_one(monoid)"
-  case failures(elaborate_with(source, [monoid_class()])) {
-    [only] ->
-      should.equal(
-        string.starts_with(only, "ClassMismatch monoid ")
-          && string.contains(only, "type mismatch"),
-        True,
-      )
-    other -> should.equal(other, [])
-  }
+  let assert [only] = rejected(elaborate_with(source, [monoid_class()]))
+  should.equal(
+    string.starts_with(only, "ClassMismatch monoid ")
+      && string.contains(only, "type mismatch"),
+    True,
+  )
 }
 
 pub fn wider_dictionary_test() {
@@ -272,20 +283,14 @@ pub fn missing_field_test() {
   let source =
     "let append_int = (a, b) -> { !int_add(a, b) }\nlet monoid_int = {append: append_int}\n"
     <> call
-  case failures(elaborate_with(source, [monoid_class()])) {
-    [only] ->
-      should.equal(only, "NotAMember monoid monoid_int missing row 'empty'")
-    other -> should.equal(other, [])
-  }
+  let assert [only] = rejected(elaborate_with(source, [monoid_class()]))
+  should.equal(only, "NotAMember monoid monoid_int missing row 'empty'")
 
   let lacking_append =
     "let append_int = (a, b) -> { !int_add(a, b) }\nlet monoid_int = {empty: 0}\n"
     <> call
-  case failures(elaborate_with(lacking_append, [monoid_class()])) {
-    [only] ->
-      should.equal(only, "NotAMember monoid monoid_int missing row 'append'")
-    other -> should.equal(other, [])
-  }
+  let assert [only] = rejected(elaborate_with(lacking_append, [monoid_class()]))
+  should.equal(only, "NotAMember monoid monoid_int missing row 'append'")
 }
 
 pub fn undetermined_test() {
@@ -383,43 +388,95 @@ pub fn head_naming_test() {
   )
 }
 
-/// Generated programs: the head of the value type decides which name is looked for.
-pub fn generated_test() {
-  let forms = [
+/// Generative tests. Programs, dictionaries and scope tables are built by cross
+/// product from the pools below rather than from a random seed, so a failing case
+/// reproduces exactly; the pools are the interesting shapes, and every property is
+/// asserted for each of them.
+/// Dictionaries over one value type, the instance name the convention predicts for it,
+/// and the arguments that pin the class parameter to that value type at the hole.
+fn value_forms() -> List(#(String, String, String)) {
+  [
+    #("monoid_int", "{empty: 0, append: (a, b) -> { !int_add(a, b) }}", "1, 2"),
     #(
-      "{empty: 0, append: (a, b) -> { !int_add(a, b) }}",
-      "1, 2",
-      "monoid_int",
-      "int",
-    ),
-    #(
+      "monoid_string",
       "{empty: \"\", append: (a, b) -> { !string_append(a, b) }}",
       "\"a\", \"b\"",
-      "monoid_string",
-      "string",
     ),
     #(
+      "monoid_list",
       "{empty: [], append: (a, b) -> { !list_fold(a, b, (x, acc) -> { [x, ..acc] }) }}",
       "[1], [2]",
-      "monoid_list",
-      "list",
+    ),
+    #(
+      "monoid_fun",
+      "{empty: (x) -> { x }, append: (a, b) -> { a }}",
+      "(x) -> { x }",
+    ),
+    #(
+      "monoid_record_x_y",
+      "{empty: {x: 0, y: \"u\"}, append: (a, b) -> { a }}",
+      "{x: 0, y: \"u\"}, {x: 1, y: \"v\"}",
     ),
   ]
-  list.each(forms, fn(form) {
-    let source =
-      "let "
-      <> form.2
-      <> " = "
-      <> form.0
-      <> "\nlet sum_pair = (d, x, y) -> { d.append(x, y) }\nsum_pair(monoid, "
-      <> form.1
-      <> ")"
-    let once = elaborate_with(source, [monoid_class()])
-    let twice = elaborate_with(source, [monoid_class()])
-    // the head of the value type picks the name the convention predicts, and the
-    // same program elaborates the same way every time
-    should.equal(selections(twice), selections(once))
-    should.equal(selections(once), ["monoid " <> form.2 <> " " <> form.3])
+}
+
+fn program(form: #(String, String, String)) -> String {
+  "let "
+  <> form.0
+  <> " = "
+  <> form.1
+  <> "\n"
+  <> sum_pair_definition
+  <> "\nsum_pair(monoid, "
+  <> form.2
+  <> ")"
+}
+
+/// The head constructor of the value type each pool dictionary is written for.
+fn head_of(instance: String) -> String {
+  case instance {
+    "monoid_int" -> "int"
+    "monoid_string" -> "string"
+    "monoid_list" -> "list"
+    "monoid_fun" -> "fun"
+    "monoid_record_x_y" -> "record_x_y"
+    _ -> ""
+  }
+}
+
+/// A dictionary accepted by inference but with fewer fields than the class asks for,
+/// or whose fields cannot agree with each other, is refused for every shape.
+fn bad_dictionaries() -> List(String) {
+  [
+    "{empty: 0}",
+    "{append: (a, b) -> { !int_add(a, b) }}",
+    "{empty: \"zero\", append: (a, b) -> { a }}",
+    "{empty: 0, append: (a, b) -> { !string_append(a, b) }}",
+    "{empty: 0, append: 1}",
+  ]
+}
+
+/// Extra fields the class does not ask for, of every head the naming convention knows.
+fn extra_fields() -> List(String) {
+  [
+    "extra: 7",
+    "extra: \"s\"",
+    "extra: [1]",
+    "extra: (x) -> { x }",
+    "extra: {x: 0, y: \"u\"}",
+  ]
+}
+
+/// The rewritten program is an ordinary program: the final inference pass accepts it
+/// with no errors at all, so the pass never manufactures an ill-typed term.
+pub fn accepted_programs_still_type_check_test() {
+  list.each(value_forms(), fn(form) {
+    let tree = assert_ok(elaborate_with(program(form), [monoid_class()]))
+    let analysis = j.check_with_references(j.pure(), dict.new(), tree)
+    should.equal(j.all_errors(analysis), [])
+    should.equal(selections(elaborate_with(program(form), [monoid_class()])), [
+      "monoid " <> form.0 <> " " <> head_of(form.0),
+    ])
   })
 }
 
@@ -469,4 +526,134 @@ pub fn dictionary_reasons_test() {
       _ -> should.equal(False, True)
     }
   })
+}
+
+/// The pass is a function of the program: the same source elaborates the same way
+/// every time, and adding a class that the program never mentions changes nothing.
+pub fn elaboration_is_deterministic_for_generated_programs_test() {
+  list.each(value_forms(), fn(form) {
+    let source = program(form)
+    let once = elaborate_with(source, [monoid_class()])
+    let twice = elaborate_with(source, [monoid_class()])
+    let other_table =
+      elaborate_with(source, [
+        showable_class(),
+        monoid_class(),
+        appendable_class(),
+      ])
+    should.equal(selections(twice), selections(once))
+    should.equal(selections(other_table), selections(once))
+    let assert Ok(#(left, _)) = once
+    let assert Ok(#(right, _)) = twice
+    should.equal(names(right), names(left))
+  })
+}
+
+/// A dictionary may carry fields the class does not ask for: eligibility is "is a
+/// value of this record row", not "has exactly the class' fields".
+pub fn wider_dictionaries_are_accepted_test() {
+  list.each(extra_fields(), fn(extra) {
+    list.each(value_forms(), fn(form) {
+      let dictionary = "{" <> extra <> ", " <> string.drop_start(form.1, 1)
+      let source = program(#(form.0, dictionary, form.2))
+      should.equal(selections(elaborate_with(source, [monoid_class()])), [
+        "monoid " <> form.0 <> " " <> head_of(form.0),
+      ])
+    })
+  })
+}
+
+/// A record that is not a value of the class row is refused whichever way it fails:
+/// a missing field, a field of the wrong shape, or fields that cannot agree with
+/// each other all end in `NotAMember`, never in a silent selection.
+pub fn instances_that_are_not_values_of_the_class_are_rejected_test() {
+  list.each(bad_dictionaries(), fn(dictionary) {
+    let source = program(#("monoid_int", dictionary, "1, 2"))
+    let assert [only] = failures(elaborate_with(source, [monoid_class()]))
+    should.equal(
+      string.starts_with(only, "NotAMember monoid monoid_int "),
+      True,
+    )
+  })
+}
+
+/// Which binding is in scope decides the report: none, one, a blanket one, or both.
+pub fn scope_shape_decides_missing_ambiguous_and_selection_test() {
+  let exact =
+    "let monoid_int = {empty: 0, append: (a, b) -> { !int_add(a, b) }}\n"
+  let blanket =
+    "let monoid_any = {empty: 0, append: (a, b) -> { !int_add(a, b) }}\n"
+  let body = sum_pair_definition <> "\nsum_pair(monoid, 1, 2)"
+
+  let assert [only] = failures(elaborate_with(body, [monoid_class()]))
+  should.equal(only, "Missing monoid int")
+
+  should.equal(selections(elaborate_with(exact <> body, [monoid_class()])), [
+    "monoid monoid_int int",
+  ])
+  should.equal(selections(elaborate_with(blanket <> body, [monoid_class()])), [
+    "monoid monoid_any int",
+  ])
+  let assert [both] =
+    failures(elaborate_with(exact <> blanket <> body, [monoid_class()]))
+  should.equal(both, "Ambiguous monoid int [monoid_any monoid_int]")
+}
+
+/// The name looked for is resolved by ordinary shadowing, which is also how the
+/// instance is checked: a later definition of the instance name wins, so the good
+/// dictionary is chosen and the bad one is what a report is about.
+pub fn a_later_definition_of_the_instance_name_wins_test() {
+  let bad = "{empty: \"zero\", append: (a, b) -> { a }}\n"
+  let good = "{empty: 0, append: (a, b) -> { !int_add(a, b) }}\n"
+  let body = sum_pair_definition <> "\nsum_pair(monoid, 1, 2)"
+
+  should.equal(
+    rejected(
+      elaborate_with(
+        "let monoid_int = " <> bad <> "let monoid_int = " <> good <> body,
+        [monoid_class()],
+      ),
+    ),
+    [],
+  )
+  should.equal(
+    rejected(
+      elaborate_with(
+        "let monoid_int = " <> good <> "let monoid_int = " <> bad <> body,
+        [monoid_class()],
+      ),
+    ),
+    [
+      "NotAMember monoid monoid_int type mismatch given: String expected: Integer",
+    ],
+  )
+}
+
+/// Nothing is invented for any generated program: the rewritten tree has the same
+/// skeleton and the same binders, so every name it mentions was already in the
+/// program as written and no generated label can capture anything.
+pub fn nothing_is_invented_for_generated_programs_test() {
+  list.each(value_forms(), fn(form) {
+    let source = program(form)
+    let assert Ok(before) = parser.all_from_string(source)
+    let after = assert_ok(elaborate_with(source, [monoid_class()]))
+    should.equal(skeleton(after), skeleton(before))
+    should.equal(binders(after), binders(before))
+    list.each(names(after), fn(name) {
+      should.equal(list.any(names(before), fn(n) { n == name }), True)
+    })
+    // and the class name is gone: the hole now refers to a binding the program has
+    should.equal(list.count(names(after), fn(n) { n == "monoid" }), 0)
+  })
+}
+
+/// A constraint inside a generic function is reported, not deferred: the caller,
+/// not the body, decides the value type, so this pass has no head to index by.
+pub fn a_constraint_inside_a_generic_function_is_undetermined_test() {
+  let source =
+    "let monoid_int = {empty: 0, append: (a, b) -> { !int_add(a, b) }}\n"
+    <> sum_pair_definition
+    <> "\nlet use_it = (x, y) -> { sum_pair(monoid, x, y) }\nuse_it(1, 2)"
+  let assert [only] = failures(elaborate_with(source, [monoid_class()]))
+  should.equal(only, "Undetermined monoid")
 }
