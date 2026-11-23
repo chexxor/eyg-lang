@@ -17,8 +17,8 @@ grep -rn "import eyg/analysis/class_/elaborate" packages --include=*.gleam
 eyg run -c 'perform StandardOut(monoid)'
 ```
 
-The first grep prints the pass' own test, the CLI's two non-test files and that internal
-file's test - nothing else. The second command prints exactly `error: variable undefined:
+The first grep prints the pass' own test, the CLI's two non-test files and those two
+files' tests - nothing else. The second command prints exactly `error: variable undefined:
 monoid` (hint: `check the variable name or add a \`let\` binding before it is used`);
 `eyg check` words the same failure as `error: missing variable 'monoid'`. `gleam test` in
 `packages/gleam_analysis` (108 tests, no failures, 2026-11-23, on `javascript/bun` and in

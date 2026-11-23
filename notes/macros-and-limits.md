@@ -122,7 +122,8 @@ runtime with that exact shape:
   to `"done"` gives `False`, and an earlier probe that printed the value's shape reported
   `fn(_) { ... }`, i.e. the finish function itself.
 
-re-check (deterministic; prints `handled: one` then `v is not "done"`):
+re-check (deterministic; stdout is the single line `handled: onev is not done`, because the
+handler prints without a newline):
 
 ```sh
 eyg run -c 'let h = (c) -> { handle Trace(

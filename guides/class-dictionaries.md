@@ -37,9 +37,10 @@ grep -rn "import eyg/analysis/class_/elaborate" packages --include=*.gleam
 
 Five hits: the pass' own test in the analysis package, the CLI's two non-test files
 (`packages/gleam_cli/src/eyg/cli/elaborate.gleam` and its internal
-`packages/gleam_cli/src/eyg/cli/internal/class_table.gleam`), and that internal file's
-test. A wider `grep -rn "class_/elaborate" packages --include=*.gleam` also matches
-comments in `packages/gleam_analysis` that point at the pass without calling it.
+`packages/gleam_cli/src/eyg/cli/internal/class_table.gleam`), and those two files' tests.
+A wider `grep -rn "class_/elaborate" packages --include=*.gleam` prints 10 lines; the five
+extra ones are comments in `packages/gleam_analysis` that point at the pass without calling
+it.
 
 ## What is a class here
 
