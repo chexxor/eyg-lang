@@ -225,6 +225,60 @@ pub fn an_unusable_entry_is_rejected_with_the_pass_wording_test() {
   )
 }
 
+/// Two entries with one class label contradict each other and no rule in the pass can
+/// pick between them: `hole` looks a label up with `list.find`, so measured before this
+/// rule the entry nearer the front won and the other was silently ignored - a table of
+/// the plain `monoid` and a `monoid` with an extra `extra` field, used at `int`, selected
+/// `monoid_int` with the plain one first and failed with `missing row 'extra'` with the
+/// other first. A caller cannot see that in its JSON, so the table is refused here and
+/// both entries are named.
+pub fn a_class_label_declared_twice_is_rejected_test() {
+  let assert Error(message) =
+    class_table.decode_table("[" <> monoid_entry <> "," <> monoid_entry <> "]")
+  assert string.contains(
+    message,
+    "class entry 1 'monoid' repeats class 'monoid' declared at entry 0",
+  )
+}
+
+/// The message names the entry that repeats AND the one that first declared the label,
+/// with the positions as written in the array, so a caller can delete the right one.
+pub fn the_repeated_label_names_both_entries_test() {
+  let showable =
+    "{\"label\": \"showable\", \"parameter\": 1, \"tail\": 2, \"fields\": "
+    <> "[[\"show\", [\"fun\", [\"var\", 1], \"empty\", \"string\"]]]}"
+  let assert Error(message) =
+    class_table.decode_table(
+      "[" <> monoid_entry <> "," <> showable <> "," <> monoid_entry <> "]",
+    )
+  assert string.contains(message, "class entry 2 'monoid'")
+  assert string.contains(message, "declared at entry 0")
+}
+
+/// The classes that are not repeated still read the same as they did: the rule only
+/// refuses the label that appears twice, it does not re-order or drop the rest.
+pub fn distinct_labels_are_unaffected_test() {
+  let showable =
+    "{\"label\": \"showable\", \"parameter\": 1, \"tail\": 2, \"fields\": "
+    <> "[[\"show\", [\"fun\", [\"var\", 1], \"empty\", \"string\"]]]}"
+  let assert Ok(classes) =
+    class_table.decode_table("[" <> monoid_entry <> "," <> showable <> "]")
+  should.equal(classes, [
+    monoid_class(),
+    canonical.Class(
+      label: "showable",
+      parameter: 1,
+      dictionary: t.Record(canonical.open_rows(
+        [#(
+          "show",
+          t.Fun(t.Var(#(True, 1)), t.Empty, t.String),
+        )],
+        2,
+      )),
+    ),
+  ])
+}
+
 pub fn each_entry_is_numbered_for_the_message_test() {
   let assert Error(message) =
     class_table.decode_table(

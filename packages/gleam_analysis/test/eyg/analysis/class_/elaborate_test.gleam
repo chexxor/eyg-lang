@@ -1213,6 +1213,39 @@ pub fn two_published_entries_under_one_name_are_ambiguous_test() {
   )
 }
 
+/// Which instance names a table may offer is the naming convention's business, not the
+/// decoder's: `candidates` only ever asks for `class_head` and `class_any`, so an entry
+/// under any other name is inert. Measured through `eyg elaborate` before this test
+/// existed: a table offering only `appendable_extra`, resolvable in the reference table
+/// handed to inference, still failed with `error: missing dictionary 'monoid_int'`
+/// (that table's class used `int`) and exit 1, so the report names the dictionary the
+/// convention asks for rather than the entry that was offered. Pinned here rather than
+/// refused in the decoder, which stays independent of how a head is spelled.
+pub fn an_instance_entry_no_head_can_reach_is_never_consulted_test() {
+  let source =
+    "let use_it = (d, x, y) -> { d.append(x, y) }\nuse_it(appendable, 1, 2)"
+  let references = dict.insert(dict.new(), an_id(), published_any())
+  let outcome =
+    elaborate_published(source, [appendable_class()], references, [
+      e.External("appendable_extra", ir.Content(an_id())),
+    ])
+  should.equal(rejected(outcome), ["Missing appendable int"])
+}
+
+/// The same inertness on the accepting side: an entry under a name the convention
+/// cannot reach does not join the candidate list, so it cannot make a hole that one
+/// good dictionary fills ambiguous.
+pub fn an_unreachable_instance_name_does_not_make_a_hole_ambiguous_test() {
+  let outcome =
+    elaborate_published(
+      int_dictionary <> call,
+      [monoid_class()],
+      dict.insert(dict.new(), an_id(), published_monoid()),
+      [e.External("monoid_extra", ir.Content(an_id()))],
+    )
+  should.equal(selections(outcome), ["monoid monoid_int int"])
+}
+
 /// A published entry whose reference the caller resolved for neither the pass nor
 /// inference is a report about that entry, not a silent fallback to another candidate
 /// and not a rewrite inference cannot type.

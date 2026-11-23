@@ -75,15 +75,71 @@ pub fn decode_table(source: String) -> Result(List(canonical.Class), String) {
   case decode_entries(source) {
     Error(message) -> Error(message)
     Ok(entries) ->
-      Ok(
-        entries
-        |> list.filter_map(fn(entry) {
-          case entry {
-            ClassEntry(class) -> Ok(class)
-            InstanceEntry(_instance, _at) -> Error(Nil)
-          }
-        }),
-      )
+      entries
+      |> list.index_map(fn(entry, at) { #(entry, at) })
+      |> class_entries
+      |> unique_labels
+  }
+}
+
+/// The class entries, each with the position in the array it was read from, so a
+/// message can name the entry a caller has to fix. `decode_instances` reads the
+/// other half of the same file.
+fn class_entries(entries: List(#(Entry, Int))) -> List(#(canonical.Class, Int)) {
+  entries
+  |> list.filter_map(fn(pair) {
+    case pair {
+      #(ClassEntry(class), at) -> Ok(#(class, at))
+      #(InstanceEntry(_instance, _at), _) -> Error(Nil)
+    }
+  })
+}
+
+/// A table declares a set of classes, so a label declared twice has no meaning the
+/// pass can honour: `hole` looks a hole's label up with `list.find`, so today the
+/// entry nearer the front wins and the other is never read. Measured, for a `monoid`
+/// class with and without an extra field, against a use site at `int`: the plain one
+/// first selects `monoid_int` and the entry with the extra field has no effect, and
+/// with the extra field first the same program fails with `missing row 'extra'`. So
+/// the array position decides which rows a use site is checked against, which is
+/// exactly the thing a caller cannot see in its JSON. Entry well-formedness is
+/// checked here rather than left to the pass, so a repeated label is reported here
+/// too, naming both entries.
+fn unique_labels(
+  classes: List(#(canonical.Class, Int)),
+) -> Result(List(canonical.Class), String) {
+  check_unique([], classes, [])
+}
+
+/// Front to back, accepting an entry whose label has not been declared yet and
+/// stopping at the first repeat, so one bad entry is one message.
+fn check_unique(
+  accepted: List(#(canonical.Class, Int)),
+  rest: List(#(canonical.Class, Int)),
+  declared: List(#(String, Int)),
+) -> Result(List(canonical.Class), String) {
+  case rest {
+    [] -> Ok(accepted |> list.reverse |> list.map(fn(pair) { pair.0 }))
+    [class_at, ..later] -> {
+      let #(class, at) = class_at
+      case list.find(declared, fn(found) { found.0 == class.label }) {
+        Ok(#(label, first)) ->
+          Error(
+            "class "
+            <> at_label(at, label)
+            <> " repeats class '"
+            <> label
+            <> "' declared at "
+            <> entry_at(first),
+          )
+        Error(Nil) ->
+          check_unique(
+            [class_at, ..accepted],
+            later,
+            [#(class.label, at), ..declared],
+          )
+      }
+    }
   }
 }
 
