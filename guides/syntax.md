@@ -66,7 +66,8 @@ A variable is any lowercase identifier (letters, digits, and underscores, starti
 An unbound lowercase identifier is an error (`variable undefined`), except in one case
 documented separately: when its label names a class, a dictionary-selection elaboration
 can replace it with the instance for the value type at that use site. See
-[class dictionaries](./class-dictionaries.md); the CLI does not run that pass today.
+[class dictionaries](./class-dictionaries.md). Only `eyg elaborate` runs that pass; `eyg run`,
+`eyg eval` and `eyg check` still report the plain undefined-variable error.
 
 ```eyg
 let _ = x

@@ -4,22 +4,27 @@ description: Design plan and feasibility survey for replacing Haskell-style type
 date: 2026-11-21
 ---
 
-# Where this stands (2026-11-22)
+# Where this stands (2026-11-23)
 
-**Nothing in the CLI runs the selection pass.** `class_/elaborate.gleam` is a library
-module whose only importer is its own test file, so `eyg run`, `eyg eval` and `eyg check`
-never call it: a program that writes a class-name hole still fails today. Re-check:
+**One CLI command runs the selection pass: `eyg elaborate`.** `class_/elaborate.gleam`
+is imported by `packages/gleam_cli/src/eyg/cli/elaborate.gleam` and its JSON class-table
+reader, so `eyg elaborate <program> --table <classes.json>` prints one selection line per
+class hole and the rewritten program as IR JSON. `eyg run`, `eyg eval` and `eyg check`
+still never call it: a program that writes a class-name hole still fails there. Re-check:
 
 ```sh
-grep -rn "class_/elaborate" packages --include=*.gleam   # only test/ files and comments
+grep -rn "import eyg/analysis/class_/elaborate" packages --include=*.gleam
 eyg run -c 'perform StandardOut(monoid)'
 ```
 
-The second command prints exactly `error: variable undefined: monoid` (hint: `check the
-variable name or add a \`let\` binding before it is used`); `eyg check` words the same
-failure as `error: missing variable 'monoid'`. Only `gleam test` in
-`packages/gleam_analysis` exercises the pass. The module is experimental and library-only:
-it has no published package name and its path may move.
+The first grep prints the pass' own test, the CLI's two non-test files and that internal
+file's test - nothing else. The second command prints exactly `error: variable undefined:
+monoid` (hint: `check the variable name or add a \`let\` binding before it is used`);
+`eyg check` words the same failure as `error: missing variable 'monoid'`. `gleam test` in
+`packages/gleam_analysis` (108 tests, no failures, 2026-11-23, on `javascript/bun` and in
+the erlang container) and in `packages/gleam_cli` (155 tests) exercise the pass from both
+sides. The module is experimental: it has no published package name and its path may move,
+and `elaborate` is not in a published `eyg` binary yet.
 
 The user-facing explanation, with the two programs that need this functionality, is in
 `guides/class-dictionaries.md`. Everything below is the design record: what is expressible
@@ -231,7 +236,7 @@ Field order is irrelevant on both sides of the equation: a consumer of `{empty, 
 accepts `{sum: 1, append: ..., empty: 0}` (the command above with fields shuffled also
 prints `1`), the value printer sorts fields (`eyg eval -c 'let r = {b: 1, a: 2} r'` prints
 `{a: 2, b: 1}`), and the *index* name sorts labels too - `row_suffix` does
-`list.sort(labels, string.compare)` (`elaborate.gleam:447`), so `{x, y}` and `{y, x}` are
+`list.sort(labels, string.compare)` (`elaborate.gleam:618`), so `{x, y}` and `{y, x}` are
 both `record_x_y`.
 
 ## Associated types
@@ -491,7 +496,7 @@ Each row's evidence is a command that was run on 2026-11-21, not an intention.
 | --- | --- | --- |
 | Class as a record type, instance as an ordinary value, dictionary passing as the only mechanism | **works now**, in library code, no compiler change | `eyg run -c '...'` prints `10 24 9` (command above): two dictionaries over `Int`, explicit passing, wider dictionary accepted |
 | Composition by row extension (the thing MPTCs and fundeps paper over in Haskell) | **works now**, with a representation rule | the `10 24 9` command at the value level; `wider_dictionary_is_accepted_for_a_parent_class_test` and `dictionary_missing_a_required_field_is_rejected_test` at the type level - both need an open class tail and a closed instance row |
-| Coherence: one canonical instance per (class, head), everything else a named value | **spike-demonstrated** | `canonical_dictionary_is_selected_at_a_call_site_test`, `two_canonical_instances_for_one_type_are_ambiguous_test` (packages/gleam_analysis, 98 tests pass on javascript/bun and in the erlang container) |
+| Coherence: one canonical instance per (class, head), everything else a named value | **spike-demonstrated** | `canonical_dictionary_is_selected_at_a_call_site_test`, `two_canonical_instances_for_one_type_are_ambiguous_test` (packages/gleam_analysis, 108 tests pass on javascript/bun and in the erlang container, re-measured 2026-11-23) |
 | `via` as a scoped override that never leaks | **spike-demonstrated** | `via_dictionary_overrides_locally_and_does_not_leak_test`: the scope dictionary wins, the next call sees the canonical one |
 | Canonical found by the inferred type, not the call's syntax; head constructor as an index only | **spike-demonstrated** | `blanket_instance_is_found_by_unification_test`: used for `String`, refused for `Integer` by the key check |
 | Elaborating the dictionary into the term (inserting the implicit argument) | **not possible without an elaboration pass before analysis** | `contextual.gleam:131,161` `strict_zip` original to annotated tree; option (A) in the design section keeps that invariant, option (B) breaks it |

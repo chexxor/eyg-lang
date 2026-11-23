@@ -386,7 +386,7 @@ where generated programs are cross-products of named pools (`value_forms`,
 case reproduces without a seed. Gate: `gleam format --check src test`,
 `gleam build --target javascript --warnings-as-errors`,
 `gleam test --target javascript --runtime bun` in `packages/gleam_analysis`
-(108 tests, no failures, 2026-11-22; among the additions since the 89-test state are
+(108 tests, no failures, re-measured 2026-11-23; among the additions since the 89-test state are
 `the_nearest_local_dictionary_is_the_one_tried_test` and
 `a_broken_local_does_not_fall_back_to_the_table_test` in `canonical_test`, and
 `a_nearer_binding_of_the_instance_name_wins_test`,
@@ -410,4 +410,15 @@ through the pass and asserts their selections. `ambiguous_test` and
 `blanket_and_specific_are_ambiguous_whichever_is_nearer_test` are gone: `(Specificity)`
 makes their expectation unreachable, and the tests above pin what replaced it. `head_naming_test` is not in this list
 because it came with `92f998b`, inside the 89-test state. The count is checked again on
-2026-11-22 for both targets: javascript/bun and the erlang container.
+2026-11-23 for both targets: javascript/bun and the erlang container.
+
+# Where the machine-checked proofs go
+
+notes/formal-proof-plan.md is the plan for turning the seven theorems above into
+machine-checked ones: which prover to use (Lean 4, with the reachability and packaging
+facts measured on this host for each candidate), how the encoding mirrors this note's rules
+(one Lean `def` per Gleam function, each citing the file and blob sha it mirrors), and what
+the implementation round must not do (no `sorry`, no `axiom`, no `native_decide`). Nothing
+there has been checked yet, and its Lean blocks are draft syntax. This note stays the place
+where the rules are written; if the two ever disagree, this note is right about the
+implementation and the plan is right about what has and has not been proved.

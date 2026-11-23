@@ -14,9 +14,10 @@ one command reaches it:
   Nothing else calls the pass: `eyg run`, `eyg eval` and `eyg check` never do, and a
   program that writes a class name where a dictionary belongs still fails in them, and
   has always failed, with an undefined-variable error.
-- the pass is exercised by `gleam test` in `packages/gleam_analysis` (101 tests, no
-  failures, 2026-11-22) and in `packages/gleam_cli` (147 tests, no failures, same day),
-  where `test/eyg/cli/class_holes_test.gleam` pins what `check`, `eval` and `run` still
+- the pass is exercised by `gleam test` in `packages/gleam_analysis` (108 tests, no
+  failures, 2026-11-23, on `javascript/bun` and in the erlang container) and in
+  `packages/gleam_cli` (155 tests, no failures, same day), where
+  `test/eyg/cli/class_holes_test.gleam` pins what `check`, `eval` and `run` still
   do with a class name. `aok` tests run surface EYG programs, so they cannot reach the
   pass either.
 - there is no published package for this module and its path may move. `elaborate` is not
@@ -31,11 +32,14 @@ commands below were each captured by running them.
 Re-check who calls the pass:
 
 ```sh
-grep -rn "class_/elaborate" packages --include=*.gleam
+grep -rn "import eyg/analysis/class_/elaborate" packages --include=*.gleam
 ```
 
-Outside the analysis tests, only `packages/gleam_cli/src/eyg/cli/elaborate.gleam` and its
-internal `packages/gleam_cli/src/eyg/cli/internal/class_table.gleam`.
+Five hits: the pass' own test in the analysis package, the CLI's two non-test files
+(`packages/gleam_cli/src/eyg/cli/elaborate.gleam` and its internal
+`packages/gleam_cli/src/eyg/cli/internal/class_table.gleam`), and that internal file's
+test. A wider `grep -rn "class_/elaborate" packages --include=*.gleam` also matches
+comments in `packages/gleam_analysis` that point at the pass without calling it.
 
 ## What is a class here
 
@@ -192,6 +196,32 @@ identical
 `the_rewrite_is_the_program_written_by_hand_test` in
 `packages/gleam_cli/test/eyg/cli/elaborate_test.gleam` pins it the same way, and also
 requires the class name to be gone from what the command prints.
+
+### Instances the program does not have in scope
+
+The same JSON array may hold a second kind of entry, and it is the whole cross-module
+story: an object with `name` and `content` instead of `label` and `fields` says that the
+instance called `name` is the **entry value** of the published module whose content
+identifier is `content`.
+
+```json
+[{"name": "monoid_int", "content": "b6gqdc..."}]
+```
+
+Such a table is appended to the class entries, and a hole filled from it prints with the
+module spelled after the instance - `monoid int -> monoid_int #<cid>` - and the rewritten
+program *references* that module rather than naming a binding of the program: the hole
+becomes an existing `Reference` node, so there is no new IR form and no new syntax. The
+command asks the hub for that module's type, so the published dictionary is checked
+against the class row before anything is rewritten, and only a content identifier is
+accepted - a `@package` name is not, because it does not name one version. Nothing is
+pinned to a guide run here because it needs a hub to publish against; the behaviour is
+pinned by `a_table_can_name_an_instance_in_another_module_test`,
+`an_instance_without_a_content_id_is_rejected_test` and
+`a_content_id_that_is_not_one_is_rejected_test` in
+`packages/gleam_cli/test/eyg/cli/internal/class_table_test.gleam`, and by
+`a_selection_line_names_the_module_a_dictionary_came_from_test` in
+`packages/gleam_cli/test/eyg/cli/elaborate_test.gleam`.
 
 Every other command still fails on the class name, exactly as it always did:
 
@@ -379,3 +409,6 @@ perform StandardOut(!int_to_string(use(sub)))'
   preservation, determinism, coherence, hygiene and termination, and what is not proved.
 - `notes/macros-and-limits.md` - why none of this needs a macro system, and the verified
   limits of EYG that bound the answer.
+- `notes/formal-proof-plan.md` - the measured plan for proving the rules above with a
+  prover: which tool was picked, the facts measured about each candidate, the encoding that
+  mirrors this pass, and what has *not* been checked yet.
