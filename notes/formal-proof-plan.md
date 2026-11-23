@@ -46,7 +46,8 @@ agree with the Gleam function on every input the Gleam function terminates on â€
 Host fingerprint, so a reader can tell whether these results still apply:
 `uname -srm` -> `Linux 7.2.15-300.fc45.x86_64 x86_64`; `cat /etc/fedora-release` ->
 `Fedora release 45 (Forty Five)`; `ldd --version | head -1` -> `ldd (GNU libc) 2.44`;
-`nproc` -> `16`; `df -h /home` -> `319G` free. Disk and memory are not a constraint
+`nproc` -> `16`; `df -h /home` -> `315G` free (re-measured 2026-11-23; it was `319G` when the
+rest of the table was measured, on 2026-11-22). Disk and memory are not a constraint
 on any candidate.
 
 Nothing was installed by any command below: `command -v`, `curl`, `dnf -q list
@@ -671,7 +672,9 @@ never as a theorem.
 
 # Re-checking this note
 
-These commands reproduce every measured fact quoted above; they install nothing.
+These commands reproduce every measured fact quoted above; they install nothing. Re-run
+from the `modula` HEAD on 2026-11-23: every one reproduces, the blob shas are unchanged since
+`6e6baed`, and the only drift was free disk (`319G` -> `315G`), which is not decision-relevant.
 
 ```sh
 # host fingerprint
@@ -686,6 +689,22 @@ curl -sS https://api.github.com/repos/leanprover/elan/releases/latest | grep -oE
 curl -sS -i 'https://ghcr.io/token?scope=repository:leanprover/lean4:pull' | head -12
 dnf -q list available 'rocq*' 'coq*' 'ghc-agda*' 'agda*' 'isabelle*' 'lean*' 'z3*' 'cvc5*' 2>&1 | head -40
 curl -sSL https://raw.githubusercontent.com/leanprover-community/mathlib4/master/lean-toolchain
+# the facts the table quotes that the block above does not cover
+java -version 2>&1 | head -1; tar --version | head -1; ls -l /usr/bin/unzstd
+dnf -q info rocq 2>&1 | head -8; dnf -q list available 'why3*' | head -3
+opam list -A 'rocq*' | head -12
+command -v opam; opam --version
+curl -sS 'https://api.github.com/repos/leanprover/lean4/releases?per_page=5' | grep -oE '"(tag_name|prerelease)": [^,]*'
+curl -sS https://api.github.com/repos/leanprover/lean4/releases/tags/v4.37.0-rc1 | grep -oE '"name": *"[^"]*linux[^"]*"'
+curl -sSIL https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux.tar.zst | grep -iE '^(HTTP|location|content-length)' | tail -4
+curl -sSL -r 0-3 https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux.tar.zst | xxd
+curl -sSIL https://github.com/leanprover/elan/releases/download/v4.4.0/elan-x86_64-unknown-linux-gnu.tar.gz | grep -iE '^content-length' | tail -1
+curl -sS -o /dev/null -w '%{http_code} %{size_download}\n' https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh
+curl -sS -o /dev/null -w '%{http_code}\n' 'https://ghcr.io/v2/leanprover/lean4/tags/list'
+curl -sS -o /dev/null -w '%{http_code}\n' https://registry-1.docker.io/v2/
+curl -sSIL -o /dev/null -m 40 -w '%{http_code}\n' https://isabelle.in.tum.de/dist/Isabelle2025-2_linux-x86_64.tar.gz
+curl -sSIL -m 40 https://isabelle.in.tum.de/dist/Isabelle2025-2_linux-x86_64.tar.gz 2>/dev/null | grep -iE '^(HTTP|location)' | head -4
+curl -sS -o /dev/null -m 25 -w '%{http_code}\n' -L https://isabelle.in.tum.de/release.html
 # blob shas the citations claim
 git ls-tree -r HEAD | grep -E 'class_/(canonical|elaborate)\.gleam|type_/(isomorphic|binding)(/unify)?\.gleam|ir/tree\.gleam|cli/elaborate\.gleam'
 ```
