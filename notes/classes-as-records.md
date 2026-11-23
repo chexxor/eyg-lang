@@ -21,8 +21,8 @@ The first grep prints the pass' own test, the CLI's two non-test files and those
 files' tests - nothing else. The second command prints exactly `error: variable undefined:
 monoid` (hint: `check the variable name or add a \`let\` binding before it is used`);
 `eyg check` words the same failure as `error: missing variable 'monoid'`. `gleam test` in
-`packages/gleam_analysis` (108 tests, no failures, 2026-11-23, on `javascript/bun` and in
-the erlang container) and in `packages/gleam_cli` (155 tests) exercise the pass from both
+`packages/gleam_analysis` (110 tests, no failures, 2026-11-23, on `javascript/bun` and in
+the erlang container) and in `packages/gleam_cli` (158 tests) exercise the pass from both
 sides. The module is experimental: it has no published package name and its path may move,
 and `elaborate` is not in a published `eyg` binary yet.
 
@@ -322,13 +322,27 @@ gleam format --check src test && gleam build --target javascript --warnings-as-e
 ```
 
 The BEAM half of the CONTRIBUTING gate needs `escript`, which this host does not have; it was
-run in a container instead, and passes:
+run in the container CONTRIBUTING names, passing the host's `gleam` binary in. Copy the flags
+from CONTRIBUTING rather than from here - the invocation below is that command with only one
+package, and `docs/world/traps.md` records why they matter:
 
 ```sh
-podman run --rm -v "$PWD":/work:rw,z -v "$HOME/.local/bin/gleam":/usr/local/bin/gleam:ro,z \
-  -w /work docker.io/library/erlang:27-slim \
-  sh -c 'gleam format --check src test && gleam build --warnings-as-errors && gleam test'
+podman run --rm --security-opt label=disable -v "$PWD":/work:rw \
+  -v "$HOME/.local/bin/gleam":/usr/local/bin/gleam:ro -w /work \
+  docker.io/library/erlang:27-slim sh -c '
+  cd packages/gleam_analysis && gleam format --check src test && gleam build --warnings-as-errors && gleam test'
 ```
+
+Fresh check that neither this note nor CONTRIBUTING drifted back to the mount labels that
+relabel the host tree (the pattern is written `[,zZ]` so it does not match this line itself):
+
+```sh
+grep -c ':rw[,zZ]\|:ro[,zZ]' CONTRIBUTING.md notes/classes-as-records.md
+```
+
+Both files print `0`, so neither mounts with a `,z` or `,Z` label; the `label=disable` flag
+above is the one CONTRIBUTING's command gives, and `docs/world/traps.md` says why the labels
+are the wrong fix.
 
 What the tests establish, in the order they appear:
 
@@ -496,7 +510,7 @@ Each row's evidence is a command that was run on 2026-11-21, not an intention.
 | --- | --- | --- |
 | Class as a record type, instance as an ordinary value, dictionary passing as the only mechanism | **works now**, in library code, no compiler change | `eyg run -c '...'` prints `10 24 9` (command above): two dictionaries over `Int`, explicit passing, wider dictionary accepted |
 | Composition by row extension (the thing MPTCs and fundeps paper over in Haskell) | **works now**, with a representation rule | the `10 24 9` command at the value level; `wider_dictionary_is_accepted_for_a_parent_class_test` and `dictionary_missing_a_required_field_is_rejected_test` at the type level - both need an open class tail and a closed instance row |
-| Coherence: one canonical instance per (class, head), everything else a named value | **spike-demonstrated** | `canonical_dictionary_is_selected_at_a_call_site_test`, `two_canonical_instances_for_one_type_are_ambiguous_test` (packages/gleam_analysis, 108 tests pass on javascript/bun and in the erlang container, re-measured 2026-11-23) |
+| Coherence: one canonical instance per (class, head), everything else a named value | **spike-demonstrated** | `canonical_dictionary_is_selected_at_a_call_site_test`, `two_canonical_instances_for_one_type_are_ambiguous_test` (packages/gleam_analysis, 110 tests pass on javascript/bun and in the erlang container, re-measured 2026-11-23) |
 | `via` as a scoped override that never leaks | **spike-demonstrated** | `via_dictionary_overrides_locally_and_does_not_leak_test`: the scope dictionary wins, the next call sees the canonical one |
 | Canonical found by the inferred type, not the call's syntax; head constructor as an index only | **spike-demonstrated** | `blanket_instance_is_found_by_unification_test`: used for `String`, refused for `Integer` by the key check |
 | Elaborating the dictionary into the term (inserting the implicit argument) | **not possible without an elaboration pass before analysis** | `contextual.gleam:131,161` `strict_zip` original to annotated tree; option (A) in the design section keeps that invariant, option (B) breaks it |
