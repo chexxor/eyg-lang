@@ -14,9 +14,9 @@ one command reaches it:
   Nothing else calls the pass: `eyg run`, `eyg eval` and `eyg check` never do, and a
   program that writes a class name where a dictionary belongs still fails in them, and
   has always failed, with an undefined-variable error.
-- the pass is exercised by `gleam test` in `packages/gleam_analysis` (108 tests, no
+- the pass is exercised by `gleam test` in `packages/gleam_analysis` (110 tests, no
   failures, 2026-11-23, on `javascript/bun` and in the erlang container) and in
-  `packages/gleam_cli` (155 tests, no failures, same day), where
+  `packages/gleam_cli` (158 tests, no failures, same day), where
   `test/eyg/cli/class_holes_test.gleam` pins what `check`, `eval` and `run` still
   do with a class name. `aok` tests run surface EYG programs, so they cannot reach the
   pass either.
@@ -375,6 +375,8 @@ name a dictionary the program never asked for
 | --- | --- | --- |
 | The pass runs only under `eyg elaborate`. | `variable undefined` / `missing variable` as always in `run`, `eval`, `check`. | `packages/gleam_cli/test/eyg/cli/class_holes_test.gleam` |
 | The class table is JSON, not source. | A class the caller did not put in the table is not a hole: its name stays an undefined variable. | `packages/gleam_cli/src/eyg/cli/internal/class_table.gleam` |
+| A class label declared twice is refused. | `class entry 1 'monoid' repeats class 'monoid' declared at entry 0`, exit 1, whichever order the two entries are written in. `hole` looks a hole's label up with `list.find`, so without the rule the table decides which rows a use site is checked against by array position: measured, `[{plain monoid}, {monoid with an extra field}]` selected `monoid_int` and the reverse order failed with `missing row 'extra'`. | `packages/gleam_cli/src/eyg/cli/internal/class_table.gleam`, `a_class_label_declared_twice_is_rejected_test`, `the_repeated_label_names_both_entries_test` |
+| An instance entry under a name the naming convention cannot reach is inert. | `candidates` only ever asks for `c_h` and `c_any`, so a table entry named `monoid_extra` - resolvable in the reference table handed to inference - neither fills a hole nor joins the candidates: measured, `error: missing dictionary 'monoid_int'` with hint `define 'monoid_int' in scope, or 'monoid_any' for one that fits every type`, exit 1, so the report names the dictionary the convention asks for rather than the entry the table offered. Odd names are not refused, so the decoder does not have to know how a head is spelled. | `packages/gleam_cli/src/eyg/cli/internal/class_table.gleam`, `an_instance_entry_no_head_can_reach_is_never_consulted_test`, `an_unreachable_instance_name_does_not_make_a_hole_ambiguous_test` |
 | A class table names a published instance by content id. | The command fetches that module's type from the hub, so a dictionary published by another module is selected and the hole becomes a `Reference`; a program that `import`s a module is still inferred without `eyg check`'s lookup loop, and `@package` names are not accepted in the table. | `packages/gleam_cli/src/eyg/cli/elaborate.gleam`, `a_table_can_name_an_instance_in_another_module_test` |
 | A hole inside a generic function whose caller picks the type | `UndeterminedDictionary`: reported, not lifted into an implicit parameter | `a_constraint_inside_a_generic_function_is_undetermined_test` |
 | Only one level of selection | a constraint inside a dictionary's own field types is not solved | `notes/metatheory-class-dictionaries.md` "Not proved" |
