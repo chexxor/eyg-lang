@@ -344,7 +344,7 @@ name a dictionary the program never asked for
 | --- | --- | --- |
 | The pass runs only under `eyg elaborate`. | `variable undefined` / `missing variable` as always in `run`, `eval`, `check`. | `packages/gleam_cli/test/eyg/cli/class_holes_test.gleam` |
 | The class table is JSON, not source. | A class the caller did not put in the table is not a hole: its name stays an undefined variable. | `packages/gleam_cli/src/eyg/cli/internal/class_table.gleam` |
-| `elaborate` resolves no references. | A program that imports a module is inferred with an empty reference table, so an instance in another module is not a candidate yet; the pass itself takes the table `eyg check` builds. | `packages/gleam_cli/src/eyg/cli/elaborate.gleam` |
+| A class table names a published instance by content id. | The command fetches that module's type from the hub, so a dictionary published by another module is selected and the hole becomes a `Reference`; a program that `import`s a module is still inferred without `eyg check`'s lookup loop, and `@package` names are not accepted in the table. | `packages/gleam_cli/src/eyg/cli/elaborate.gleam`, `a_table_can_name_an_instance_in_another_module_test` |
 | A hole inside a generic function whose caller picks the type | `UndeterminedDictionary`: reported, not lifted into an implicit parameter | `a_constraint_inside_a_generic_function_is_undetermined_test` |
 | Only one level of selection | a constraint inside a dictionary's own field types is not solved | `notes/metatheory-class-dictionaries.md` "Not proved" |
 | No module owns a class | instances are in-scope bindings; the ownership half of coherence is not checked | same note |

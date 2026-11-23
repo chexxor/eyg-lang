@@ -20,30 +20,38 @@
 //// second check (`Unresolved`), which carry the location inference wrote them at, so
 //// those render with the code span like any other analysis error.
 ////
-//// A program that references another module (`import`) is checked with an empty
-//// reference table here, so a `Reference` node has no type to select against yet;
-//// `eyg check` resolves those through the hub. This is a limit of the command, not
-//// of the pass, which takes the same dictionary `check` builds.
+//// The instances a class table names are fetched from the hub, so the pass checks a
+//// published dictionary against the type inference will give it - the two read the same
+//// table. What is still not done here: a program that `import`s a module is inferred
+//// with only those instances in the reference table, because the pass does not run the
+//// lookup loop `eyg check` does. That is a limit of the command, not of the pass, which
+//// takes the same dictionary `check` builds.
 
 import eyg/analysis/class_/elaborate
 import eyg/analysis/inference/levels_j/contextual as infer
+import eyg/analysis/type_/binding
 import eyg/analysis/type_/binding/debug
 import eyg/cli/check
 import eyg/cli/internal/class_table
 import eyg/cli/internal/config
+import eyg/hub/cache
 import eyg/ir/dag_json
-import gleam/dict
+import eyg/ir/tree as ir
+import gleam/dict.{type Dict}
+import gleam/int
 import gleam/json
 import gleam/list
+import loam/execute
 import loam/platform/computer
 import loam/source
 import loam/system
+import multiformats/cid/v1
 import touch_grass/interface
 
 pub fn execute(
   input: source.Input,
   table: source.Input,
-  _config: config.Config,
+  config: config.Config,
 ) -> system.Effect(Result(Int, String)) {
   use cwd <- system.then(system.cwd())
   use cwd <- system.try(cwd)
@@ -55,10 +63,13 @@ pub fn execute(
   use table_code <- system.then(source.read_input(table))
   use table_code <- system.try(table_code)
   use classes <- system.try(class_table.decode_table(table_code))
+  use instances <- system.try(class_table.decode_instances(table_code))
 
   let context =
     infer.pure() |> infer.with_effects(interface.types(computer.effects()))
-  case elaborate.elaborate(tree, classes, context, dict.new()) {
+  let state = execute.State(config.client.origin, cache.empty())
+  use references <- system.then(instance_types(instances, state, dict.new()))
+  case elaborate.elaborate(tree, classes, context, references, instances) {
     Error(failures) -> {
       use Nil <- system.then(
         list.map(failures, print_failure)
@@ -70,7 +81,7 @@ pub fn execute(
     }
     Ok(#(rewritten, selections)) -> {
       use Nil <- system.then(
-        list.map(selections, print_selection)
+        list.map(selections, selection_line)
         |> list.map(system.stdout)
         |> system.each(),
       )
@@ -82,10 +93,74 @@ pub fn execute(
   }
 }
 
+/// The types of the published instances, in the form the pass and inference both read:
+/// the dictionary keyed by content id that `j.check_with_references` answers lookups
+/// from. A reference the hub cannot answer is left out rather than guessed at, and the
+/// pass then reports it as a missing reference - the same words a program hears when it
+/// imports a module that is not there.
+fn instance_types(
+  instances: List(elaborate.External),
+  state: execute.State,
+  found: Dict(v1.Cid, binding.Poly),
+) -> system.Effect(Dict(v1.Cid, binding.Poly)) {
+  case instances {
+    [] -> system.Done(found)
+    [first, ..rest] ->
+      case first.reference {
+        ir.Content(cid) ->
+          case dict.has_key(found, cid) {
+            True -> instance_types(rest, state, found)
+            False -> {
+              use #(result, state) <- system.then(execute.lookup_reference(
+                cid,
+                state,
+              ))
+              let found = case result {
+                Ok(module) -> dict.insert(found, cid, module.type_)
+                Error(_) -> found
+              }
+              instance_types(rest, state, found)
+            }
+          }
+        // The decoder only produces content references, so this branch is the pass'
+        // API reached from another caller, not a table the command wrote.
+        _ -> instance_types(rest, state, found)
+      }
+  }
+}
+
 /// The dictionary chosen for one hole: the class, the head of the type the program
-/// pins at the hole, and the in-scope binding the hole was rewritten to.
-fn print_selection(selection: elaborate.Selection) -> String {
-  selection.class <> " " <> selection.head <> " -> " <> selection.instance
+/// pins at the hole, and the instance that fills it - a binding of the program, or the
+/// published module it was rewritten to reference.
+pub fn selection_line(selection: elaborate.Selection) -> String {
+  selection.class
+  <> " "
+  <> selection.head
+  <> " -> "
+  <> selection.instance
+  <> case selection.origin {
+    elaborate.InScope -> ""
+    elaborate.Published(reference) -> " " <> reference_text(reference)
+  }
+}
+
+/// The same spelling of a reference `debug` uses in an error message, so a selection
+/// line and a report name the same module the same way.
+fn reference_text(reference: ir.Reference) -> String {
+  case reference {
+    ir.Content(cid) -> "#" <> v1.to_string(cid)
+    ir.Package(package) -> "@" <> package
+    ir.Version(package, version) ->
+      "@" <> package <> ":" <> int.to_string(version)
+    ir.Pinned(release) ->
+      "@"
+      <> release.package
+      <> ":"
+      <> int.to_string(release.version)
+      <> ":"
+      <> v1.to_string(release.module)
+    ir.Relative(location) -> location
+  }
 }
 
 /// One pass failure as the lines a caller reads. `Unresolved` carries the location

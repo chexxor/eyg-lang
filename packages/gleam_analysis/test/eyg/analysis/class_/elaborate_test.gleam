@@ -89,7 +89,7 @@ const call: String =
 
 fn elaborate_with(source: String, classes: List(canonical.Class)) {
   let assert Ok(node) = parser.all_from_string(source)
-  e.elaborate(node, classes, j.pure(), dict.new())
+  e.elaborate(node, classes, j.pure(), dict.new(), [])
 }
 
 fn selections(
@@ -926,7 +926,7 @@ pub fn references_and_effects_do_not_change_selection_test() {
   let source = int_dictionary <> call
   let plain = elaborate_with(source, [monoid_class()])
   let with_context =
-    e.elaborate(parsed(source), [monoid_class()], j.unpure(), refs())
+    e.elaborate(parsed(source), [monoid_class()], j.unpure(), refs(), [])
   should.equal(selections(with_context), selections(plain))
   should.equal(selections(with_context), ["monoid monoid_int int"])
 }
@@ -1015,10 +1015,17 @@ fn an_id() -> v1.Cid {
   )
 }
 
-/// The hole versions of the two programs in `guides/class-dictionaries.md`. The
-/// guide is the user-facing document for this functionality and the CLI cannot
-/// reach the pass, so these sources are the guide's evidence: the selections it
-/// claims are pinned here rather than only printed in prose.
+/// A second content identifier, for a table with two modules in it.
+fn another_id() -> v1.Cid {
+  v1.Cid(
+    content_type: 297,
+    content: hashes.Multihash(algorithm: hashes.Sha256, digest: <<0, 0, 0, 1>>),
+  )
+}
+
+/// The hole versions of the two programs in `guides/class-dictionaries.md`. The guide
+/// is the user-facing document for this functionality and `eyg elaborate` runs these
+/// same sources, so the selections it claims are pinned here as well as printed there.
 pub fn the_guide_programs_select_as_documented_test() {
   should.equal(
     selections(elaborate_effects(example_1_source(), [monoid_class()])),
@@ -1071,5 +1078,154 @@ fn elaborate_effects(
   #(ir.Node(#(Int, Int)), List(e.Selection)),
   List(e.Failure(#(Int, Int))),
 ) {
-  e.elaborate(parsed(source), classes, j.unpure(), dict.new())
+  e.elaborate(parsed(source), classes, j.unpure(), dict.new(), [])
+}
+
+/// A program, the classes it uses, and the canonical instances that live in other
+/// modules. `references` is the table inference resolves references with, so the
+/// published type the pass checks is the type the second pass will use.
+fn elaborate_published(
+  source: String,
+  classes: List(canonical.Class),
+  references: Dict(v1.Cid, binding.Poly),
+  externals: List(e.External),
+) {
+  e.elaborate(parsed(source), classes, j.pure(), references, externals)
+}
+
+/// The type a published module would have, derived the way the CLI derives it: check
+/// the module's source and read its generalised type. `monoid` at `int`.
+fn published_monoid() -> binding.Poly {
+  let assert Ok(module) =
+    parser.all_from_string("{empty: 0, append: (a, b) -> { !int_add(a, b) }}")
+  j.poly_type(j.check_with_references(j.pure(), dict.new(), module))
+}
+
+/// The same for a class with one field, generic in the value type, which is what a
+/// blanket entry has to be.
+fn published_any() -> binding.Poly {
+  let assert Ok(module) = parser.all_from_string("{append: (a, b) -> { a }}")
+  j.poly_type(j.check_with_references(j.pure(), dict.new(), module))
+}
+
+/// A hole with nothing in scope is filled by an instance published by another module,
+/// and the rewrite is an ordinary `Reference` node: the program never named the
+/// instance, and the second inference pass types the node from the same table the pass
+/// checked it against.
+pub fn a_published_instance_fills_a_hole_test() {
+  let outcome =
+    elaborate_published(
+      call,
+      [monoid_class()],
+      dict.insert(dict.new(), an_id(), published_monoid()),
+      [e.External("monoid_int", ir.Content(an_id()))],
+    )
+  should.equal(selections(outcome), ["monoid monoid_int int"])
+  let tree = assert_ok(outcome)
+  should.equal(list.any(names(tree), fn(n) { n == "monoid" }), False)
+  should.equal(ir.list_references(tree), [ir.Content(an_id())])
+}
+
+/// A published entry does not hide a binding the program has under the same name, and
+/// the local one is still what gets checked: a broken local instance is reported even
+/// with a published entry of the same name beside it.
+pub fn a_published_entry_does_not_hide_a_local_one_test() {
+  let source =
+    "let first = (a, b) -> { a }\n"
+    <> "let monoid_int = {empty: \"zero\", append: first}\n"
+    <> call
+  let outcome =
+    elaborate_published(
+      source,
+      [monoid_class()],
+      dict.insert(dict.new(), an_id(), published_monoid()),
+      [e.External("monoid_int", ir.Content(an_id()))],
+    )
+  let assert [only] = failures(outcome)
+  should.equal(
+    only,
+    "NotAMember monoid monoid_int type mismatch given: String expected: Integer",
+  )
+}
+
+/// A blanket entry can be published too: it is chosen when no exact entry is visible,
+/// and is checked against the class row like any other candidate.
+pub fn a_published_blanket_entry_fills_a_hole_test() {
+  let source =
+    "let use_it = (d, x, y) -> { d.append(x, y) }\nuse_it(appendable, 1, 2)"
+  let outcome =
+    elaborate_published(
+      source,
+      [appendable_class()],
+      dict.insert(dict.new(), an_id(), published_any()),
+      [e.External("appendable_any", ir.Content(an_id()))],
+    )
+  should.equal(selections(outcome), ["appendable appendable_any int"])
+  should.equal(ir.list_references(assert_ok(outcome)), [ir.Content(an_id())])
+}
+
+/// Specificity holds inside a published table as well: an exact entry hides the
+/// blanket entry of a module the program never mentions.
+pub fn a_published_exact_entry_hides_a_published_blanket_test() {
+  let source =
+    "let use_it = (d, x, y) -> { d.append(x, y) }\nuse_it(appendable, 1, 2)"
+  let references =
+    dict.insert(
+      dict.insert(dict.new(), an_id(), published_any()),
+      another_id(),
+      published_any(),
+    )
+  let outcome =
+    elaborate_published(source, [appendable_class()], references, [
+      e.External("appendable_any", ir.Content(another_id())),
+      e.External("appendable_int", ir.Content(an_id())),
+    ])
+  should.equal(selections(outcome), ["appendable appendable_int int"])
+  should.equal(ir.list_references(assert_ok(outcome)), [ir.Content(an_id())])
+}
+
+/// The one way two candidates for a hole can still be named: the caller's table has two
+/// published entries under one name, and nothing here decides which module owns a
+/// (class, head) pair. Both are named, with the reference each came from.
+pub fn two_published_entries_under_one_name_are_ambiguous_test() {
+  let source =
+    "let use_it = (d, x, y) -> { d.append(x, y) }\nuse_it(appendable, 1, 2)"
+  let references =
+    dict.insert(
+      dict.insert(dict.new(), an_id(), published_any()),
+      another_id(),
+      published_any(),
+    )
+  let outcome =
+    elaborate_published(source, [appendable_class()], references, [
+      e.External("appendable_int", ir.Content(an_id())),
+      e.External("appendable_int", ir.Content(another_id())),
+    ])
+  let assert [only] = failures(outcome)
+  should.equal(
+    only,
+    "Ambiguous appendable int ["
+      <> "appendable_int@"
+      <> v1.to_string(an_id())
+      <> " appendable_int@"
+      <> v1.to_string(another_id())
+      <> "]",
+  )
+}
+
+/// A published entry whose reference the caller resolved for neither the pass nor
+/// inference is a report about that entry, not a silent fallback to another candidate
+/// and not a rewrite inference cannot type.
+pub fn an_unresolved_published_entry_is_reported_test() {
+  let source =
+    "let use_it = (d, x, y) -> { d.append(x, y) }\nuse_it(appendable, 1, 2)"
+  let outcome =
+    elaborate_published(source, [appendable_class()], dict.new(), [
+      e.External("appendable_int", ir.Relative("./appendable.eyg")),
+    ])
+  let assert [only] = failures(outcome)
+  should.equal(
+    only,
+    "NotAMember appendable appendable_int missing reference ./appendable.eyg",
+  )
 }

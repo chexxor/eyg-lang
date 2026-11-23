@@ -1,17 +1,23 @@
 import eyg/analysis/class_/canonical
+import eyg/analysis/class_/elaborate
 import eyg/analysis/type_/isomorphic as t
 import eyg/cli/internal/class_table
+import eyg/ir/tree as ir
 import gleam/json
 import gleam/string
 import gleeunit/should
+import multiformats/cid/v1
+import multiformats/hashes
 
 /// The monoid class of `guides/class-dictionaries.md`, spelled with the `fields`
 /// and `tail` sugar.
-const monoid_json: String =
-  "[{\"label\": \"monoid\", \"parameter\": 1, \"tail\": 2, \"fields\": ["
+const monoid_json: String = "[" <> monoid_entry <> "]"
+
+const monoid_entry: String =
+  "{\"label\": \"monoid\", \"parameter\": 1, \"tail\": 2, \"fields\": ["
   <> "[\"empty\", [\"var\", 1]],"
   <> "[\"append\", [\"fun\", [\"var\", 1], \"empty\", [\"fun\", [\"var\", 1], \"empty\", [\"var\", 1]]]]"
-  <> "]}]"
+  <> "]}"
 
 fn monoid_class() -> canonical.Class {
   canonical.Class(
@@ -92,7 +98,10 @@ pub fn a_table_that_is_not_json_is_rejected_test() {
 pub fn a_table_that_is_not_an_array_is_rejected_test() {
   let assert Error(message) =
     class_table.decode_table("{\"label\": \"monoid\"}")
-  assert string.contains(message, "must be an array of class objects")
+  assert string.contains(
+    message,
+    "must be an array of class or instance objects",
+  )
 }
 
 pub fn an_entry_that_is_not_an_object_is_rejected_test() {
@@ -222,4 +231,82 @@ pub fn each_entry_is_numbered_for_the_message_test() {
       "[{\"label\": \"first\", \"parameter\": 1, \"tail\": 2, \"fields\": [[\"empty\", [\"var\", 1]]]},{\"label\": \"second\"}]",
     )
   assert string.contains(message, "entry 1 needs a `parameter`")
+}
+
+/// A table may also name canonical instances the program does not have in scope: the
+/// name the convention asks for and the published module whose entry value is the
+/// dictionary. The classes in the same file are read exactly as before.
+pub fn a_table_can_name_an_instance_in_another_module_test() {
+  let json = "[" <> monoid_entry <> "," <> instance_json(an_id_string()) <> "]"
+  let assert Ok(classes) = class_table.decode_table(json)
+  should.equal(classes, [monoid_class()])
+  let assert Ok(instances) = class_table.decode_instances(json)
+  should.equal(instances, [
+    elaborate.External("monoid_int", ir.Content(an_id())),
+  ])
+}
+
+/// A table of classes alone is still a table of classes alone: there is nothing to
+/// resolve, so the command never asks the hub for anything.
+pub fn a_table_of_classes_names_no_instances_test() {
+  let assert Ok(instances) = class_table.decode_instances(monoid_json)
+  should.equal(instances, [])
+}
+
+pub fn an_instance_without_a_content_id_is_rejected_test() {
+  let assert Error(message) =
+    class_table.decode_instances("[{\"name\": \"monoid_int\"}]")
+  assert string.contains(message, "entry 0 needs a `content`")
+}
+
+pub fn a_content_id_that_is_not_one_is_rejected_test() {
+  let assert Error(message) =
+    class_table.decode_instances(
+      "[{\"name\": \"monoid_int\", \"content\": \"not-a-cid\"}]",
+    )
+  assert string.contains(message, "`content` is not a content identifier")
+}
+
+pub fn an_entry_that_is_neither_class_nor_instance_is_rejected_test() {
+  let assert Error(message) = class_table.decode_table("[{}]")
+  assert string.contains(
+    message,
+    "needs a `label` (a class) or a `name` (an instance)",
+  )
+}
+
+pub fn an_entry_that_is_both_is_rejected_test() {
+  let json =
+    "[{\"label\": \"monoid\", \"name\": \"monoid_int\", \"parameter\": 1, \"tail\": 2, \"fields\": [], \"content\": \""
+    <> an_id_string()
+    <> "\"}]"
+  let assert Error(message) = class_table.decode_table(json)
+  assert string.contains(message, "has both `name` and `label`")
+}
+
+/// The instance name is the index the pass looks up, so it has to be a label like any
+/// other.
+pub fn an_instance_name_must_be_a_label_test() {
+  let assert Error(message) =
+    class_table.decode_instances(
+      "[{\"name\": \"monoid int\", \"content\": \"" <> an_id_string() <> "\"}]",
+    )
+  assert string.contains(message, "which is empty or contains whitespace")
+}
+
+/// One content identifier, spelled the way a caller would write it and read back by the
+/// decoder.
+fn an_id() -> v1.Cid {
+  v1.Cid(
+    content_type: 297,
+    content: hashes.Multihash(algorithm: hashes.Sha256, digest: <<0, 0, 0, 0>>),
+  )
+}
+
+fn an_id_string() -> String {
+  v1.to_string(an_id())
+}
+
+fn instance_json(content: String) -> String {
+  "{\"name\": \"monoid_int\", \"content\": \"" <> content <> "\"}"
 }

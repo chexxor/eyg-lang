@@ -398,6 +398,43 @@ plus the tests `class_dictionary_reasons_test` (debug_test) and `dictionary_reas
   check that never ran would be wrong. What it needs: hub metadata naming the module that
   declared the class and the module that declared the head constructor.
 
+### Cross-module canonical instances, decided (2026-11-22)
+
+The pass takes canonical instances from other modules: `elaborate.External(name,
+reference)` names the instance and the module whose *entry value* is the dictionary, and
+`rewrite` emits that `ir.Reference` - an existing node, no new IR, no syntax change.
+
+- **No ownership check, still.** A published instance is accepted for whichever
+  (class, head) the caller's table lists. The pass records where a dictionary came from -
+  in the `Selection` and in a report (`monoid_int@<cid>`) - but does not decide whether
+  that module *may* provide it, for the provenance reason above. What is new: a
+  contradiction inside one table is reported. Two published entries under one name are
+  `Ambiguous`, because nothing here prefers one module over another (`
+  two_published_entries_under_one_name_are_ambiguous_test`, the only way that report is
+  reachable now).
+- **A published entry never overrides the program.** A name the program has in scope wins,
+  and a broken local instance stays fatal rather than falling back to the table
+  (`a_published_entry_does_not_hide_a_local_one_test`). The table fills a gap.
+- **An instance is a module's entry value, not one of its fields.** Reaching a field of a
+  larger module would mean emitting `Select` over `Reference`, which the pass does not do:
+  a dictionary meant to be shared is published as a module whose entry value is that
+  record. The CLI therefore names instances by content id - the pass rewrites to the
+  reference it was given, and inference types references from the content-keyed table it
+  is handed, so an `@package` name would have to be resolved to a cid before selection.
+- **Hygiene, re-argued.** The hygiene argument in
+  notes/metatheory-class-dictionaries.md is that the pass invents no names, so nothing can
+  be captured. A `Reference` keeps that: it introduces no binder and no free variable, it
+  is a closed term named by content id, so no program name can be captured by it and no
+  name inside the published module can be captured by the program. The new coupling is
+  that the published module is inferred separately: its dictionary is *that module's* value
+  at the class row. That is why `fits` unifies the class row against the reference's own
+  generalised type before rewriting, and why the second pass re-derives the whole program
+  rather than trusting the table.
+- **Depth between modules is not ordered.** Specificity (exact beats blanket) is stated
+  within one table; between a program's scope and the published table the rule is locality
+  (program first). There is no rule for two *modules* offering the same (class, head), and
+  inventing one is the provenance problem, not a selection problem.
+
 ## What the generative tests pin (2026-11-22)
 
 The tests in `test/eyg/analysis/class_/elaborate_test.gleam` build programs by cross

@@ -30,14 +30,20 @@
 ////   `Undetermined` rather than deferred: lifting it into an implicit parameter of the
 ////   enclosing function is the next feature, and it is the one place a fresh (gensym)
 ////   label would be needed - see notes/macros-and-limits.md;
-//// - instances are in-scope bindings, so a cross-module canonical table would need a
-////   `Reference` to be emitted. Not done yet;
+//// - a canonical instance may also come from another module: an `External` names the
+////   instance and carries the `Reference` to the published module whose entry value
+////   is that dictionary, and `rewrite` emits that reference - an existing IR node,
+////   typed by the same `references` dictionary inference resolves references with.
+////   Eligibility is still decided by unifying the class row against that type, so a
+////   reference the dictionary cannot answer is reported rather than guessed, and a
+////   name the program has in scope wins over a published entry of the same name;
 //// - the coherence rule is one scope: a name visible from a scope has one meaning
 ////   there, and an exact entry hides the blanket entry of that scope. Provenance -
 ////   which module declared the head constructor, which declared the class - is not
 ////   checked here; the spike in `canonical.gleam` studies that rule on its own.
-////   Overlapping class tables from separate modules therefore have no rule yet, and
-////   that is the open case `Ambiguous` is kept for;
+////   Two published entries under one name in one table contradict each other and are
+////   reported `Ambiguous`; nothing decides between two modules that each own a
+////   dictionary for the same (class, head);
 //// - specificity is depth-blind: the scope inference hands over is one flat list,
 ////   innermost first, with no depth marker, so "the entry in the nearer scope wins"
 ////   cannot be said over it. Two entries visible from one scope resolve to the exact
@@ -65,6 +71,7 @@ import eyg/analysis/type_/binding/unify
 import eyg/analysis/type_/isomorphic as t
 import eyg/ir/tree as ir
 import gleam/dict.{type Dict}
+import gleam/int
 import gleam/list
 import gleam/result
 import gleam/string
@@ -90,8 +97,31 @@ pub type Meta =
   )
 
 /// A dictionary this pass decided to insert.
+///
+/// `origin` says where it came from, because the rewrite is different in the two
+/// cases: an in-scope binding becomes `ir.Variable`, a published one becomes
+/// `ir.Reference`.
 pub type Selection {
-  Selection(class: String, instance: String, head: String)
+  Selection(class: String, instance: String, head: String, origin: Origin)
+}
+
+/// Where the dictionary for a hole came from.
+pub type Origin {
+  /// A binding the program has in scope - the name is what it says.
+  InScope
+  /// The entry value of another module, named by the reference the caller resolved.
+  Published(ir.Reference)
+}
+
+/// A canonical instance the program does not have in scope: the name the naming
+/// convention asks for, and the reference to the published module whose entry value
+/// is that dictionary. Its type comes from the `references` dictionary the caller
+/// gives `elaborate` - the same one inference resolves references with - so a
+/// published candidate goes through the same `fits` check as a local one. Only the
+/// references that dictionary can answer (`Content`, `Pinned`) have a type; the rest
+/// are reported, not guessed.
+pub type External {
+  External(name: String, reference: ir.Reference)
 }
 
 /// Why a program could not be elaborated. `Unresolved` carries the errors of the
@@ -119,12 +149,17 @@ pub type Failure(annotation) {
 }
 
 /// Elaborate `source`: solve every class-name hole, rewrite it to the instance
-/// binding chosen for it, and require the rewritten program to type-check.
+/// chosen for it, and require the rewritten program to type-check.
+///
+/// `references` types the references in the program and in `externals`; `externals`
+/// is the canonical table that lives in other modules. Both are handed to the second
+/// inference pass unchanged, so what the pass checked is what inference re-derives.
 pub fn elaborate(
   source: ir.Node(a),
   classes: List(canonical.Class),
   context: j.Context,
   references: Dict(v1.Cid, binding.Poly),
+  externals: List(External),
 ) -> Result(#(ir.Node(a), List(Selection)), List(Failure(a))) {
   let analysis = j.check_with_references(context, references, source)
   let annotated = nodes(analysis.tree)
@@ -141,7 +176,9 @@ pub fn elaborate(
           }
         })
         |> fn(acc) { acc.1 }
-      case solve(holes, context.level, analysis.bindings) {
+      case
+        solve(holes, context.level, analysis.bindings, references, externals)
+      {
         Error(failures) -> Error(failures)
         Ok(picked) -> {
           let #(rewritten, _) = rewrite(source, picked, 0)
@@ -190,12 +227,14 @@ fn solve(
   ),
   level: Int,
   bindings: Dict(Int, binding.Binding),
+  references: Dict(v1.Cid, binding.Poly),
+  externals: List(External),
 ) -> Result(List(#(Int, Selection)), List(Failure(a))) {
   let #(picked, failures) =
     list.fold(holes, #(bindings, [], []), fn(acc, at_hole) {
       let #(store, picked, failures) = acc
       let #(index, #(class, type_, scope)) = at_hole
-      case choose(class, type_, scope, level, store) {
+      case choose(class, type_, scope, level, store, references, externals) {
         Error(failure) -> #(store, picked, list.append(failures, [failure]))
         Ok(#(store, selection)) -> #(
           store,
@@ -221,6 +260,8 @@ fn choose(
   scope: List(#(String, binding.Poly)),
   level: Int,
   bindings: Dict(Int, binding.Binding),
+  references: Dict(v1.Cid, binding.Poly),
+  externals: List(External),
 ) -> Result(#(Dict(Int, binding.Binding), Selection), Failure(a)) {
   case well_formed(class) {
     Error(problem) ->
@@ -245,14 +286,14 @@ fn choose(
             _ -> {
               let head = canonical.head_of(parameter, bindings)
               let head = head_name(head)
-              case candidates(class.label, head, scope) {
+              case candidates(class.label, head, scope, externals) {
                 [] -> Error(Missing(class: class.label, head: head))
                 [only] ->
-                  case fits(only, row, scope, level, bindings) {
+                  case fits(only, row, scope, level, bindings, references) {
                     Error(reason) ->
                       Error(NotAMember(
                         class: class.label,
-                        instance: only,
+                        instance: only.name,
                         reason: reason,
                       ))
                     Ok(Nil) ->
@@ -260,13 +301,18 @@ fn choose(
                         bindings,
                         Selection(
                           class: class.label,
-                          instance: only,
+                          instance: only.name,
                           head: head,
+                          origin: only.origin,
                         ),
                       ))
                   }
                 many ->
-                  Error(Ambiguous(class: class.label, head: head, ids: many))
+                  Error(Ambiguous(
+                    class: class.label,
+                    head: head,
+                    ids: list.map(many, candidate_id),
+                  ))
               }
             }
           }
@@ -286,21 +332,56 @@ fn choose(
 /// second inference pass re-derives everything, so a failed attempt must not leave
 /// the store half-updated.
 fn fits(
-  instance: String,
+  candidate: Candidate,
   row: binding.Mono,
   scope: List(#(String, binding.Poly)),
   level: Int,
   bindings: Dict(Int, binding.Binding),
+  references: Dict(v1.Cid, binding.Poly),
 ) -> Result(Nil, error.Reason) {
-  case list.find(scope, fn(entry) { entry.0 == instance }) {
-    Error(Nil) -> Error(error.MissingVariable(instance))
-    Ok(#(_label, scheme)) -> {
+  case scheme_of(candidate, scope, references) {
+    Error(reason) -> Error(reason)
+    Ok(scheme) -> {
       let #(dictionary, bindings) = binding.instantiate(scheme, level, bindings)
       case unify.unify_with_bindings(row, dictionary, level, bindings) {
         Ok(_) -> Ok(Nil)
         Error(#(reason, _bindings)) -> Error(reason)
       }
     }
+  }
+}
+
+/// The scheme a candidate is declared with. For a binding in scope that is the
+/// ordinary innermost-first lookup, the same one inference performs; for a published
+/// entry it is whatever the caller put in the reference table, which is what
+/// `j.check_with_references` will hand the second pass - so the pass checks the type
+/// inference will use, not a guess at it. A reference that table cannot answer is a
+/// report, not a silent skip: the caller named an instance it could not resolve.
+fn scheme_of(
+  candidate: Candidate,
+  scope: List(#(String, binding.Poly)),
+  references: Dict(v1.Cid, binding.Poly),
+) -> Result(binding.Poly, error.Reason) {
+  case candidate.origin {
+    InScope ->
+      case list.find(scope, fn(entry) { entry.0 == candidate.name }) {
+        Error(Nil) -> Error(error.MissingVariable(candidate.name))
+        Ok(#(_label, scheme)) -> Ok(scheme)
+      }
+    Published(reference) ->
+      case reference {
+        ir.Content(cid) ->
+          case dict.get(references, cid) {
+            Ok(scheme) -> Ok(scheme)
+            Error(Nil) -> Error(error.MissingReference(reference))
+          }
+        ir.Pinned(release) ->
+          case dict.get(references, release.module) {
+            Ok(scheme) -> Ok(scheme)
+            Error(Nil) -> Error(error.MissingReference(reference))
+          }
+        _ -> Error(error.MissingReference(reference))
+      }
   }
 }
 
@@ -434,36 +515,79 @@ fn tails_in_row(row: binding.Poly, acc: List(Int)) -> List(Int) {
   }
 }
 
+/// A binding that could fill one hole, and where it lives.
+pub type Candidate {
+  Candidate(name: String, origin: Origin)
+}
+
+/// How a candidate is named in a report: a scope binding by its label, a published one
+/// with the reference it came from, because two published entries can share a label and
+/// the reader has to be able to tell them apart.
+fn candidate_id(candidate: Candidate) -> String {
+  case candidate.origin {
+    InScope -> candidate.name
+    Published(reference) ->
+      candidate.name
+      <> "@"
+      <> case reference {
+        ir.Content(cid) -> v1.to_string(cid)
+        ir.Pinned(release) -> v1.to_string(release.module)
+        ir.Package(package) -> package
+        ir.Version(package, version) -> package <> "@" <> int.to_string(version)
+        ir.Relative(location) -> location
+      }
+  }
+}
+
 fn candidates(
   class: String,
   head: String,
   scope: List(#(String, binding.Poly)),
-) -> List(String) {
+  externals: List(External),
+) -> List(Candidate) {
   let exact = class <> "_" <> head
   let wanted = [exact, class <> "_any"]
-  let names =
+  let matches = fn(name) { list.any(wanted, fn(w) { w == name }) }
+  let from_scope =
     scope
     |> list.filter_map(fn(entry) {
-      case list.any(wanted, fn(w) { w == entry.0 }) {
-        True -> Ok(entry.0)
+      case matches(entry.0) {
+        True -> Ok(Candidate(entry.0, InScope))
         False -> Error(Nil)
       }
     })
     |> unique
+  // A published entry is only in the running for a name the program does not already
+  // have in scope: the local override is the program's, not the table's. Two published
+  // entries under one name stay, and are the one way `Ambiguous` is reachable now - the
+  // caller's table contradicts itself and no rule here can pick between modules.
+  let taken = list.map(from_scope, fn(candidate) { candidate.name })
+  let from_table =
+    externals
+    |> list.filter_map(fn(entry) {
+      case matches(entry.name) {
+        True -> Ok(Candidate(entry.name, Published(entry.reference)))
+        False -> Error(Nil)
+      }
+    })
+    |> list.filter(fn(candidate) {
+      !list.any(taken, fn(name) { name == candidate.name })
+    })
+  let all = list.append(from_scope, from_table) |> unique
   // Specificity: an entry written for this exact type hides the class' blanket
   // entry, wherever the two sit in one scope. Why that stays coherent and
   // deterministic is argued in `notes/metatheory-class-dictionaries.md`.
-  case list.any(names, fn(name) { name == exact }) {
-    True -> [exact]
-    False -> names
+  case list.any(all, fn(candidate) { candidate.name == exact }) {
+    True -> list.filter(all, fn(candidate) { candidate.name == exact })
+    False -> all
   }
 }
 
-fn unique(labels: List(String)) -> List(String) {
-  list.fold(labels, [], fn(seen, label) {
-    case list.any(seen, fn(known) { known == label }) {
+fn unique(candidates: List(Candidate)) -> List(Candidate) {
+  list.fold(candidates, [], fn(seen, candidate) {
+    case list.any(seen, fn(known) { known == candidate }) {
       True -> seen
-      False -> list.append(seen, [label])
+      False -> list.append(seen, [candidate])
     }
   })
 }
@@ -612,9 +736,17 @@ pub fn rewrite(
   }
   let replacement =
     list.find(picks, fn(pair) { pair.0 == at })
-    |> result.map(fn(pair) { pair.1.instance })
+    |> result.map(fn(pair) { pair.1 })
   let expression = case expression, replacement {
-    ir.Variable(_label), Ok(instance) -> ir.Variable(instance)
+    // An in-scope instance is the variable the program could have written itself; a
+    // published one is the reference the caller resolved, an existing IR node that
+    // inference types from its own table. Neither introduces a binder, so neither can
+    // capture anything.
+    ir.Variable(_label), Ok(selection) ->
+      case selection.origin {
+        InScope -> ir.Variable(selection.instance)
+        Published(reference) -> ir.Reference(reference)
+      }
     _, _ -> expression
   }
   #(#(expression, meta), next)

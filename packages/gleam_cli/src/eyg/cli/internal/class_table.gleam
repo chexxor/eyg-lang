@@ -15,6 +15,8 @@
 ////   what lets a wider dictionary fit.
 //// - `dictionary` is the same row spelled as a type, for a caller that has one.
 ////
+//// A table may also list canonical instances that live in other modules, as objects
+////
 //// A type is a string for a constant, or an array whose first element is the tag:
 ////
 //// - `"int"`, `"string"`, `"binary"`, `"empty"`, `"never"`
@@ -45,10 +47,14 @@
 //// mean what it was written for, and a caller that supplied it wants to hear that
 //// before its program is elaborated.
 
+/// with `name` and `content`; `decode_instances` reads those and `decode_table` the
+/// classes. The split is by key, so a table that lists only classes - every table
+/// written before instances existed - reads the same as it did.
 import eyg/analysis/class_/canonical
 import eyg/analysis/class_/elaborate
 import eyg/analysis/type_/binding
 import eyg/analysis/type_/isomorphic as t
+import eyg/ir/tree as ir
 import gleam/dict.{type Dict}
 import gleam/dynamic
 import gleam/dynamic/decode
@@ -57,12 +63,114 @@ import gleam/json
 import gleam/list
 import gleam/result
 import gleam/string
+import multiformats/cid/v1
 
 /// A class table written as JSON. `Error` names what is wrong and which entry.
+///
+/// A table is one array of objects, and an object is either a class (`label`,
+/// `parameter`, and `fields` or `dictionary`) or a canonical instance the program does
+/// not have in scope (`name`, `content`). This function reads the classes and steps over
+/// the instances; `decode_instances` reads the other half of the same file.
 pub fn decode_table(source: String) -> Result(List(canonical.Class), String) {
+  case decode_entries(source) {
+    Error(message) -> Error(message)
+    Ok(entries) ->
+      Ok(
+        entries
+        |> list.filter_map(fn(entry) {
+          case entry {
+            ClassEntry(class) -> Ok(class)
+            InstanceEntry(_instance, _at) -> Error(Nil)
+          }
+        }),
+      )
+  }
+}
+
+/// The canonical instances named by the same file: the name the naming convention asks
+/// for, and the published module whose entry value is that dictionary.
+///
+/// ```json
+/// [{"name": "monoid_int", "content": "bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtq756fz4ze"}]
+/// ```
+///
+/// An instance is named by content id, not by `@package`: the pass rewrites the hole to
+/// the reference it was given, and inference types a reference from the table it is
+/// handed, which is keyed by content id. A name the hub could resolve but the table
+/// cannot would be a rewrite inference is not able to type.
+pub fn decode_instances(
+  source: String,
+) -> Result(List(elaborate.External), String) {
+  case decode_entries(source) {
+    Error(message) -> Error(message)
+    Ok(entries) ->
+      Ok(
+        entries
+        |> list.filter_map(fn(entry) {
+          case entry {
+            InstanceEntry(instance, _at) -> Ok(instance)
+            ClassEntry(_class) -> Error(Nil)
+          }
+        }),
+      )
+  }
+}
+
+fn decode_entries(source: String) -> Result(List(Entry), String) {
   case json.parse(source, decode.dynamic) {
     Error(_) -> Error("the class table is not valid JSON")
     Ok(value) -> entries(to_data(value))
+  }
+}
+
+/// One entry of a class table.
+type Entry {
+  ClassEntry(canonical.Class)
+  InstanceEntry(elaborate.External, Int)
+}
+
+fn decode_entry(data: Data, at: Int) -> Result(Entry, String) {
+  case data {
+    Fields(object) ->
+      case dict.get(object, "name"), dict.get(object, "label") {
+        Ok(_), Ok(_) ->
+          Error("class " <> entry_at(at) <> " has both `name` and `label`")
+        Ok(_), Error(_) ->
+          result.map(instance(object, at), fn(entry) {
+            InstanceEntry(entry, at)
+          })
+        Error(_), Ok(_) ->
+          result.map(entry(data, at), fn(class) { ClassEntry(class) })
+        Error(_), Error(_) ->
+          Error(
+            "class "
+            <> entry_at(at)
+            <> " needs a `label` (a class) or a `name` (an instance)",
+          )
+      }
+    _ -> Error("class " <> entry_at(at) <> " must be an object")
+  }
+}
+
+/// An instance entry: the name the naming convention asks for, and the content id of
+/// the module whose entry value is the dictionary.
+fn instance(
+  object: Dict(String, Data),
+  at: Int,
+) -> Result(elaborate.External, String) {
+  use name <- result.try(string_field(object, "name", at))
+  use name <- result.try(label_must_be_a_label(name, at))
+  use content <- result.try(string_field(object, "content", at))
+  case v1.from_string(content) {
+    Ok(#(cid, _rest)) ->
+      Ok(elaborate.External(name: name, reference: ir.Content(cid)))
+    Error(_) ->
+      Error(
+        "class "
+        <> entry_at(at)
+        <> " `content` is not a content identifier: "
+        <> content,
+      )
   }
 }
 
@@ -95,13 +203,13 @@ fn to_data(value: decode.Dynamic) -> Data {
   }
 }
 
-fn entries(data: Data) -> Result(List(canonical.Class), String) {
+fn entries(data: Data) -> Result(List(Entry), String) {
   case data {
     Items(list) ->
       list
       |> list.index_map(fn(entry, at) { #(entry, at) })
-      |> list.try_map(fn(pair) { entry(pair.0, pair.1) })
-    _ -> Error("the class table must be an array of class objects")
+      |> list.try_map(fn(pair) { decode_entry(pair.0, pair.1) })
+    _ -> Error("the class table must be an array of class or instance objects")
   }
 }
 
@@ -388,8 +496,9 @@ fn at_label(at: Int, label: String) -> String {
 }
 
 /// The class table as JSON, so a caller can echo what it asked for. It uses the
-/// explicit `dictionary` form and round-trips through `decode_table` for every
-/// entry this module accepts.
+/// explicit `dictionary` form and round-trips through `decode_table` for every entry
+/// this module accepts. Instances are not part of this: a caller that has them wrote
+/// them, and echoing a resolved content id back is the caller's business.
 pub fn encode_table(classes: List(canonical.Class)) -> json.Json {
   json.array(from: classes, of: encode_entry)
 }

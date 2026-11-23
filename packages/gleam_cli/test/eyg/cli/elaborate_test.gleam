@@ -1,10 +1,14 @@
+import eyg/analysis/class_/elaborate as pass
 import eyg/cli/elaborate
 import eyg/cli/helpers
 import eyg/cli/parse
+import eyg/ir/tree as ir
 import gleam/list
 import gleam/string
 import loam/sandbox
 import loam/source
+import multiformats/cid/v1
+import multiformats/hashes
 
 /// The monoid class of the guide, as the JSON a caller hands the command.
 const monoid_table: String =
@@ -211,4 +215,29 @@ pub fn a_program_read_from_a_file_test() {
       <> "hint: define 'monoid_int' in scope, or 'monoid_any' for one that fits every type",
     ]
     == run.stdout
+}
+
+/// The line the command prints names the module a published dictionary came from, and
+/// says nothing extra for a binding the program has itself, so the rewrite it announces
+/// is the rewrite the program gets.
+pub fn a_selection_line_names_the_module_a_dictionary_came_from_test() {
+  let id =
+    v1.Cid(
+      content_type: 297,
+      content: hashes.Multihash(algorithm: hashes.Sha256, digest: <<0, 0, 0, 0>>),
+    )
+  assert "monoid int -> monoid_int"
+    == elaborate.selection_line(pass.Selection(
+      class: "monoid",
+      instance: "monoid_int",
+      head: "int",
+      origin: pass.InScope,
+    ))
+  assert "monoid int -> monoid_int #" <> v1.to_string(id)
+    == elaborate.selection_line(pass.Selection(
+      class: "monoid",
+      instance: "monoid_int",
+      head: "int",
+      origin: pass.Published(ir.Content(id)),
+    ))
 }

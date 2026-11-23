@@ -298,9 +298,12 @@ node, i.e. labels the program already wrote.
 Proof sketch: `rewrite` maps each IR case to the same IR case with children
 recursively rewritten, and the only expression it replaces is
 `Variable(c) -> Variable(i)` with `i` an instance name found in that node's
-scope. `nodes`/`rewrite` count pre-order positions identically, so position
+scope, or `Variable(c) -> Reference(r)` for a published instance the caller
+resolved. `nodes`/`rewrite` count pre-order positions identically, so position
 `p` in the source is position `p` in the result. No `Lambda` or `Let` label is
-added, so no binder can be captured. ∎
+added, and a `Reference` is a closed term named by content id - it carries no
+binder and no free variable - so neither a program name nor a name inside the
+published module can be captured. ∎
 
 This is the reason the extension needs no hygiene machinery, and it is the
 boundary stated in notes/macros-and-limits.md: a macro-style expansion that
@@ -353,12 +356,13 @@ dictionary that is not a value of the class at the type in use. ∎
   There is no implicit-parameter form in the surface language, and adding one
   would be the first place a gensym label is needed, which would put the
   hygiene theorem above out of reach. The rule is: report, don't invent.
-- **Cross-module canonical tables.** Instances are in-scope bindings only, so
-  a `Reference` node is never emitted and no package can own a class. This is
-  also where `Ambiguous` comes back: merging two modules' tables into one scope
-  can name two dictionaries for one (class, head) with no provenance rule to
-  prefer between them, and `(Specificity)` says nothing about that - it ranks an
-  exact and a blanket entry inside one scope, not two scopes.
+- **Ownership of a (class, head) pair across modules.** Published instances are
+  selectable now: `External` names one, `fits` checks it against the reference's own
+  generalised type, and `rewrite` emits the `Reference`. What is not proved, because it is
+  not implemented, is which module *may* provide one: two published entries under one name
+  are reported `Ambiguous` rather than resolved, and a program's own binding always wins
+  over a published one. That needs hub provenance, not another selection rule - see
+  notes/classes-as-records.md, "Cross-module canonical instances, decided".
 - **Reporting is complete per hole, but there is no partial rewrite.** Every
   unsolvable hole gets its own report, in pre-order, and a failed attempt leaves
   the store as it was, so a later hole is answered from the store it would have
@@ -382,13 +386,19 @@ where generated programs are cross-products of named pools (`value_forms`,
 case reproduces without a seed. Gate: `gleam format --check src test`,
 `gleam build --target javascript --warnings-as-errors`,
 `gleam test --target javascript --runtime bun` in `packages/gleam_analysis`
-(102 tests, no failures, 2026-11-22; among the additions since the 89-test state are
+(108 tests, no failures, 2026-11-22; among the additions since the 89-test state are
 `the_nearest_local_dictionary_is_the_one_tried_test` and
 `a_broken_local_does_not_fall_back_to_the_table_test` in `canonical_test`, and
 `a_nearer_binding_of_the_instance_name_wins_test`,
 `an_exact_instance_wins_whichever_is_nearer_test`,
 `an_exact_instance_hides_the_blanket_one_test`,
 `a_broken_exact_instance_is_not_rescued_by_the_blanket_test`,
+`a_published_instance_fills_a_hole_test`,
+`a_published_entry_does_not_hide_a_local_one_test`,
+`a_published_blanket_entry_fills_a_hole_test`,
+`a_published_exact_entry_hides_a_published_blanket_test`,
+`two_published_entries_under_one_name_are_ambiguous_test`,
+`an_unresolved_published_entry_is_reported_test`,
 `every_unsolvable_hole_is_reported_test`, `one_outcome_per_hole_test`,
 `a_failing_hole_leaves_the_others_alone_test`,
 `an_ill_formed_class_entry_is_reported_test`,
