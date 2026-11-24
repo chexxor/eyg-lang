@@ -1,0 +1,1187 @@
+/-!
+# A machine-checked mirror of the class-dictionary selection pass
+
+This file mirrors, in plain Lean 4 (no mathlib), the class-dictionary selection pass
+of `packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam` and the type
+machinery it leans on, and proves the theses `notes/formal-proof-plan.md` lists as
+0-7. Every definition carries a comment naming the Gleam file, the function and the
+blob sha it mirrors.
+
+## Faithfulness obligations (NOT machine-checked)
+
+The correspondence between this file and the Gleam code is a cited reading of the
+Gleam source, never a checked fact. The obligations:
+
+1. `Reason` here has exactly the six cases the pass builds or matches
+   (`error.gleam` has more); a reason outside that set is out of scope.
+2. `Cid` is mirrored by `Nat`. A content identifier is opaque to the pass - it is
+   only ever used as a dictionary key and inside `candidate_id` - so an opaque `Nat`
+   stands for one. Its rendering in `candidate_id` is `Nat`'s, not `cid#to_string`.
+3. Termination of the base unifier is inherited from the Gleam code, not proved. The
+   mirror bounds every recursive function with an explicit fuel argument and reports
+   exhaustion as `outOfFuel`. No fuel bound that suffices for every input is proved
+   here; what is proved is monotonicity in the fuel, that the fuelled `rewrite`
+   agrees with the plain one, and that written-out unifications finish inside a
+   written-out bound.
+4. The binding store is an association list with distinct keys. `dictInsert` removes
+   the old entry for a key and appends the new one, so `dictSize = List.length`
+   matches `dict.size`; the order of keys is never observed by the pass.
+5. `Mono` and `Poly` are the same Lean type `Ty`: a monotype is a `Ty` in which every
+   `var` flag is `false`, which is what `canonical.gleam#to_poly` produces. Gleam
+   `Result` is mirrored by `Sum` (`inl` = `Ok`, `inr` = `Error`), and
+   `Result(x, Nil)` by `Option`.
+6. Where the Gleam code diverges - `panic as "bad row"`, `panic as "bad effect"`,
+   `panic as "missing row binding"`, and the `let assert Ok = dict.get(...)` of
+   `binding.gleam#resolve` and `unify.gleam#do_occurs_and_levels` - the mirror is
+   total and takes a written-out default branch. The mirror agrees with the Gleam
+   code wherever the Gleam code does not diverge.
+7. Gleam `Int` indices and levels are mirrored by `Nat`; the pass never makes one
+   negative.
+8. `Expr` stands for `ir/tree.gleam#Expression` with one constructor `other` for
+   every node kind the pass does not inspect; `nodes` and `rewrite` reach those only
+   through their `_` branch.
+9. The base inference pass (`inference/levels_j/contextual.gleam`) is not mirrored.
+   Its two results come in as the data `FirstPass` and `Check`, so `elaborate` below
+   is a pure function of data.
+10. `unify.gleam#do_unify` matches `Ok(binding.Unbound(level))`, where `level` is a
+    pattern name that shadows the function's own `level`. The mirror reproduces that
+    shadowing - it passes the binding's level to `do_occurs_and_levels`, not the
+    caller's - and says so at the definition.
+11. `FirstPass.tree` is `nodes(analysis.tree)` already flattened, and
+    `FirstPass.original` is `nodes(analysis.original)`; the pass only ever walks
+    those two lists.
+-/
+
+/-! ### Strings and lists: the helpers the pass reaches for
+
+`gleam/string#compare`, `#sort`, `#join` and `gleam/list#any`, `#filter_map`,
+`#find`, `#unique` have no plain-Lean equivalent, so each is written out here and
+cited at its use site. -/
+
+-- Mirrors `gleam/string#compare`.
+def cmpS (a b : String) : Ordering := compare a b
+
+-- Mirrors `name == name` on `String` in `class_/elaborate.gleam#candidates` (blob
+-- a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f): Gleam `==` is `String.compare == Eq`.
+def nameEq (a b : String) : Bool := cmpS a b == Ordering.eq
+
+-- Mirrors `gleam/list#any (== name)` (`class_/elaborate.gleam#candidates`, `#unique`).
+def elemB {α : Type} [BEq α] (l : List α) (x : α) : Bool := List.any l (fun y => y == x)
+
+-- Mirrors `gleam/list#filter_map` (`class_/elaborate.gleam#candidates`).
+def filterSome {α β : Type} (l : List α) (f : α -> Option β) : List β :=
+  match l with
+  | [] => []
+  | x :: xs => match f x with
+    | some b => b :: filterSome xs f
+    | none => filterSome xs f
+
+-- Mirrors `gleam/list#find` (`class_/elaborate.gleam#hole`, `#scheme_of`, `#rewrite`).
+def findFirst {α : Type} (l : List α) (p : α -> Bool) : Option α :=
+  match l with
+  | [] => none
+  | x :: xs => if p x then some x else findFirst xs p
+
+-- Mirrors `gleam/list#strict_zip` (`class_/elaborate.gleam#elaborate`): `none` when
+-- the two lists have different lengths.
+def strictZip {α β : Type} : List α -> List β -> Option (List (α × β))
+  | [], [] => some []
+  | x :: xs, y :: ys => match strictZip xs ys with
+    | some p => some ((x, y) :: p)
+    | none => none
+  | _, _ => none
+
+-- Mirrors `class_/elaborate.gleam#join` (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f).
+def join (parts : List String) (sep : String) : String :=
+  match parts with
+  | [] => ""
+  | [only] => only
+  | first :: rest => first ++ sep ++ join rest sep
+
+-- `gleam/list#sort(labels, string.compare)` is an insertion sort by `String.compare`;
+-- written out because plain Lean has no `List.sort`.
+def insertLabel (a : String) : List String -> List String
+  | [] => [a]
+  | x :: xs => if cmpS a x == Ordering.lt then a :: x :: xs else x :: insertLabel a xs
+
+def sortLabels : List String -> List String
+  | [] => []
+  | x :: xs => insertLabel x (sortLabels xs)
+
+-- Mirrors `class_/elaborate.gleam#unique` (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f):
+-- a left fold that appends an entry only when it is not already seen.
+def unique {α : Type} [BEq α] (l : List α) : List α :=
+  l.foldl (fun seen c => if elemB seen c then seen else seen ++ [c]) []
+
+/-! ### Types, rows and the binding store -/
+
+-- Mirrors `eyg/analysis/type_/isomorphic.gleam#Type` (blob
+-- eaa5b7b368e493b178e63fdc93bc9993828a9637). The flag of `var` is the `Bool` of
+-- `Type #(Bool, Int)`: `false` for a monotype index, `true` for a quantified one.
+inductive Ty : Type
+  | var : Bool -> Nat -> Ty
+  | arrow : Ty -> Ty -> Ty -> Ty
+  | binary : Ty
+  | integer : Ty
+  | string : Ty
+  | empty : Ty
+  | list : Ty -> Ty
+  | record : Ty -> Ty
+  | union : Ty -> Ty
+  | rowExtend : String -> Ty -> Ty -> Ty
+  | effectExtend : String -> Ty -> Ty -> Ty -> Ty
+  | never : Ty
+  | promise : Ty -> Ty
+deriving Repr, DecidableEq
+
+-- `binding.gleam#Mono` and `binding.gleam#Poly` are both `Ty` here (obligation 5);
+-- a monotype is one whose `var` flags are all `false`.
+abbrev Mono := Ty
+abbrev Poly := Ty
+
+-- Mirrors `canonical.gleam#to_poly` (blob 1b9545d1cd4a42711c610c3006972cb277646635):
+-- a monotype seen as a scheme with nothing generalised. Because `Ty` is one
+-- inductive here (obligation 5) this is the identity on the shape; the flag it would
+-- set to `false` is already `false` on a monotype.
+def toPoly (t : Ty) : Ty := t
+
+-- Mirrors `binding.gleam#Binding` (blob 98d9737600511314a069eda363a46943b431ea95).
+inductive Binding : Type
+  | bound : Ty -> Binding
+  | unbound : Nat -> Binding
+deriving Repr, DecidableEq
+
+-- Mirrors `gleam/dict#Dict(Int, binding.Binding)` as an association list
+-- (obligation 4).
+abbrev Store := List (Nat × Binding)
+
+-- Mirrors `gleam/dict#get`.
+def dictGet : Store -> Nat -> Option Binding
+  | [], _ => none
+  | (k, b) :: rest, i => if k == i then some b else dictGet rest i
+
+-- Mirrors `gleam/dict#insert`: the entry for a key is replaced, so the keys of the
+-- store stay distinct and `dictSize` is its length (obligation 4).
+def dictInsert (s : Store) (i : Nat) (b : Binding) : Store :=
+  s.filter (fun e => e.1 != i) ++ [(i, b)]
+
+-- Mirrors `gleam/dict#size`.
+def dictSize (s : Store) : Nat := s.length
+
+/-! ### `binding.gleam` (blob 98d9737600511314a069eda363a46943b431ea95) -/
+
+-- Mirrors `binding.gleam#new` and `binding.gleam#mono`: the fresh index is
+-- `dict.size(bindings)`, and the fresh binding is `Unbound(level)`.
+def mono (level : Nat) (s : Store) : Ty × Store :=
+  (Ty.var false (dictSize s), dictInsert s (dictSize s) (Binding.unbound level))
+
+-- Mirrors `binding.gleam#resolve`. The Gleam version diverges on a missing index
+-- (`let assert Ok = dict.get(bindings, i)`); the mirror stops at the index instead
+-- (obligation 6). The fuel bounds the chase through `Bound` bindings.
+def resolveF : Nat -> Ty -> Store -> Ty
+  | 0, t, _ => t
+  | k + 1, t, s => match t with
+    | Ty.var _ i => match dictGet s i with
+      | some (Binding.bound t') => resolveF k t' s
+      | some (Binding.unbound _) => t
+      | none => t
+    | Ty.arrow a e r => Ty.arrow (resolveF k a s) (resolveF k e s) (resolveF k r s)
+    | Ty.list a => Ty.list (resolveF k a s)
+    | Ty.record r => Ty.record (resolveF k r s)
+    | Ty.union r => Ty.union (resolveF k r s)
+    | Ty.rowExtend l f r => Ty.rowExtend l (resolveF k f s) (resolveF k r s)
+    | Ty.effectExtend l lift reply r =>
+      Ty.effectExtend l (resolveF k lift s) (resolveF k reply s) (resolveF k r s)
+    | Ty.promise a => Ty.promise (resolveF k a s)
+    | _ => t
+
+-- Mirrors `binding.gleam#instantiate`, which is `do_inst` started with an empty
+-- substitution table. `Subs` mirrors the `subs` dictionary.
+abbrev Subs := List (Nat × Mono)
+
+def subsGet : Subs -> Nat -> Option Mono
+  | [], _ => none
+  | (k, m) :: rest, i => if k == i then some m else subsGet rest i
+
+def subsInsert (u : Subs) (i : Nat) (m : Mono) : Subs :=
+  u.filter (fun e => e.1 != i) ++ [(i, m)]
+
+-- Mirrors `binding.gleam#do_inst`.
+def doInst : Poly -> Nat -> Store -> Subs -> Mono × Store × Subs
+  | Ty.var true i, lvl, s, u => match subsGet u i with
+    | some m => (m, s, u)
+    | none =>
+      let m := (mono lvl s).1
+      let s' := (mono lvl s).2
+      (m, s', subsInsert u i m)
+  | Ty.var false i, _, s, u => (Ty.var false i, s, u)
+  | Ty.arrow a e r, lvl, s, u =>
+    let a' := (doInst a lvl s u).1
+    let s1 := (doInst a lvl s u).2.1
+    let u1 := (doInst a lvl s u).2.2
+    let e' := (doInst e lvl s1 u1).1
+    let s2 := (doInst e lvl s1 u1).2.1
+    let u2 := (doInst e lvl s1 u1).2.2
+    let r' := (doInst r lvl s2 u2).1
+    let s3 := (doInst r lvl s2 u2).2.1
+    let u3 := (doInst r lvl s2 u2).2.2
+    (Ty.arrow a' e' r', s3, u3)
+  | Ty.list a, lvl, s, u =>
+    let a' := (doInst a lvl s u).1
+    let s' := (doInst a lvl s u).2.1
+    let u' := (doInst a lvl s u).2.2
+    (Ty.list a', s', u')
+  | Ty.record r, lvl, s, u =>
+    let r' := (doInst r lvl s u).1
+    let s' := (doInst r lvl s u).2.1
+    let u' := (doInst r lvl s u).2.2
+    (Ty.record r', s', u')
+  | Ty.union r, lvl, s, u =>
+    let r' := (doInst r lvl s u).1
+    let s' := (doInst r lvl s u).2.1
+    let u' := (doInst r lvl s u).2.2
+    (Ty.union r', s', u')
+  | Ty.rowExtend l f r, lvl, s, u =>
+    let f' := (doInst f lvl s u).1
+    let s1 := (doInst f lvl s u).2.1
+    let u1 := (doInst f lvl s u).2.2
+    let r' := (doInst r lvl s1 u1).1
+    let s2 := (doInst r lvl s1 u1).2.1
+    let u2 := (doInst r lvl s1 u1).2.2
+    (Ty.rowExtend l f' r', s2, u2)
+  | Ty.effectExtend l lift reply r, lvl, s, u =>
+    let lift' := (doInst lift lvl s u).1
+    let s1 := (doInst lift lvl s u).2.1
+    let u1 := (doInst lift lvl s u).2.2
+    let reply' := (doInst reply lvl s1 u1).1
+    let s2 := (doInst reply lvl s1 u1).2.1
+    let u2 := (doInst reply lvl s1 u1).2.2
+    let r' := (doInst r lvl s2 u2).1
+    let s3 := (doInst r lvl s2 u2).2.1
+    let u3 := (doInst r lvl s2 u2).2.2
+    (Ty.effectExtend l lift' reply' r', s3, u3)
+  | Ty.promise a, lvl, s, u =>
+    let a' := (doInst a lvl s u).1
+    let s' := (doInst a lvl s u).2.1
+    let u' := (doInst a lvl s u).2.2
+    (Ty.promise a', s', u')
+  | t, _, s, u => (t, s, u)
+
+-- Mirrors `binding.gleam#instantiate`.
+def bindingInstantiate (p : Poly) (lvl : Nat) (s : Store) : Mono × Store :=
+  ((doInst p lvl s []).1, (doInst p lvl s []).2.1)
+
+/-! ### `canonical.gleam` (blob 1b9545d1cd4a42711c610c3006972cb277646635) -/
+
+-- Mirrors `canonical.gleam#Head`.
+inductive Head : Type
+  | intHead : Head
+  | stringHead : Head
+  | binaryHead : Head
+  | listHead : Head
+  | funHead : Head
+  | promiseHead : Head
+  | recordHead : List String -> Head
+  | unionHead : List String -> Head
+  | openHead : Head
+deriving Repr, DecidableEq
+
+-- Mirrors `canonical.gleam#row_labels`.
+def rowLabels : Ty -> List String
+  | Ty.rowExtend l _ rest => l :: rowLabels rest
+  | _ => []
+
+-- Mirrors `canonical.gleam#head_of`.
+def headOfF : Nat -> Ty -> Store -> Head
+  | k, t, s => match resolveF k t s with
+    | Ty.integer => Head.intHead
+    | Ty.string => Head.stringHead
+    | Ty.binary => Head.binaryHead
+    | Ty.list _ => Head.listHead
+    | Ty.arrow _ _ _ => Head.funHead
+    | Ty.promise _ => Head.promiseHead
+    | Ty.record r => Head.recordHead (rowLabels r)
+    | Ty.union r => Head.unionHead (rowLabels r)
+    | _ => Head.openHead
+
+/-! ### `ir/tree.gleam` (blob 1fb9a7ad351101cd613d82cf5b2af9ebdf5b3dc5) -/
+
+-- Mirrors `ir/tree.gleam#Reference`. `content` carries a `Cid`, mirrored by `Nat`
+-- (obligation 2).
+inductive Ref : Type
+  | content : Nat -> Ref
+  | pinned : Nat -> Ref
+  | packageRef : String -> Ref
+  | versionRef : String -> Nat -> Ref
+  | relativeRef : String -> Ref
+deriving Repr, DecidableEq
+
+-- Mirrors `ir/tree.gleam#Expression` for the nodes this pass inspects; `other`
+-- stands for every other node kind (obligation 8).
+inductive Expr : Type
+  | var : String -> Expr
+  | lambda : String -> Expr -> Expr
+  | apply : Expr -> Expr -> Expr
+  | let_ : String -> Expr -> Expr -> Expr
+  | reference : Ref -> Expr
+  | other : Nat -> Expr
+deriving Repr, DecidableEq
+
+/-! ### `type_/binding/error.gleam` (blob 21562ddbff2d5ba12b86ed471cdfa27dac125525)
+
+Only the six reasons the class pass builds or matches are mirrored (obligation 1).
+`missingVariableName` is `error.MissingVariable(String)`. -/
+
+inductive Reason : Type
+  | missingVariableName : String -> Reason
+  | missingReference : Ref -> Reason
+  | typeMismatch : Ty -> Ty -> Reason
+  | missingRow : String -> Reason
+  | recursive : Reason
+  | sameTail : Ty -> Ty -> Reason
+deriving Repr, DecidableEq
+
+/-! ### `type_/binding/unify.gleam` (blob 3c7ad97b8a98471e4c0af23e80fb9b15f34dc813) -/
+
+-- The result of the worklist loop. `outOfFuel` is a mirror-only constructor: the
+-- Gleam loop has no bound (obligation 3).
+inductive URes : Type
+  | ok : Store -> URes
+  | error : Reason -> Store -> URes
+  | outOfFuel : URes
+deriving Repr, DecidableEq
+
+-- Mirrors `unify.gleam#find`: a binding only for a `Var`.
+def findBinding : Ty -> Store -> Option Binding
+  | Ty.var _ i, s => dictGet s i
+  | _, _ => none
+
+-- One step of `unify.gleam#do_occurs_and_levels`: the worklist of types still to
+-- scan, threaded with the store. `cont` is the recursive call, `done` the `[] ->
+-- Ok(bindings)` clause, `fail` an `Error`.
+inductive OccStep : Type
+  | cont : List Ty -> Store -> OccStep
+  | done : Store -> OccStep
+  | fail : Reason -> Store -> OccStep
+deriving Repr, DecidableEq
+
+-- Mirrors the `[type_, ..types] -> case type_` body of
+-- `unify.gleam#do_occurs_and_levels`. The Gleam version diverges on a missing entry
+-- (`let assert Ok(binding) = dict.get(bindings, j)`); the mirror skips that type
+-- (obligation 6). `int.min(l, level)` is `min l lvl`.
+def occursStep (i lvl : Nat) (types : List Ty) (s : Store) : OccStep :=
+  match types with
+  | [] => .done s
+  | t :: rest => match t with
+    | Ty.var _ j =>
+      if i == j then .fail Reason.recursive s
+      else match dictGet s j with
+        | some (Binding.bound t') => .cont (t' :: rest) s
+        | some (Binding.unbound l) => .cont rest (dictInsert s j (Binding.unbound (min l lvl)))
+        | none => .cont rest s
+    | Ty.arrow a e r => .cont (a :: e :: r :: rest) s
+    | Ty.list a => .cont (a :: rest) s
+    | Ty.record r => .cont (r :: rest) s
+    | Ty.union r => .cont (r :: rest) s
+    | Ty.rowExtend _ f r => .cont (f :: r :: rest) s
+    | Ty.effectExtend _ lift reply r => .cont (lift :: reply :: r :: rest) s
+    | Ty.promise a => .cont (a :: rest) s
+    | _ => .cont rest s
+
+-- Mirrors `unify.gleam#do_occurs_and_levels`, bounded by fuel (obligation 3).
+def occursF : Nat -> Nat -> Nat -> List Ty -> Store -> URes
+  | 0, _, _, _, _ => .outOfFuel
+  | k + 1, i, lvl, types, s => match occursStep i lvl types s with
+    | .done s' => .ok s'
+    | .fail r s' => .error r s'
+    | .cont ts' s' => occursF k i lvl ts' s'
+
+-- The result of `unify.gleam#rewrite_row`: `Ok(#(field, rest, bindings))`.
+inductive RowRes : Type
+  | ok : Ty -> Ty -> Store -> RowRes
+  | fail : Reason -> Store -> RowRes
+  | outOfFuel : RowRes
+deriving Repr, DecidableEq
+
+-- Mirrors `unify.gleam#rewrite_row` (blob 3c7ad97b8a98471e4c0af23e80fb9b15f34dc813),
+-- bounded by fuel. The two Gleam `panic`s - `panic as "missing row binding"` and
+-- `panic as "bad row"` - become reported failures here (obligation 6). The same-tail
+-- guard `check { t.Var(j) if i == j }` is the `match check` below.
+def rewriteRowF : Nat -> String -> Ty -> Nat -> Store -> Ty -> RowRes
+  | 0, _, _, _, _, _ => .outOfFuel
+  | k + 1, req, ty, lvl, s, check => match ty with
+    | Ty.empty => .fail (Reason.missingRow req) s
+    | Ty.rowExtend l f rest =>
+      if nameEq l req then .ok f rest s
+      else match rewriteRowF k req rest lvl s check with
+        | .ok f' rest' s' => .ok f' (Ty.rowExtend l f rest') s'
+        | .fail r s' => .fail r s'
+        | .outOfFuel => .outOfFuel
+    | Ty.var _ i =>
+      let extend (rlvl : Nat) (s' : Store) : RowRes :=
+        -- "The new fields belong to the existing row, not the younger inference
+        -- scope requesting its extension."
+        let lvl' := min lvl rlvl
+        let f := (mono lvl' s').1
+        let s1 := (mono lvl' s').2
+        let r := (mono lvl' s1).1
+        let s2 := (mono lvl' s1).2
+        .ok f r (dictInsert s2 i (Binding.bound (Ty.rowExtend req f r)))
+      match dictGet s i with
+      | some (Binding.bound ty') => rewriteRowF k req ty' lvl s check
+      | some (Binding.unbound rlvl) =>
+        match check with
+        | Ty.var _ j =>
+          if i == j then .fail (Reason.sameTail (Ty.var false i) (Ty.var false j)) s
+          else extend rlvl s
+        | _ => extend rlvl s
+      | none => .fail (Reason.missingRow req) s
+    | _ => .fail (Reason.typeMismatch ty ty) s
+
+-- The result of `unify.gleam#rewrite_effect`: `Ok(#(#(lift, reply), rest, bindings))`.
+inductive EffRes : Type
+  | ok : (Ty × Ty) -> Ty -> Store -> EffRes
+  | fail : Reason -> Store -> EffRes
+  | outOfFuel : EffRes
+deriving Repr, DecidableEq
+
+-- Mirrors `unify.gleam#rewrite_effect` (blob 3c7ad97b8a98471e4c0af23e80fb9b15f34dc813),
+-- bounded by fuel. `panic as "bad effect"` and the `let assert Ok` inside the
+-- same-tail branch become reported failures (obligation 6); the three fresh metas are
+-- allocated at `min level row_level`, as the Gleam comment says.
+def rewriteEffectF : Nat -> String -> Ty -> Nat -> Store -> Ty -> EffRes
+  | 0, _, _, _, _, _ => .outOfFuel
+  | k + 1, req, ty, lvl, s, check => match ty with
+    | Ty.empty => .fail (Reason.missingRow req) s
+    | Ty.effectExtend l lift reply rest =>
+      if nameEq l req then .ok (lift, reply) rest s
+      else match rewriteEffectF k req rest lvl s check with
+        | .ok eff' rest' s' => .ok eff' (Ty.effectExtend l eff'.1 eff'.2 rest') s'
+        | .fail r s' => .fail r s'
+        | .outOfFuel => .outOfFuel
+    | Ty.var _ i =>
+      let extend (rlvl : Nat) (s' : Store) : EffRes :=
+        let lvl' := min lvl rlvl
+        let lift := (mono lvl' s').1
+        let s1 := (mono lvl' s').2
+        let reply := (mono lvl' s1).1
+        let s2 := (mono lvl' s1).2
+        let rest := (mono lvl' s2).1
+        let s3 := (mono lvl' s2).2
+        .ok (lift, reply) rest (dictInsert s3 i (Binding.bound (Ty.effectExtend req lift reply rest)))
+      match dictGet s i with
+      | some (Binding.bound ty') => rewriteEffectF k req ty' lvl s check
+      | some (Binding.unbound rlvl) =>
+        match check with
+        | Ty.var _ j =>
+          if i == j then .fail (Reason.typeMismatch (Ty.var false i) (Ty.var false j)) s
+          else extend rlvl s
+        | _ => extend rlvl s
+      | none => .fail (Reason.typeMismatch ty ty) s
+    | _ => .fail (Reason.typeMismatch ty ty) s
+
+-- One step of `unify.gleam#do_unify`, with the clause order of the Gleam `case`
+-- kept: same var, then unwrap a `Bound` on either side, then bind an unbound
+-- var on either side, then the structural cases, then the reported mismatch.
+-- `stuck` reports fuel exhaustion inside a rewrite of a row or effect tail.
+inductive Step : Type
+  | cont : List (Ty × Ty) -> Store -> Step
+  | done : Store -> Step
+  | fail : Reason -> Store -> Step
+  | stuck : Step
+deriving Repr, DecidableEq
+
+def step (fuel : Nat) (ws : List (Ty × Ty)) (lvl : Nat) (s : Store) : Step :=
+  match ws with
+  | [] => .done s
+  | (t1, t2) :: rest =>
+    let f1 := findBinding t1 s
+    let f2 := findBinding t2 s
+    match t1, t2 with
+    | Ty.var _ i, Ty.var _ j =>
+      if i == j then .cont rest s else bindPair fuel t1 f1 t2 f2 rest lvl s
+    | _, _ => bindPair fuel t1 f1 t2 f2 rest lvl s
+where
+  bindPair (fuel : Nat) (t1 : Ty) (f1 : Option Binding) (t2 : Ty) (f2 : Option Binding)
+      (rest : List (Ty × Ty)) (lvl : Nat) (s : Store) : Step :=
+    match f1 with
+    | some (Binding.bound t1') => .cont ((t1', t2) :: rest) s
+    | _ => match f2 with
+      | some (Binding.bound t2') => .cont ((t1, t2') :: rest) s
+      -- Obligation 10: the Gleam clause `t.Var(i), Ok(binding.Unbound(level))`
+      -- shadows the caller's `level` with the binding's own level, so the occurs
+      -- check runs at the binding's level. The mirror does the same.
+      | _ => match t1, f1 with
+        | Ty.var _ i, some (Binding.unbound blvl) =>
+          match occursF fuel i blvl [t2] s with
+          | .ok s' => .cont rest (dictInsert s' i (Binding.bound t2))
+          | .error r s' => .fail r s'
+          | .outOfFuel => .stuck
+        | _, _ => match t2, f2 with
+          | Ty.var _ i, some (Binding.unbound blvl) =>
+            match occursF fuel i blvl [t1] s with
+            | .ok s' => .cont rest (dictInsert s' i (Binding.bound t1))
+            | .error r s' => .fail r s'
+            | .outOfFuel => .stuck
+          | _, _ => structural fuel t1 t2 rest lvl s
+
+  structural (fuel : Nat) (t1 t2 : Ty) (rest : List (Ty × Ty)) (lvl : Nat) (s : Store) : Step :=
+    match t1, t2 with
+    | Ty.arrow a1 e1 r1, Ty.arrow a2 e2 r2 =>
+      .cont ((a1, a2) :: (e1, e2) :: (r1, r2) :: rest) s
+    | Ty.integer, Ty.integer => .cont rest s
+    | Ty.binary, Ty.binary => .cont rest s
+    | Ty.string, Ty.string => .cont rest s
+    | Ty.list a1, Ty.list a2 => .cont ((a1, a2) :: rest) s
+    | Ty.empty, Ty.empty => .cont rest s
+    | Ty.record r1, Ty.record r2 => .cont ((r1, r2) :: rest) s
+    | Ty.union r1, Ty.union r2 => .cont ((r1, r2) :: rest) s
+    | Ty.rowExtend l1 f1 r1, _ =>
+      match rewriteRowF fuel l1 t2 lvl s r1 with
+      | .ok f2 r2 s' => .cont ((f1, f2) :: (r1, r2) :: rest) s'
+      | .fail r s' => .fail r s'
+      | .outOfFuel => .stuck
+    | _, Ty.rowExtend l1 f1 r1 =>
+      match rewriteRowF fuel l1 t1 lvl s r1 with
+      | .ok f2 r2 s' => .cont ((f1, f2) :: (r1, r2) :: rest) s'
+      | .fail r s' => .fail r s'
+      | .outOfFuel => .stuck
+    | Ty.effectExtend l1 lift1 reply1 r1, _ =>
+      match rewriteEffectF fuel l1 t2 lvl s r1 with
+      | .ok eff2 r2 s' => .cont ((lift1, eff2.1) :: (reply1, eff2.2) :: (r1, r2) :: rest) s'
+      | .fail r s' => .fail r s'
+      | .outOfFuel => .stuck
+    | _, Ty.effectExtend l1 lift1 reply1 r1 =>
+      match rewriteEffectF fuel l1 t1 lvl s r1 with
+      | .ok eff2 r2 s' => .cont ((lift1, eff2.1) :: (reply1, eff2.2) :: (r1, r2) :: rest) s'
+      | .fail r s' => .fail r s'
+      | .outOfFuel => .stuck
+    | Ty.never, Ty.never => .cont rest s
+    | Ty.promise a1, Ty.promise a2 => .cont ((a1, a2) :: rest) s
+    | _, _ => .fail (Reason.typeMismatch t1 t2) s
+
+-- Mirrors `unify.gleam#do_unify`, bounded by fuel (obligation 3).
+def doUnifyF : Nat -> List (Ty × Ty) -> Nat -> Store -> URes
+  | 0, _, _, _ => .outOfFuel
+  | k + 1, ws, lvl, s => match step k ws lvl s with
+    | .done s' => .ok s'
+    | .fail r s' => .error r s'
+    | .stuck => .outOfFuel
+    | .cont ws' s' => doUnifyF k ws' lvl s'
+
+-- Mirrors `unify.gleam#unify_with_bindings`, including its special re-error for a
+-- `TypeMismatch` between two vars, which re-resolves the two inputs so the
+-- report names resolved types.
+def unifyWithBindingsF : Nat -> Ty -> Ty -> Nat -> Store -> URes
+  | fuel, t1, t2, lvl, s => match doUnifyF fuel [(t1, t2)] lvl s with
+    | .error (Reason.typeMismatch (Ty.var _ _) (Ty.var _ _)) s' =>
+      .error (Reason.typeMismatch (resolveF fuel t1 s') (resolveF fuel t2 s')) s'
+    | r => r
+
+
+/-! ### `class_/elaborate.gleam` (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f) -/
+
+-- Mirrors `class_/canonical.gleam#Class` (blob 1b9545d1cd4a42711c610c3006972cb277646635).
+structure Class : Type where
+  label : String
+  parameter : Nat
+  dictionary : Poly
+deriving Repr, DecidableEq
+
+-- Mirrors `class_/elaborate.gleam#IllFormedProblem`.
+inductive IllFormed : Type
+  | notARecordRow : IllFormed
+  | unusedParameter : IllFormed
+  | parameterIsRowTail : IllFormed
+deriving Repr, DecidableEq
+
+-- Mirrors `class_/elaborate.gleam#occurs_in`.
+def occursIn : Nat -> Poly -> Bool
+  | i, Ty.var _ j => i == j
+  | i, Ty.arrow a e r => occursIn i a || occursIn i e || occursIn i r
+  | i, Ty.list a => occursIn i a
+  | i, Ty.promise a => occursIn i a
+  | i, Ty.record r => occursInRow i r
+  | i, Ty.union r => occursInRow i r
+  | i, Ty.rowExtend _ f r => occursIn i f || occursInRow i r
+  | i, Ty.effectExtend _ lift reply r => occursIn i lift || occursIn i reply || occursInRow i r
+  | _, _ => false
+where
+  occursInRow (i : Nat) (row : Poly) : Bool := match row with
+    | Ty.var _ j => i == j
+    | Ty.rowExtend _ f r => occursIn i f || occursInRow i r
+    | _ => false
+
+-- Mirrors `class_/elaborate.gleam#row_tail_indices` and `#tails_in_row`, with the
+-- same accumulator the Gleam version threads.
+def rowTailIndices : Poly -> List Nat -> List Nat
+  | Ty.arrow a e r, acc => rowTailIndices a (rowTailIndices e (rowTailIndices r acc))
+  | Ty.list a, acc => rowTailIndices a acc
+  | Ty.promise a, acc => rowTailIndices a acc
+  | Ty.record r, acc => tailsInRow r acc
+  | Ty.union r, acc => tailsInRow r acc
+  | Ty.rowExtend _ f r, acc => rowTailIndices f (tailsInRow r acc)
+  | Ty.effectExtend _ lift reply r, acc =>
+    rowTailIndices lift (rowTailIndices reply (tailsInRow r acc))
+  | _, acc => acc
+where
+  tailsInRow (row : Poly) (acc : List Nat) : List Nat := match row with
+    | Ty.var _ i => i :: acc
+    | Ty.rowExtend _ f r => rowTailIndices f (tailsInRow r acc)
+    | _ => acc
+
+-- Mirrors `class_/elaborate.gleam#well_formed`: `Result(Nil, IllFormedProblem)` is
+-- `Sum Unit IllFormed`.
+def wellFormed (c : Class) : Sum Unit IllFormed :=
+  match c.dictionary with
+  | Ty.record _ =>
+    if !occursIn c.parameter c.dictionary then .inr IllFormed.unusedParameter
+    else if elemB (rowTailIndices c.dictionary []) c.parameter then .inr IllFormed.parameterIsRowTail
+    else .inl ()
+  | _ => .inr IllFormed.notARecordRow
+
+-- Mirrors `class_/elaborate.gleam#instantiate` - the class-parameter one, which is
+-- NOT `binding.gleam#instantiate`: the parameter index becomes a known meta so the
+-- pass can read the parameter back after unification, and every other quantified
+-- index gets a fresh meta.
+def instantiateClass : Poly -> Nat -> Mono -> Nat -> Store -> Mono × Store
+  | Ty.var _ index, parameter, replacement, lvl, s =>
+    if index == parameter then (replacement, s) else mono lvl s
+  | Ty.arrow a e r, parameter, replacement, lvl, s =>
+    let a' := (instantiateClass a parameter replacement lvl s).1
+    let s1 := (instantiateClass a parameter replacement lvl s).2
+    let e' := (instantiateClass e parameter replacement lvl s1).1
+    let s2 := (instantiateClass e parameter replacement lvl s1).2
+    let r' := (instantiateClass r parameter replacement lvl s2).1
+    let s3 := (instantiateClass r parameter replacement lvl s2).2
+    (Ty.arrow a' e' r', s3)
+  | Ty.list a, parameter, replacement, lvl, s =>
+    let a' := (instantiateClass a parameter replacement lvl s).1
+    let s' := (instantiateClass a parameter replacement lvl s).2
+    (Ty.list a', s')
+  | Ty.record r, parameter, replacement, lvl, s =>
+    let r' := (instantiateClass r parameter replacement lvl s).1
+    let s' := (instantiateClass r parameter replacement lvl s).2
+    (Ty.record r', s')
+  | Ty.union r, parameter, replacement, lvl, s =>
+    let r' := (instantiateClass r parameter replacement lvl s).1
+    let s' := (instantiateClass r parameter replacement lvl s).2
+    (Ty.union r', s')
+  | Ty.promise a, parameter, replacement, lvl, s =>
+    let a' := (instantiateClass a parameter replacement lvl s).1
+    let s' := (instantiateClass a parameter replacement lvl s).2
+    (Ty.promise a', s')
+  | Ty.rowExtend l f r, parameter, replacement, lvl, s =>
+    let f' := (instantiateClass f parameter replacement lvl s).1
+    let s1 := (instantiateClass f parameter replacement lvl s).2
+    let r' := (instantiateClass r parameter replacement lvl s1).1
+    let s2 := (instantiateClass r parameter replacement lvl s1).2
+    (Ty.rowExtend l f' r', s2)
+  | Ty.effectExtend l lift reply r, parameter, replacement, lvl, s =>
+    let lift' := (instantiateClass lift parameter replacement lvl s).1
+    let s1 := (instantiateClass lift parameter replacement lvl s).2
+    let reply' := (instantiateClass reply parameter replacement lvl s1).1
+    let s2 := (instantiateClass reply parameter replacement lvl s1).2
+    let r' := (instantiateClass r parameter replacement lvl s2).1
+    let s3 := (instantiateClass r parameter replacement lvl s2).2
+    (Ty.effectExtend l lift' reply' r', s3)
+  | t, _, _, _, s => (t, s)
+
+-- Mirrors `class_/elaborate.gleam#Origin`.
+inductive Origin : Type
+  | inScope : Origin
+  | published : Ref -> Origin
+deriving Repr, DecidableEq
+
+-- Mirrors `class_/elaborate.gleam#Candidate`.
+structure Candidate : Type where
+  name : String
+  origin : Origin
+deriving Repr, DecidableEq
+
+-- Mirrors `class_/elaborate.gleam#External`.
+structure External : Type where
+  name : String
+  reference : Ref
+deriving Repr, DecidableEq
+
+-- Mirrors `class_/elaborate.gleam#Selection`. `inst` is the Gleam field `instance`.
+structure Selection : Type where
+  className : String
+  inst : String
+  head : String
+  origin : Origin
+deriving Repr, DecidableEq
+
+-- Mirrors `class_/elaborate.gleam#Failure(annotation)`. `stuck` is mirror-only: it
+-- reports fuel exhaustion, which the unbounded Gleam code cannot reach
+-- (obligation 3).
+inductive Failure : Type
+  | missing : String -> String -> Failure
+  | ambiguous : String -> String -> List String -> Failure
+  | undetermined : String -> Failure
+  | classMismatch : String -> Reason -> Failure
+  | notAMember : String -> String -> Reason -> Failure
+  | classIllFormed : String -> IllFormed -> Failure
+  | unresolved : List (Expr × Reason) -> Failure
+  | malformed : Failure
+  | stuck : String -> Failure
+deriving Repr, DecidableEq
+
+-- Mirrors `class_/elaborate.gleam#candidate_id`. The rendering of a `Cid` is `Nat`'s,
+-- not `cid#to_string` (obligation 2).
+def candidateId (c : Candidate) : String :=
+  match c.origin with
+  | Origin.inScope => c.name
+  | Origin.published reference =>
+    c.name ++ "@" ++ match reference with
+      | Ref.content cid => toString cid
+      | Ref.pinned module => toString module
+      | Ref.packageRef package => package
+      | Ref.versionRef package version => package ++ "@" ++ toString version
+      | Ref.relativeRef location => location
+
+-- Mirrors `class_/elaborate.gleam#row_suffix`.
+def rowSuffix (kind : String) (labels : List String) : String :=
+  match labels with
+  | [] => kind
+  | _ => kind ++ "_" ++ join (sortLabels labels) "_"
+
+-- Mirrors `class_/elaborate.gleam#head_name`, the nine `Head` cases.
+def headName (head : Head) : String :=
+  match head with
+  | Head.intHead => "int"
+  | Head.stringHead => "string"
+  | Head.binaryHead => "binary"
+  | Head.listHead => "list"
+  | Head.funHead => "fun"
+  | Head.promiseHead => "promise"
+  | Head.openHead => "any"
+  | Head.recordHead labels => rowSuffix "record" labels
+  | Head.unionHead labels => rowSuffix "union" labels
+
+-- Mirrors `class_/elaborate.gleam#instance_name`.
+def instanceName (cls : String) (head : Head) : String := cls ++ "_" ++ headName head
+
+-- Mirrors `class_/elaborate.gleam#scheme_of`. `references` is the
+-- `Dict(v1.Cid, binding.Poly)` the caller supplies, as an association list.
+abbrev Refs := List (Nat × Poly)
+
+def refsGet : Refs -> Nat -> Option Poly
+  | [], _ => none
+  | (k, p) :: rest, cid => if k == cid then some p else refsGet rest cid
+
+def schemeOf (c : Candidate) (scope : List (String × Poly)) (refs : Refs) : Sum Poly Reason :=
+  match c.origin with
+  | Origin.inScope =>
+    match findFirst scope (fun e => nameEq e.1 c.name) with
+    | none => .inr (Reason.missingVariableName c.name)
+    | some (_, scheme) => .inl scheme
+  | Origin.published reference =>
+    match reference with
+    | Ref.content cid => match refsGet refs cid with
+      | some scheme => .inl scheme
+      | none => .inr (Reason.missingReference reference)
+    | Ref.pinned module => match refsGet refs module with
+      | some scheme => .inl scheme
+      | none => .inr (Reason.missingReference reference)
+    | _ => .inr (Reason.missingReference reference)
+
+-- The result of `class_/elaborate.gleam#fits`, plus the mirror-only `stuck`.
+inductive FitRes : Type
+  | ok : FitRes
+  | no : Reason -> FitRes
+  | stuck : FitRes
+deriving Repr, DecidableEq
+
+-- Mirrors `class_/elaborate.gleam#fits`: the chosen binding must be a value of the
+-- class row at the type found for the hole, and the bindings a failed attempt
+-- created are discarded - the store handed back is the one that went in.
+def fitsF (fuel : Nat) (candidate : Candidate) (row : Mono) (lvl : Nat)
+    (scope : List (String × Poly)) (s : Store) (refs : Refs) : FitRes :=
+  match schemeOf candidate scope refs with
+  | .inr reason => .no reason
+  | .inl scheme =>
+    let dictionary := (bindingInstantiate scheme lvl s).1
+    let s' := (bindingInstantiate scheme lvl s).2
+    match unifyWithBindingsF fuel row dictionary lvl s' with
+    | .ok _ => .ok
+    | .error reason _ => .no reason
+    | .outOfFuel => .stuck
+
+-- Mirrors `class_/elaborate.gleam#candidates`: the two names the convention asks
+-- for, the in-scope ones deduped, a published entry only for a name the program does
+-- not have in scope, the whole list deduped again, and then the exact name hiding the
+-- blanket one.
+def candidates (cls head : String) (scope : List (String × Poly)) (exts : List External) :
+    List Candidate :=
+  let exact := cls ++ "_" ++ head
+  let wanted := [exact, cls ++ "_any"]
+  let fromScope :=
+    unique (filterSome scope (fun e =>
+      if elemB wanted e.1 then some (Candidate.mk e.1 Origin.inScope) else none))
+  let taken := fromScope.map (fun c => c.name)
+  let fromTable :=
+    (filterSome exts (fun entry =>
+      if elemB wanted entry.name then
+        some (Candidate.mk entry.name (Origin.published entry.reference))
+      else none)).filter (fun c => !elemB taken c.name)
+  let all := unique (fromScope ++ fromTable)
+  if List.any all (fun c => nameEq c.name exact) then
+    all.filter (fun c => nameEq c.name exact)
+  else all
+
+-- Mirrors `class_/elaborate.gleam#choose`, bounded by fuel. The store is threaded
+-- only on success; every failure branch discards the metas the attempt created.
+def chooseF : Nat -> Class -> Mono -> List (String × Poly) -> Nat -> Store -> Refs ->
+    List External -> Sum (Store × Selection) Failure
+  | fuel, cls, type_, scope, lvl, s, refs, exts =>
+    match wellFormed cls with
+    | .inr problem => .inr (Failure.classIllFormed cls.label problem)
+    | .inl _ =>
+      let parameter := (mono lvl s).1
+      let s0 := (mono lvl s).2
+      let row := (instantiateClass cls.dictionary cls.parameter parameter lvl s0).1
+      let s1 := (instantiateClass cls.dictionary cls.parameter parameter lvl s0).2
+      match unifyWithBindingsF fuel row type_ lvl s1 with
+      | .error reason _ => .inr (Failure.classMismatch cls.label reason)
+      | .outOfFuel => .inr (Failure.stuck cls.label)
+      | .ok s2 =>
+        match resolveF fuel parameter s2 with
+        | Ty.var _ _ => .inr (Failure.undetermined cls.label)
+        | parameter' =>
+          let h := headName (headOfF fuel parameter' s2)
+          match candidates cls.label h scope exts with
+          | [] => .inr (Failure.missing cls.label h)
+          | [only] =>
+            match fitsF fuel only row lvl scope s2 refs with
+            | .no reason => .inr (Failure.notAMember cls.label only.name reason)
+            | .stuck => .inr (Failure.stuck cls.label)
+            | .ok => .inl (s2, Selection.mk cls.label only.name h only.origin)
+          | many => .inr (Failure.ambiguous cls.label h (many.map candidateId))
+
+/-! ### The tree: `nodes`, `rewrite` -/
+
+-- Mirrors the `children` case of `class_/elaborate.gleam#nodes`.
+def children : Expr -> List Expr
+  | Expr.lambda _ body => [body]
+  | Expr.apply function argument => [function, argument]
+  | Expr.let_ _ definition body => [definition, body]
+  | _ => []
+
+-- Mirrors `class_/elaborate.gleam#nodes`: every node, root first, in the order
+-- inference flattens them - `[node, ..list.flat_map(children, nodes)]`, written by
+-- cases so it is structurally recursive in Lean.
+def nodes : Expr -> List Expr
+  | Expr.var n => [Expr.var n]
+  | Expr.reference r => [Expr.reference r]
+  | Expr.other n => [Expr.other n]
+  | e@(.lambda _ body) => e :: nodes body
+  | e@(.apply function argument) => e :: nodes function ++ nodes argument
+  | e@(.let_ _ definition body) => e :: nodes definition ++ nodes body
+
+-- Mirrors `class_/elaborate.gleam#rewrite`: replace the holed `var` nodes at the
+-- given pre-order positions and nothing else.
+def rewrite (e : Expr) (picks : List (Nat × Selection)) (pos : Nat) : Expr × Nat :=
+  let next := pos + 1
+  let step1 : Expr × Nat := match e with
+    | Expr.lambda label body =>
+      let r := rewrite body picks next
+      (Expr.lambda label r.1, r.2)
+    | Expr.apply function argument =>
+      let f := rewrite function picks next
+      let a := rewrite argument picks f.2
+      (Expr.apply f.1 a.1, a.2)
+    | Expr.let_ label definition body =>
+      let d := rewrite definition picks next
+      let b := rewrite body picks d.2
+      (Expr.let_ label d.1 b.1, b.2)
+    | _ => (e, next)
+  let replacement := findFirst picks (fun pair => pair.1 == pos)
+  let expression : Expr := match step1.1, replacement with
+    | Expr.var _, some (_, selection) => match selection.origin with
+      | Origin.inScope => Expr.var selection.inst
+      | Origin.published reference => Expr.reference reference
+    | _, _ => step1.1
+  ((expression, step1.2))
+
+-- The same walk with an explicit fuel bound, so the shape bound can be stated
+-- (thesis 6). At fuel `0` the node is returned unchanged.
+def rewriteF : Nat -> Expr -> List (Nat × Selection) -> Nat -> Expr × Nat
+  | 0, e, _, pos => (e, pos + 1)
+  | k + 1, e, picks, pos =>
+    let next := pos + 1
+    let step1 : Expr × Nat := match e with
+      | Expr.lambda label body =>
+        let r := rewriteF k body picks next
+        (Expr.lambda label r.1, r.2)
+      | Expr.apply function argument =>
+        let f := rewriteF k function picks next
+        let a := rewriteF k argument picks f.2
+        (Expr.apply f.1 a.1, a.2)
+      | Expr.let_ label definition body =>
+        let d := rewriteF k definition picks next
+        let b := rewriteF k body picks d.2
+        (Expr.let_ label d.1 b.1, b.2)
+      | _ => (e, next)
+    let replacement := findFirst picks (fun pair => pair.1 == pos)
+    let expression : Expr := match step1.1, replacement with
+      | Expr.var _, some (_, selection) => match selection.origin with
+        | Origin.inScope => Expr.var selection.inst
+        | Origin.published reference => Expr.reference reference
+      | _, _ => step1.1
+    (expression, step1.2)
+
+/-! ### The pass: holes, solve, elaborate -/
+
+-- Mirrors `class_/elaborate.gleam#Meta` read out of an `ir/tree.gleam#Node(Meta)`.
+-- `outcome` is the node's `Result(Nil, error.Reason)`: `none` is `Ok(nil)`,
+-- `some r` is `Error(r)`. `scope` is the fourth component, the environment inference
+-- keeps at that node, innermost first.
+structure ANode : Type where
+  expr : Expr
+  outcome : Option Reason
+  type_ : Mono
+  effect : Mono
+  scope : List (String × Poly)
+deriving Repr, DecidableEq
+
+-- Mirrors the part of `j.check_with_references(context, references, source)` the pass
+-- reads (obligation 9): `nodes(analysis.tree)` as `tree`, `nodes(analysis.original)`
+-- as `original` (obligation 11), `analysis.bindings` and `context.level`.
+structure FirstPass : Type where
+  tree : List ANode
+  original : List Expr
+  bindings : Store
+  level : Nat
+deriving Repr, DecidableEq
+
+-- Mirrors `j.all_errors` applied to the second pass over the rewritten tree
+-- (obligation 9).
+structure Check : Type where
+  errorsOf : Expr -> List (Expr × Reason)
+
+-- Mirrors `class_/elaborate.gleam#hole`: a use of an unbound identifier whose label
+-- names a declared class. The Gleam guard `if name == label` is the `nameEq` test.
+def hole (n : ANode) (classes : List Class) : Option (Class × Mono × List (String × Poly)) :=
+  match n.expr, n.outcome with
+  | Expr.var label, some (Reason.missingVariableName name) =>
+    if nameEq name label then
+      match findFirst classes (fun c => nameEq c.label label) with
+      | some c => some (c, n.type_, n.scope)
+      | none => none
+    else none
+  | _, _ => none
+
+-- A hole: its pre-order position, and what `hole` returns for it.
+abbrev Hole := Nat × (Class × Mono × List (String × Poly))
+
+-- Mirrors the `list.fold` that builds `holes` in `class_/elaborate.gleam#elaborate`:
+-- a running counter, holes kept in the order the tree is walked.
+def holesWalk (pairs : List (ANode × Expr)) (classes : List Class) : List Hole :=
+  (pairs.foldl (fun acc pair =>
+    match hole pair.1 classes with
+    | some entry => (acc.1 + 1, acc.2 ++ [(acc.1, entry)])
+    | none => (acc.1 + 1, acc.2)) (0, [])).2
+
+-- What one hole does to the accumulator of `class_/elaborate.gleam#solve`: a failure
+-- leaves the store exactly as it was, a success carries the new store forward.
+def solveStep (h : Hole) (lvl : Nat) (s : Store) (refs : Refs) (exts : List External)
+    (unifyFuel : Nat) : Store × List (Nat × Selection) × List Failure :=
+  match chooseF unifyFuel h.2.1 h.2.2.1 h.2.2.2 lvl s refs exts with
+  | .inr failure => (s, [], [failure])
+  | .inl (s', selection) => (s', [(h.1, selection)], [])
+
+abbrev Walk := Store × (List (Nat × Selection) × List Failure)
+
+-- Mirrors the `list.fold` of `class_/elaborate.gleam#solve`, holes in order, the
+-- store threaded only on success.
+def solveWalk : List Hole -> Nat -> Store -> Refs -> List External -> Nat -> Walk
+  | [], _, s, _, _, _ => (s, ([], []))
+  | h :: hs, lvl, s, refs, exts, unifyFuel =>
+    let one := solveStep h lvl s refs exts unifyFuel
+    let rest := solveWalk hs lvl one.1 refs exts unifyFuel
+    (rest.1, (one.2.1 ++ rest.2.1, one.2.2 ++ rest.2.2))
+
+-- The same fold with an explicit bound on the number of holes it will process, so
+-- the bound can be stated (thesis 1). At fuel `0` it stops and reports what it has.
+def solveWalkF : Nat -> List Hole -> Nat -> Store -> Refs -> List External -> Nat -> Walk
+  | 0, _, _, s, _, _, _ => (s, ([], []))
+  | k + 1, h :: hs, lvl, s, refs, exts, unifyFuel =>
+    let one := solveStep h lvl s refs exts unifyFuel
+    let rest := solveWalkF k hs lvl one.1 refs exts unifyFuel
+    (rest.1, (one.2.1 ++ rest.2.1, one.2.2 ++ rest.2.2))
+  | _k + 1, [], _, s, _, _, _ => (s, ([], []))
+
+-- Mirrors the `case failures { [] -> Ok(picked); _ -> Error(failures) }` at the end
+-- of `class_/elaborate.gleam#solve`.
+def finish (w : Walk) : Sum (List (Nat × Selection)) (List Failure) :=
+  match w.2.2 with
+  | [] => .inl w.2.1
+  | errs => .inr errs
+
+-- Mirrors `class_/elaborate.gleam#solve`.
+def solve (holes : List Hole) (lvl : Nat) (s : Store) (refs : Refs) (exts : List External)
+    (unifyFuel : Nat) : Sum (List (Nat × Selection)) (List Failure) :=
+  finish (solveWalk holes lvl s refs exts unifyFuel)
+
+-- `solve` with the fold itself bounded by fuel, for thesis 1.
+def solveF (fuel : Nat) (holes : List Hole) (lvl : Nat) (s : Store) (refs : Refs)
+    (exts : List External) (unifyFuel : Nat) : Sum (List (Nat × Selection)) (List Failure) :=
+  finish (solveWalkF fuel holes lvl s refs exts unifyFuel)
+
+-- Mirrors `class_/elaborate.gleam#elaborate` (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f):
+-- infer as written, find the holes, solve them, rewrite, infer again and require the
+-- rewritten program to be clean.
+def elaborate (src : Expr) (classes : List Class) (fp : FirstPass) (chk : Check)
+    (refs : Refs) (exts : List External) (unifyFuel : Nat) :
+    Sum (Expr × List Selection) (List Failure) :=
+  match strictZip fp.tree fp.original with
+  | none => .inr [Failure.malformed]
+  | some pairs =>
+    let hs := holesWalk pairs classes
+    match solve hs fp.level fp.bindings refs exts unifyFuel with
+    | .inr failures => .inr failures
+    | .inl picked =>
+      let out := (rewrite src picked 0).1
+      match chk.errorsOf out with
+      | [] => .inl (out, picked.map (fun pair => pair.2))
+      | errs => .inr [Failure.unresolved errs]
+
+/-! ### The list lemmas the theses lean on
+
+These are Lean-only helpers, with no Gleam counterpart. They bridge the boolean
+`List.any` style of the mirror to the `∈` the theses are stated with. -/
+
+-- `List.any (· == x) l = true` is the same proposition as `x ∈ l`.
+theorem memB_iff_mem {α : Type} [BEq α] [LawfulBEq α] (l : List α) (x : α) :
+    elemB l x = true ↔ x ∈ l := by
+  simp [elemB, List.any_eq_true, beq_iff_eq, exists_eq_right]
+
+theorem elemB_pos {α : Type} [BEq α] [LawfulBEq α] {l : List α} {x : α} (h : x ∈ l) :
+    elemB l x = true :=
+  (memB_iff_mem l x).mpr h
+
+theorem elemB_not {α : Type} [BEq α] [LawfulBEq α] {l : List α} {x : α} (h : ¬ x ∈ l) :
+    ¬ elemB l x = true :=
+  fun m => h ((memB_iff_mem l x).mp m)
+
+theorem elemB_neg {α : Type} [BEq α] [LawfulBEq α] {l : List α} {x : α} (h : ¬ x ∈ l) :
+    elemB l x = false := by
+  cases h' : elemB l x with
+  | true => exact absurd ((memB_iff_mem l x).mp h') h
+  | false => rfl
+
+-- Mirrors `gleam/list#filter_map` up to argument order; `filterSome` is the mirror's own
+-- structural copy so the fuel-free recursion is visible in the definition.
+theorem filterSome_eq_filterMap {α β : Type} (f : α -> Option β) (l : List α) :
+    filterSome l f = List.filterMap f l := by
+  induction l with
+  | nil => rfl
+  | cons a t ih =>
+    simp only [filterSome, List.filterMap, ih]
+    cases f a with
+    | none => rfl
+    | some c => rfl
+
+-- Mirrors the `list.filter_map` idiom of `class_/elaborate.gleam#candidates` and
+-- `#find_binding` (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f).
+theorem mem_filterSome {α β : Type} (l : List α) (f : α -> Option β) (b : β) :
+    b ∈ filterSome l f ↔ ∃ x ∈ l, f x = some b := by
+  rw [filterSome_eq_filterMap, List.mem_filterMap]
+
+-- The accumulator form of `unique`, so the left fold can be reasoned about inductively.
+def uniqueFrom {α : Type} [BEq α] (acc : List α) : List α -> List α
+  | [] => acc
+  | x :: xs => uniqueFrom (if elemB acc x then acc else acc ++ [x]) xs
+
+theorem foldl_uniqueFrom {α : Type} [BEq α] (acc : List α) (l : List α) :
+    List.foldl (fun seen c => if elemB seen c then seen else seen ++ [c]) acc l =
+      uniqueFrom acc l := by
+  induction l generalizing acc with
+  | nil => rfl
+  | cons a t ih =>
+    rw [List.foldl_cons, uniqueFrom, ih (if elemB acc a then acc else acc ++ [a])]
+
+theorem unique_eq_uniqueFrom {α : Type} [BEq α] (l : List α) : unique l = uniqueFrom [] l := by
+  rw [unique, foldl_uniqueFrom]
+
+theorem nodup_append_single {α : Type} {a : α} {l : List α} (h : List.Nodup l) (h' : a ∉ l) :
+    List.Nodup (l ++ [a]) := by
+  rw [List.nodup_append]
+  refine ⟨h, List.nodup_cons.mpr ⟨List.not_mem_nil, List.nodup_nil⟩, fun x hx y hy => ?_⟩
+  rw [List.mem_singleton] at hy
+  subst hy
+  exact fun m => h' (m ▸ hx)
+
+-- Mirrors `class_/elaborate.gleam#unique` (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f):
+-- the accumulator fold never repeats an entry.
+theorem nodup_uniqueFrom {α : Type} [BEq α] [LawfulBEq α] :
+    ∀ (l : List α) (acc : List α), List.Nodup acc -> List.Nodup (uniqueFrom acc l) := by
+  intro l
+  induction l with
+  | nil => intro acc h; exact h
+  | cons a t ih =>
+    intro acc h
+    by_cases hb : a ∈ acc
+    · rw [uniqueFrom, ite_eq_left (elemB_pos hb)]
+      exact ih acc h
+    · rw [uniqueFrom, ite_eq_right (elemB_not hb)]
+      exact ih (acc ++ [a]) (nodup_append_single h hb)
+
+theorem mem_uniqueFrom {α : Type} [BEq α] [LawfulBEq α] :
+    ∀ (l : List α) (acc : List α) (x : α), x ∈ uniqueFrom acc l ↔ x ∈ acc ∨ x ∈ l := by
+  intro l
+  induction l with
+  | nil => intro acc x; simp [uniqueFrom]
+  | cons a t ih =>
+    intro acc x
+    by_cases hb : a ∈ acc
+    · rw [uniqueFrom, ite_eq_left (elemB_pos hb), List.mem_cons, ih acc x]
+      constructor
+      · intro m; rcases m with m | m
+        · exact Or.inl m
+        · exact Or.inr (Or.inr m)
+      · intro m; rcases m with m | m
+        · exact Or.inl m
+        · rcases m with rfl | m
+          · exact Or.inl hb
+          · exact Or.inr m
+    · rw [uniqueFrom, ite_eq_right (elemB_not hb), List.mem_cons, ih (acc ++ [a]) x,
+        List.mem_append, List.mem_singleton]
+      exact or_assoc
+
+theorem uniqueFrom_append {α : Type} [BEq α] [LawfulBEq α] :
+    ∀ (l : List α) (acc : List α),
+      List.Nodup l -> (∀ x ∈ l, x ∉ acc) -> uniqueFrom acc l = acc ++ l := by
+  intro l
+  induction l with
+  | nil => intro acc _ _; exact (List.append_nil acc).symm
+  | cons a t ih =>
+    intro acc hnd hdis
+    have hnd' := List.nodup_cons.mp hnd
+    have ha : a ∉ acc := hdis a List.mem_cons_self
+    have h1 : ∀ x ∈ t, ¬ x ∈ acc ++ [a] := by
+      intro x m hy
+      rw [List.mem_append, List.mem_singleton] at hy
+      rcases hy with hacc | rfl
+      · exact hdis x (List.mem_cons_of_mem a m) hacc
+      · exact hnd'.1 m
+    rw [uniqueFrom, ite_eq_right (elemB_not ha), ih (acc ++ [a]) hnd'.2 h1, List.append_assoc]
+    rfl
+
+theorem uniqueFrom_eq_self {α : Type} [BEq α] [LawfulBEq α] {l : List α} (h : List.Nodup l) :
+    uniqueFrom [] l = l := by
+  have key := uniqueFrom_append l [] h (fun x _ m => absurd m List.not_mem_nil)
+  rw [key, List.nil_append]
+
+theorem nodup_unique {α : Type} [BEq α] [LawfulBEq α] (l : List α) : List.Nodup (unique l) := by
+  rw [unique_eq_uniqueFrom]
+  exact nodup_uniqueFrom l [] List.nodup_nil
+
+theorem unique_eq_self {α : Type} [BEq α] [LawfulBEq α] {l : List α} (h : List.Nodup l) :
+    unique l = l := by
+  rw [unique_eq_uniqueFrom, uniqueFrom_eq_self h]
+
+theorem unique_idem {α : Type} [BEq α] [LawfulBEq α] (l : List α) : unique (unique l) = unique l :=
+  unique_eq_self (nodup_unique l)
