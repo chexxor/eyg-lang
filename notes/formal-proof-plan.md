@@ -1,6 +1,6 @@
 ---
 name: formal-proof-plan
-description: The Lean 4 plan for machine-checking the metatheory of notes/metatheory-class-dictionaries.md, now paired with what was actually installed and proved — the candidate provers measured on this host, the chosen tool and why, the toolchain install under ~/.local and the measured glibc verdict, formal/lean/Theorems.lean (2364 lines, 58 theorems, one #print axioms each, 0 sorry/axiom/variable/native_decide, 0 printed axiom set naming the unproved-goal marker), what that file does NOT check, and the gate that re-measures all of it (sh formal/lean/check.sh).
+description: The Lean 4 plan for machine-checking the metatheory of notes/metatheory-class-dictionaries.md, now paired with what was actually installed and proved — the candidate provers measured on this host, the chosen tool and why, the toolchain install under ~/.local and the measured glibc verdict, formal/lean/Theorems.lean (2366 lines, 58 theorems, one #print axioms each, 0 sorry/axiom/variable/native_decide, 0 printed axiom set naming the unproved-goal marker), what that file does NOT check, and the gate that re-measures all of it (sh formal/lean/check.sh).
 date: 2026-11-24
 ---
 
@@ -251,7 +251,7 @@ reader would otherwise look for:
 
 ```
 formal/lean/
-  Theorems.lean      # 2364 lines: helpers, the mirror, the theses, the audit block
+  Theorems.lean      # 2366 lines: helpers, the mirror, the theses, the audit block
   lakefile.lean      # one target, `Theorems`
   lean-toolchain     # leanprover/lean4:v4.36.0 — the toolchain the build used
   lake-manifest.json # empty package set: no mathlib, no dependency
@@ -381,7 +381,7 @@ def scopeGet : Store → List (String × Ty) → String → Option Ty
 ## The pass, mirrored
 
 One `def` per function in `packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam`
-(blob `a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f`), names kept verbatim:
+(blob `a33ffc62fd6e04d0492053e934cc389136e38d1e`), names kept verbatim:
 
 | Lean definition | Gleam |
 | --- | --- |
@@ -396,7 +396,7 @@ One `def` per function in `packages/gleam_analysis/src/eyg/analysis/class_/elabo
 | `solve : List Hole → Store → (Store × List Pick × List Failure)` | `elaborate.solve` — the *store threaded only on success, restored on failure* branch is the hypothesis theorem 3 and theorem 1's "later hole sees the store it would have seen" both depend on |
 | `elaborate` | `elaborate.elaborate`, taking the base pass as an explicit argument (see "Base system") |
 
-`Failure` (blob `a8ba8c6d…`) is mirrored as an inductive with all eight cases —
+`Failure` (blob `a33ffc62…`) is mirrored as an inductive with all eight cases —
 `Missing`, `Ambiguous`, `Undetermined`, `ClassMismatch`, `NotAMember`,
 `ClassIllFormed`, `Unresolved`, `Malformed` — even for the cases the pass can no
 longer emit, because theorem 1 and theorem 4 quantify over the type, and "cannot
@@ -864,8 +864,9 @@ Concretely:
   against, so drift is detectable: `git ls-tree HEAD -- <path>` prints the sha the
   citation claims. Recorded for this round:
   `class_/canonical.gleam 1b9545d1cd4a42711c610c3006972cb277646635`,
-  `class_/elaborate.gleam a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f`,
+  `class_/elaborate.gleam a33ffc62fd6e04d0492053e934cc389136e38d1e`,
   `type_/binding.gleam 98d9737600511314a069eda363a46943b431ea95`,
+  `type_/binding/error.gleam 21562ddbff2d5ba12b86ed471cdfa27dac125525`,
   `type_/isomorphic.gleam eaa5b7b368e493b178e63fdc93bc9993828a9637`,
   `packages/gleam_ir/src/eyg/ir/tree.gleam 1fb9a7ad351101cd613d82cf5b2af9ebdf5b3dc5`,
   `packages/gleam_cli/src/eyg/cli/elaborate.gleam 14a87143f3b90965cb86aaa870f5093b80e5a352`,
@@ -917,7 +918,8 @@ the line that disagreed. It is run from the repository root and writes nothing o
 sh formal/lean/check.sh
 ```
 
-Measured output, 2026-11-24, `modula` HEAD `1b4dc96` + the `check.sh` commit, in 4.2 s:
+Measured output, 2026-11-24, `modula` HEAD `6b3c60b` + the citation-refresh commit, in
+9.6 s (`wc -l` reads 2366 because the citation comments re-wrapped):
 
 ```
 lean --version                             Lean (version 4.36.0, x86_64-unknown-linux-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)
@@ -929,7 +931,7 @@ elan toolchain list                        leanprover/lean4:v4.36.0 v4.36.0
 ~/.elan                                    absent (no elan download)
 grep -c '^theorem ' Theorems.lean          58
 grep -c '^#print axioms' Theorems.lean     58
-wc -l < Theorems.lean                      2364
+wc -l < Theorems.lean                      2366
 grep -c 'Mirrors ' Theorems.lean           70
 forbidden patterns (sorry axiom variable native_decide trust) 0
 TODO comment lines                         0
@@ -999,8 +1001,14 @@ never as a theorem.
 # Re-checking this note
 
 These commands reproduce every measured fact quoted above; they install nothing and change
-nothing. Re-run whole on 2026-11-24 from the `modula` HEAD: **exit 0**, every line reproduces,
-the blob shas are unchanged since `6e6baed`. The drift since the 2026-11-22 table is the kernel
+nothing. Re-run whole on 2026-11-24 from the `modula` HEAD: **exit 0**, every line reproduces.
+Six of the seven cited blob shas are unchanged since `6e6baed`; the seventh drifted, and
+that is the drift the citation block exists to catch: `class_/elaborate.gleam`
+moved `a8ba8c6d…` -> `a33ffc62…` in `e982a69`, which appended five module-doc lines and
+touched no function (`git show e982a69 -- <path>` is that comment alone). The citations in
+`formal/lean/Theorems.lean` and in this note now name `a33ffc62…`, and so do the line numbers
+the `choose` citation quotes (`fn choose` sits at line 262 today, its four `let` lines at
+275-293). The drift since the 2026-11-22 table is the kernel
 (`7.2.15-300` -> `7.3.4-300`), `java` (`25.0.4.1` -> `25.0.5`), free disk, `z3-libs
 5.3.2-1.fc45` now present on the host, and two reachability facts the Lean install itself
 measured: `releases.lean-lang.org` serves (see "elan's root") while `packages.lean-lang.org`

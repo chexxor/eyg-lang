@@ -91,7 +91,7 @@ cited at its use site. -/
 def cmpS (a b : String) : Ordering := compare a b
 
 -- Mirrors `name == name` on `String` in `class_/elaborate.gleam#candidates` and `#hole`
--- (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f).  Gleam's structural `==` on `String`
+-- (blob a33ffc62fd6e04d0492053e934cc389136e38d1e).  Gleam's structural `==` on `String`
 -- is Lean's `String.beq`; `nameEq_iff` below is the equality reflection the theses use.
 -- `cmpS` stays for the row-label ordering, which is `string.compare` in Gleam.
 def nameEq (a b : String) : Bool := a == b
@@ -122,7 +122,7 @@ def strictZip {α β : Type} : List α -> List β -> Option (List (α × β))
     | none => none
   | _, _ => none
 
--- Mirrors `class_/elaborate.gleam#join` (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f).
+-- Mirrors `class_/elaborate.gleam#join` (blob a33ffc62fd6e04d0492053e934cc389136e38d1e).
 def join (parts : List String) (sep : String) : String :=
   match parts with
   | [] => ""
@@ -139,7 +139,7 @@ def sortLabels : List String -> List String
   | [] => []
   | x :: xs => insertLabel x (sortLabels xs)
 
--- Mirrors `class_/elaborate.gleam#unique` (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f):
+-- Mirrors `class_/elaborate.gleam#unique` (blob a33ffc62fd6e04d0492053e934cc389136e38d1e):
 -- a left fold that appends an entry only when it is not already seen.
 def unique {α : Type} [BEq α] (l : List α) : List α :=
   l.foldl (fun seen c => if elemB seen c then seen else seen ++ [c]) []
@@ -610,7 +610,7 @@ def unifyWithBindingsF : Nat -> Ty -> Ty -> Nat -> Store -> URes
     | r => r
 
 
-/-! ### `class_/elaborate.gleam` (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f) -/
+/-! ### `class_/elaborate.gleam` (blob a33ffc62fd6e04d0492053e934cc389136e38d1e) -/
 
 -- Mirrors `class_/canonical.gleam#Class` (blob 1b9545d1cd4a42711c610c3006972cb277646635).
 structure Class : Type where
@@ -863,11 +863,11 @@ def candidates (cls head : String) (scope : List (String × Poly)) (exts : List 
   else all
 
 -- The four `let` lines of `class_/elaborate.gleam#choose` (blob
--- a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f, lines 270-288) pulled out into named
--- Lean-only definitions: `let #(parameter, bindings) = binding.mono` at line 270,
--- `let #(row, bindings) = instantiate` at 271-278, the rebound
--- `let parameter = binding.resolve` at 283 and the twice-rebound
--- `let head = canonical.head_of` / `let head = head_name` at 287-288.  Naming them is
+-- a33ffc62fd6e04d0492053e934cc389136e38d1e, lines 275-293) pulled out into named
+-- Lean-only definitions: `let #(parameter, bindings) = binding.mono` at line 275,
+-- `let #(row, bindings) = instantiate` at 276-283, the rebound
+-- `let parameter = binding.resolve` at 288 and the twice-rebound
+-- `let head = canonical.head_of` / `let head = head_name` at 292-293.  Naming them is
 -- what lets the mirror be case-split on; each one is the same term the `let` binds.
 def chooseParameter (lvl : Nat) (s : Store) : Mono := (mono lvl s).1
 
@@ -894,7 +894,7 @@ def isVarTy : Ty -> Bool
   | Ty.var _ _ => true
   | _ => false
 
--- Mirrors `class_/elaborate.gleam#choose` (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f),
+-- Mirrors `class_/elaborate.gleam#choose` (blob a33ffc62fd6e04d0492053e934cc389136e38d1e),
 -- bounded by fuel (obligation 3).  The store is threaded only on success; every failure
 -- branch discards the metas the attempt created, which is why the failure branches return
 -- the `Failure` alone rather than a store.
@@ -1092,7 +1092,7 @@ def solveF (fuel : Nat) (holes : List Hole) (lvl : Nat) (s : Store) (refs : Refs
     (exts : List External) (unifyFuel : Nat) : Sum (List (Nat × Selection)) (List Failure) :=
   finish (solveWalkF fuel holes lvl s refs exts unifyFuel)
 
--- Mirrors `class_/elaborate.gleam#elaborate` (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f):
+-- Mirrors `class_/elaborate.gleam#elaborate` (blob a33ffc62fd6e04d0492053e934cc389136e38d1e):
 -- infer as written, find the holes, solve them, rewrite, infer again and require the
 -- rewritten program to be clean.
 def elaborate (src : Expr) (classes : List Class) (fp : FirstPass) (chk : Check)
@@ -1146,8 +1146,9 @@ theorem filterSome_eq_filterMap {α β : Type} (f : α -> Option β) (l : List �
     | none => rfl
     | some c => rfl
 
--- Mirrors the `list.filter_map` idiom of `class_/elaborate.gleam#candidates` and
--- `#find_binding` (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f).
+-- Mirrors the `list.filter_map` idiom of `class_/elaborate.gleam#candidates`, the only
+-- two `list.filter_map` calls in the module (blob
+-- a33ffc62fd6e04d0492053e934cc389136e38d1e, lines 558 and 572).
 theorem mem_filterSome {α β : Type} (l : List α) (f : α -> Option β) (b : β) :
     b ∈ filterSome l f ↔ ∃ x ∈ l, f x = some b := by
   rw [filterSome_eq_filterMap, List.mem_filterMap]
@@ -1176,7 +1177,7 @@ theorem nodup_append_single {α : Type} {a : α} {l : List α} (h : List.Nodup l
   subst hy
   exact fun m => h' (m ▸ hx)
 
--- Mirrors `class_/elaborate.gleam#unique` (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f):
+-- Mirrors `class_/elaborate.gleam#unique` (blob a33ffc62fd6e04d0492053e934cc389136e38d1e):
 -- the accumulator fold never repeats an entry.
 theorem nodup_uniqueFrom {α : Type} [BEq α] [LawfulBEq α] :
     ∀ (l : List α) (acc : List α), List.Nodup acc -> List.Nodup (uniqueFrom acc l) := by
@@ -1250,7 +1251,7 @@ theorem unique_idem {α : Type} [BEq α] [LawfulBEq α] (l : List α) : unique (
 
 /-! ### Group A - the candidate list: names, origins, specificity, coherence
 
-`class_/elaborate.gleam#candidates` (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f) binds
+`class_/elaborate.gleam#candidates` (blob a33ffc62fd6e04d0492053e934cc389136e38d1e) binds
 its intermediates with `let`.  These Lean-only names expose the same subterms so the theses
 can talk about them; `candidates_eq` is `rfl`, so nothing here changes what `candidates`
 computes. -/
@@ -1441,7 +1442,7 @@ theorem t2_published_name_shadowed {cls head : String} (scope : List (String × 
 
 /-! ### Group B - what `choose` can return
 
-`class_/elaborate.gleam#choose` (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f) is four
+`class_/elaborate.gleam#choose` (blob a33ffc62fd6e04d0492053e934cc389136e38d1e) is four
 `case`s with `let`s between them; the `let`s are the `choose*` definitions above and the
 `t.Var(_)` arm is `isVarTy`.  `rw [chooseF]` exposes each `case` as a scrutinee and
 `simp only [h] at hh` walks the chain, so a reported shape forces the intermediate to have
@@ -1725,7 +1726,7 @@ inductive Shape : Type
   | let_ : Shape -> Shape -> Shape
 deriving Repr, DecidableEq
 
--- Measures `class_/elaborate.gleam#rewrite` (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f):
+-- Measures `class_/elaborate.gleam#rewrite` (blob a33ffc62fd6e04d0492053e934cc389136e38d1e):
 -- the shape the walk is supposed to leave alone.
 def shapeOf : Expr -> Shape
   | Expr.lambda _ body => Shape.lambda (shapeOf body)
@@ -1774,7 +1775,8 @@ def visitedCount : Nat -> Expr -> Nat
 -- Two facts about `findFirst`, which is how `rewrite` and `hole` look a position up.
 -- ----------------------------------------------------------------------------
 
--- Mirrors `gleam/list#find` (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f): whatever
+-- Mirrors `gleam/list#find` as `class_/elaborate.gleam#rewrite` uses it (blob
+-- a33ffc62fd6e04d0492053e934cc389136e38d1e, `list.find` at line 743): whatever
 -- it returns came from the list.
 theorem findFirst_some_mem {α : Type} (l : List α) (p : α -> Bool) (x : α)
     (h : findFirst l p = some x) : x ∈ l := by
@@ -2269,7 +2271,7 @@ theorem solve_needs_no_fuel (holes : List Hole) (lvl : Nat) (s : Store) (refs : 
 -- The witness the plan names: two different row shapes render to one instance name,
 -- so a name can never be what selects a dictionary.  Mirrors
 -- `class_/elaborate.gleam#instance_name` and `#row_suffix` (blob
--- a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f).
+-- a33ffc62fd6e04d0492053e934cc389136e38d1e).
 theorem instance_name_not_injective :
     instanceName "showable" (Head.recordHead ["x", "y"]) =
       instanceName "showable" (Head.recordHead ["x_y"]) := by
@@ -2277,7 +2279,7 @@ theorem instance_name_not_injective :
 
 -- Thesis 7, second half: a successful selection carries a successful `fits` replay -
 -- the class row instantiated against the type in use unified - and never a name test.
--- Mirrors `class_/elaborate.gleam#choose` (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f).
+-- Mirrors `class_/elaborate.gleam#choose` (blob a33ffc62fd6e04d0492053e934cc389136e38d1e).
 theorem t7_selection_uses_fits_not_names {fuel : Nat} {c : Class} {t : Mono}
     {scope : List (String × Poly)} {lvl : Nat} {s : Store} {refs : Refs}
     {exts : List External} {st : Store} {sel : Selection}
