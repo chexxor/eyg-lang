@@ -14,12 +14,15 @@ enough that a later round could type them. The implementation round ran on
 plan sections below are kept as the decision record, each marked with what became
 of it.
 
-Machine-checked today (Lean 4.36.0; re-measured 2026-11-24 at HEAD `1b4dc96`, and one
-script runs every check below — `sh formal/lean/check.sh`, which prints these numbers and
-exits 0 in 4.2 s):
+Machine-checked today (Lean 4.36.0; re-measured 2026-11-24 at HEAD `c4afb62`, and one
+script runs every check below — `sh formal/lean/check.sh`. It prints the citation and axiom
+counts quoted in "A check worth keeping" and exits 0; it takes 3–4 s with a warm
+`LEAN_CACHE_DIR` and 150–240 s after that cache is cleared, so do not budget 4 s for a cold
+run. The 99-declaration and `TODO` counts below are measured by the separate `grep -c` lines
+in "Re-checking this note", not by the script):
 
-- `formal/lean/Theorems.lean`, 2364 lines: `lake build` exit 0, and `lean Theorems.lean`
-  exit 0 with nothing printed on stderr (2.4 s).
+- `formal/lean/Theorems.lean`, 2366 lines: `lake build` exit 0, and `lean Theorems.lean`
+  exit 0 with nothing printed on stderr.
 - 76 `def` + 16 `inductive` + 7 `structure` = 99 declarations, 70 lines carrying a
   `Mirrors <file>#<fn>` citation; 58 `theorem`s and 58 `#print axioms` lines — the two
   counts are equal, and equal to the count written in the file's own header.
@@ -175,6 +178,13 @@ du -sh ~/.local/share/elan ~/.local/lib/lean4    # -> 14M  3.1G  — one copy of
 `check.sh` exports `ELAN_HOME`, requires both links to exist, and fails if `~/.elan` exists at all,
 so a silent re-download is a failed check rather than an accident. The 3.1G `~/.elan` written by the
 first block above was deleted; nothing is installed outside `~/.local`.
+
+Measured consequence of that rule: calling `lean` or `lake` **without `ELAN_HOME` in the environment**
+makes elan create `~/.elan/` — measured as a 46-byte `settings.toml` (`telemetry`, `version`, an empty
+`[overrides]`), no toolchain — and `sh formal/lean/check.sh` then fails its `~/.elan` assertion and the
+`formal.lean-proof` claim with it. Removing the directory restores both; the fix is to export
+`ELAN_HOME=$HOME/.local/share/elan` before any Lean command, which is the value recorded in
+"Re-checking this note".
 
 GLIBC VERDICT, the plan fact that had never been executed — **MEASURED, IT RUNS**:
 
