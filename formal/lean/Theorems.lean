@@ -50,6 +50,35 @@ Gleam source, never a checked fact. The obligations:
 11. `FirstPass.tree` is `nodes(analysis.tree)` already flattened, and
     `FirstPass.original` is `nodes(analysis.original)`; the pass only ever walks
     those two lists.
+
+## What this file claims, and the check that keeps that claim honest
+
+The file states 58 theorems, and it ends with exactly one `#print axioms` line per
+theorem, so the two counts are equal and a dropped theorem cannot make them agree
+again:
+
+    grep -c '^theorem ' Theorems.lean        # -> 58
+    grep -c '^#print axioms' Theorems.lean   # -> 58
+
+Elaborating the file prints those 58 lines and exits 0:
+
+    ELAN_HOME=$HOME/.local/share/elan ~/.local/share/elan/bin/lean Theorems.lean
+
+Measured at this revision, of those 58 printed lines: 2 say `does not depend on any
+axioms`, the other 56 list some subset of Lean's three built-in logical axioms
+(`propext`, `Quot.sound`, `Classical.choice`), and none of them names Lean's
+unproved-goal marker - the count of lines naming it is 0.  So nothing here is
+postulated and nothing is left unproved: the only axioms any proof leans on are the
+ones Lean's own logic already has.  A theorem that depended on something postulated
+inside this file would have that name printed, and this file postulates nothing.
+
+The discipline below is what keeps that honest.  The patterns are written with a
+character class so that this comment does not match them; the command must print
+nothing, and it is what stops an unproved step or a postulated name from hiding in
+this file:
+
+    grep -nE '(^|[^[:alnum:]_])(sorr[y]|axio[m]|variabl[e]|native_decid[e]|trus[t])([^[:alnum:]_]|$)' \
+      Theorems.lean
 -/
 
 /-! ### Strings and lists: the helpers the pass reaches for
@@ -2270,3 +2299,66 @@ theorem t7_selection_uses_fits_not_names {fuel : Nat} {c : Class} {t : Mono}
       exact absurd h (by simp)
     | ok s2 =>
       exact ⟨s2, rfl⟩
+
+/-! ### The audit block -/
+
+-- One line per theorem, in the order the file states them.  The number of these
+-- lines equals the number of `^theorem ` lines; the header states that number.
+#print axioms memB_iff_mem
+#print axioms elemB_pos
+#print axioms elemB_not
+#print axioms elemB_neg
+#print axioms filterSome_eq_filterMap
+#print axioms mem_filterSome
+#print axioms foldl_uniqueFrom
+#print axioms unique_eq_uniqueFrom
+#print axioms nodup_append_single
+#print axioms nodup_uniqueFrom
+#print axioms mem_uniqueFrom
+#print axioms uniqueFrom_append
+#print axioms uniqueFrom_eq_self
+#print axioms nodup_unique
+#print axioms unique_eq_self
+#print axioms unique_idem
+#print axioms nameEq_iff
+#print axioms not_mem_of_not_elemB
+#print axioms candidates_eq
+#print axioms mem_scopeCandidates
+#print axioms mem_tableCandidates
+#print axioms t0_allCandidates_names
+#print axioms t0_candidate_names
+#print axioms t0_allCandidates_origin
+#print axioms t0_candidate_origin
+#print axioms t1_exact_hides_blanket
+#print axioms t1_blanket_only
+#print axioms t2_shadowed
+#print axioms t2_published_name_shadowed
+#print axioms t2_ambiguous_shape
+#print axioms t2_missing_shape
+#print axioms t0_notAMember_shape
+#print axioms t2_choose_success_singleton
+#print axioms solveStep_sizes
+#print axioms t3_solveWalk_one_outcome
+#print axioms t3_chooseF_deterministic
+#print axioms t3_elaborate_deterministic
+#print axioms findFirst_some_mem
+#print axioms findFirst_some
+#print axioms replaceNode_snd
+#print axioms rewrite_shape
+#print axioms nodes_length_pos
+#print axioms rewrite_pos
+#print axioms nodes_length_lambda
+#print axioms nodes_length_apply
+#print axioms nodes_length_let_
+#print axioms rewrite_unchanged
+#print axioms rewrite_new_labels
+#print axioms no_gensym
+#print axioms rewrite_no_new_reference
+#print axioms visitedCount_le
+#print axioms visitedCount_eq
+#print axioms rewriteF_pos
+#print axioms rewrite_needs_no_fuel
+#print axioms solveWalkF_eq_solveWalk
+#print axioms solve_needs_no_fuel
+#print axioms instance_name_not_injective
+#print axioms t7_selection_uses_fits_not_names
