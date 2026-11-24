@@ -85,7 +85,9 @@ pub fn decode_table(source: String) -> Result(List(canonical.Class), String) {
 /// The class entries, each with the position in the array it was read from, so a
 /// message can name the entry a caller has to fix. `decode_instances` reads the
 /// other half of the same file.
-fn class_entries(entries: List(#(Entry, Int))) -> List(#(canonical.Class, Int)) {
+fn class_entries(
+  entries: List(#(Entry, Int)),
+) -> List(#(canonical.Class, Int)) {
   entries
   |> list.filter_map(fn(pair) {
     case pair {
@@ -133,11 +135,10 @@ fn check_unique(
             <> entry_at(first),
           )
         Error(Nil) ->
-          check_unique(
-            [class_at, ..accepted],
-            later,
-            [#(class.label, at), ..declared],
-          )
+          check_unique([class_at, ..accepted], later, [
+            #(class.label, at),
+            ..declared
+          ])
       }
     }
   }

@@ -269,10 +269,7 @@ pub fn distinct_labels_are_unaffected_test() {
       label: "showable",
       parameter: 1,
       dictionary: t.Record(canonical.open_rows(
-        [#(
-          "show",
-          t.Fun(t.Var(#(True, 1)), t.Empty, t.String),
-        )],
+        [#("show", t.Fun(t.Var(#(True, 1)), t.Empty, t.String))],
         2,
       )),
     ),
