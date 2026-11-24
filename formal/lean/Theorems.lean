@@ -1677,3 +1677,596 @@ theorem t3_elaborate_deterministic {src : Expr} {classes : List Class} {fp : Fir
     {chk : Check} {refs : Refs} {exts : List External} {unifyFuel : Nat} :
     elaborate src classes fp chk refs exts unifyFuel =
       elaborate src classes fp chk refs exts unifyFuel := rfl
+
+/-! ## Group C: the rewrite pass (theses 5 and 6) and the naming index (thesis 7)
+
+The helpers added here (`Shape`, `shapeOf`, `labelsOf`, `refsOf`,
+`freshLabels`, `inRange`, `visitedCount`) are Lean-only: they are the `shape`,
+`references_of`, `newLabels` and `size` helpers the plan names, and each is cited to
+the Gleam function whose output it measures. -/
+
+-- The shape of a node with every label, reference and index erased.  `rewrite` is
+-- indexed by pre-order position, so "the pass preserves the tree" is a statement
+-- about this quotient of `ir/tree.gleam#Expression` (blob
+-- 1fb9a7ad351101cd613d82cf5b2af9ebdf5b3dc5).
+inductive Shape : Type
+  | leaf : Shape
+  | lambda : Shape -> Shape
+  | apply : Shape -> Shape -> Shape
+  | let_ : Shape -> Shape -> Shape
+deriving Repr, DecidableEq
+
+-- Measures `class_/elaborate.gleam#rewrite` (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f):
+-- the shape the walk is supposed to leave alone.
+def shapeOf : Expr -> Shape
+  | Expr.lambda _ body => Shape.lambda (shapeOf body)
+  | Expr.apply function argument => Shape.apply (shapeOf function) (shapeOf argument)
+  | Expr.let_ _ definition body => Shape.let_ (shapeOf definition) (shapeOf body)
+  | _ => Shape.leaf
+
+-- The labels of the `var` nodes of an expression, in the order `nodes` visits them.
+-- Measures the names `class_/elaborate.gleam#rewrite` can put into the tree.
+def labelsOf : Expr -> List String
+  | Expr.var label => [label]
+  | Expr.lambda _ body => labelsOf body
+  | Expr.apply function argument => labelsOf function ++ labelsOf argument
+  | Expr.let_ _ definition body => labelsOf definition ++ labelsOf body
+  | _ => []
+
+-- The references an expression already holds.  Measures the `Reference`s that
+-- `class_/elaborate.gleam#scheme_of` and `#rewrite` move around.
+def refsOf : Expr -> List Ref
+  | Expr.reference reference => [reference]
+  | Expr.lambda _ body => refsOf body
+  | Expr.apply function argument => refsOf function ++ refsOf argument
+  | Expr.let_ _ definition body => refsOf definition ++ refsOf body
+  | _ => []
+
+-- The labels the rewrite adds that the input did not have: the plan's `fresh_labels`.
+-- `elemB` is the mirror's `gleam/list#any`.
+def freshLabels (e : Expr) (picks : List (Nat × Selection)) (pos : Nat) : List String :=
+  List.filter (fun l => !elemB (labelsOf e) l) (labelsOf (rewrite e picks pos).1)
+
+-- `p` is one of the `len` pre-order positions starting at `pos`.
+def inRange (pos len p : Nat) : Prop := pos ≤ p ∧ p < pos + len
+
+-- How many nodes the fuelled walk visits at this fuel: the root plus whatever the
+-- remaining fuel reaches.  Lean-only; it is the amount `rewriteF`'s position counter
+-- advances by.
+def visitedCount : Nat -> Expr -> Nat
+  | 0, _ => 1
+  | k + 1, e => match e with
+    | Expr.lambda _ body => 1 + visitedCount k body
+    | Expr.apply function argument => 1 + visitedCount k function + visitedCount k argument
+    | Expr.let_ _ definition body => 1 + visitedCount k definition + visitedCount k body
+    | _ => 1
+
+-- ----------------------------------------------------------------------------
+-- Two facts about `findFirst`, which is how `rewrite` and `hole` look a position up.
+-- ----------------------------------------------------------------------------
+
+-- Mirrors `gleam/list#find` (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f): whatever
+-- it returns came from the list.
+theorem findFirst_some_mem {α : Type} (l : List α) (p : α -> Bool) (x : α)
+    (h : findFirst l p = some x) : x ∈ l := by
+  induction l with
+  | nil => simp [findFirst] at h
+  | cons y ys ih =>
+    cases hp : p y with
+    | true =>
+      simp [findFirst, hp] at h
+      cases h
+      exact List.mem_cons_self
+    | false =>
+      simp [findFirst, hp] at h
+      exact List.mem_cons_of_mem y (ih h)
+
+-- Mirrors `gleam/list#find`: whatever it returns satisfies the predicate, so the
+-- position `rewrite` reports is a position that was really published.
+theorem findFirst_some {α : Type} (l : List α) (p : α -> Bool) (x : α)
+    (hmem : x ∈ l) (h : findFirst l p = some x) : p x = true := by
+  induction l with
+  | nil => cases hmem
+  | cons y ys ih =>
+    cases hp : p y with
+    | true =>
+      simp [findFirst, hp] at h
+      cases h
+      exact hp
+    | false =>
+      simp [findFirst, hp] at h
+      exact ih (findFirst_some_mem ys p x h) h
+
+-- ----------------------------------------------------------------------------
+-- Thesis 5: the rewrite preserves the shape, and it only touches a `var` node whose
+-- position was published.
+-- ----------------------------------------------------------------------------
+
+-- Mirrors the `case node` split of `class_/elaborate.gleam#rewrite`: the position
+-- counter is threaded through the replacement, the node is what changes.
+theorem replaceNode_snd (node : Expr) (picks : List (Nat × Selection)) (pos next : Nat) :
+    (replaceNode node picks pos next).2 = next := by
+  cases node with
+  | var label =>
+    cases h : findFirst picks (fun pair => pair.1 == pos) with
+    | none => simp [replaceNode, h]
+    | some pair =>
+      cases ho : pair.2.origin with
+      | inScope => simp [replaceNode, h, ho]
+      | published reference => simp [replaceNode, h, ho]
+  | _ => rfl
+
+-- Thesis 5, first half: `rewrite` rebuilds the same shape.
+theorem rewrite_shape (e : Expr) (picks : List (Nat × Selection)) (pos : Nat) :
+    shapeOf (rewrite e picks pos).1 = shapeOf e := by
+  induction e generalizing pos with
+  | var label =>
+    cases hf : findFirst picks (fun pair => pair.1 == pos) with
+    | none => simp [rewrite, replaceNode, hf, shapeOf]
+    | some pair =>
+      cases ho : pair.2.origin with
+      | inScope => simp [rewrite, replaceNode, hf, ho, shapeOf]
+      | published reference => simp [rewrite, replaceNode, hf, ho, shapeOf]
+  | reference reference => simp [rewrite, replaceNode, shapeOf]
+  | other n => simp [rewrite, replaceNode, shapeOf]
+  | lambda label body ih =>
+    simp [rewrite, replaceNode, shapeOf]
+    exact ih (pos + 1)
+  | apply function argument ihf iha =>
+    simp [rewrite, replaceNode, shapeOf]
+    exact ⟨ihf (pos + 1), iha (rewrite function picks (pos + 1)).2⟩
+  | let_ label definition body ihd ihb =>
+    simp [rewrite, replaceNode, shapeOf]
+    exact ⟨ihd (pos + 1), ihb (rewrite definition picks (pos + 1)).2⟩
+
+-- Every expression has at least one node.
+theorem nodes_length_pos (e : Expr) : 1 ≤ (nodes e).length := by
+  cases e with
+  | var label => simp [nodes]
+  | reference reference => simp [nodes]
+  | other n => simp [nodes]
+  | lambda label body => simp [nodes]
+  | apply function argument => simp [nodes, List.length_append]
+  | let_ label definition body => simp [nodes, List.length_append]
+
+-- Thesis 3's positional claim, measured on the mirror: the second component of
+-- `rewrite` is the pre-order counter, so a pick's position is an index into `nodes`.
+theorem rewrite_pos (e : Expr) (picks : List (Nat × Selection)) (pos : Nat) :
+    (rewrite e picks pos).2 = pos + (nodes e).length := by
+  induction e generalizing pos with
+  | var label => simp [rewrite, replaceNode_snd, nodes]
+  | reference reference => simp [rewrite, replaceNode_snd, nodes]
+  | other n => simp [rewrite, replaceNode_snd, nodes]
+  | lambda label body ih => simp [rewrite, nodes, ih, replaceNode_snd]; omega
+  | apply function argument ihf iha =>
+    simp [rewrite, nodes, ihf, iha, replaceNode_snd, List.length_append]
+    omega
+  | let_ label definition body ihd ihb =>
+    simp [rewrite, nodes, ihd, ihb, replaceNode_snd, List.length_append]
+    omega
+
+-- The three `nodes` length equations the position arithmetic needs.
+theorem nodes_length_lambda (label : String) (body : Expr) :
+    (nodes (Expr.lambda label body)).length = (nodes body).length + 1 := by
+  simp [nodes]
+
+theorem nodes_length_apply (function argument : Expr) :
+    (nodes (Expr.apply function argument)).length =
+      (nodes function).length + (nodes argument).length + 1 := by
+  simp [nodes, List.length_append]
+
+theorem nodes_length_let_ (label : String) (definition body : Expr) :
+    (nodes (Expr.let_ label definition body)).length =
+      (nodes definition).length + (nodes body).length + 1 := by
+  simp [nodes, List.length_append]
+
+-- Thesis 5, second half: the pass changes a node only where the caller published a
+-- position.  `h` says no pick names any pre-order position of `e`.
+theorem rewrite_unchanged (e : Expr) (picks : List (Nat × Selection)) (pos : Nat)
+    (h : ∀ pair ∈ picks, ¬ inRange pos (nodes e).length pair.1) :
+    rewrite e picks pos = (e, pos + (nodes e).length) := by
+  induction e generalizing pos with
+  | var label =>
+    cases hf : findFirst picks (fun pair => pair.1 == pos) with
+    | none => simp [rewrite, replaceNode, nodes, hf]
+    | some pair =>
+      exfalso
+      have hpair : pair ∈ picks := findFirst_some_mem picks (fun pair => pair.1 == pos) pair hf
+      have hpos : (fun pair => pair.1 == pos) pair = true :=
+        findFirst_some picks (fun pair => pair.1 == pos) pair hpair hf
+      have hbad := h pair hpair
+      simp [inRange, nodes] at hbad
+      simp at hpos
+      omega
+  | reference reference => simp [rewrite, replaceNode, nodes]
+  | other n => simp [rewrite, replaceNode, nodes]
+  | lambda label body ih =>
+    have hsub : ∀ pair ∈ picks, ¬ inRange (pos + 1) (nodes body).length pair.1 := by
+      intro pair hpair hp
+      unfold inRange at hp
+      have hbad := h pair hpair
+      unfold inRange at hbad
+      rw [nodes_length_lambda] at hbad
+      omega
+    simp only [rewrite, replaceNode]
+    rw [ih (pos + 1) hsub]
+    simp [nodes_length_lambda, Prod.mk.injEq]
+    omega
+  | apply function argument ihf iha =>
+    have hsub1 : ∀ pair ∈ picks, ¬ inRange (pos + 1) (nodes function).length pair.1 := by
+      intro pair hpair hp
+      unfold inRange at hp
+      have hbad := h pair hpair
+      unfold inRange at hbad
+      rw [nodes_length_apply] at hbad
+      omega
+    have hsub2 :
+        ∀ pair ∈ picks, ¬ inRange (pos + 1 + (nodes function).length) (nodes argument).length
+          pair.1 := by
+      intro pair hpair hp
+      unfold inRange at hp
+      have hbad := h pair hpair
+      unfold inRange at hbad
+      rw [nodes_length_apply] at hbad
+      omega
+    simp only [rewrite, replaceNode]
+    rw [ihf (pos + 1) hsub1, iha (pos + 1 + (nodes function).length) hsub2]
+    simp [nodes_length_apply, Prod.mk.injEq]
+    omega
+  | let_ label definition body ihd ihb =>
+    have hsub1 : ∀ pair ∈ picks, ¬ inRange (pos + 1) (nodes definition).length pair.1 := by
+      intro pair hpair hp
+      unfold inRange at hp
+      have hbad := h pair hpair
+      unfold inRange at hbad
+      rw [nodes_length_let_] at hbad
+      omega
+    have hsub2 :
+        ∀ pair ∈ picks, ¬ inRange (pos + 1 + (nodes definition).length) (nodes body).length
+          pair.1 := by
+      intro pair hpair hp
+      unfold inRange at hp
+      have hbad := h pair hpair
+      unfold inRange at hbad
+      rw [nodes_length_let_] at hbad
+      omega
+    simp only [rewrite, replaceNode]
+    rw [ihd (pos + 1) hsub1, ihb (pos + 1 + (nodes definition).length) hsub2]
+    simp [nodes_length_let_, Prod.mk.injEq]
+    omega
+
+-- Thesis 5, third half: the only labels the rewrite can introduce are the instance
+-- names its picks already carried.
+theorem rewrite_new_labels (e : Expr) (picks : List (Nat × Selection)) (pos : Nat) :
+    ∀ l ∈ labelsOf (rewrite e picks pos).1,
+      l ∈ labelsOf e ∨ ∃ pair ∈ picks, pair.2.inst = l := by
+  induction e generalizing pos with
+  | var label =>
+    cases hf : findFirst picks (fun pair => pair.1 == pos) with
+    | none =>
+      intro l hl
+      simp [rewrite, replaceNode, hf, labelsOf] at hl
+      left
+      simp [labelsOf, hl]
+    | some pair =>
+      cases ho : pair.2.origin with
+      | inScope =>
+        intro l hl
+        simp [rewrite, replaceNode, hf, ho, labelsOf] at hl
+        right
+        exact ⟨pair, findFirst_some_mem picks (fun pair => pair.1 == pos) pair hf, hl.symm⟩
+      | published reference =>
+        intro l hl
+        simp [rewrite, replaceNode, hf, ho, labelsOf] at hl
+  | reference reference =>
+    intro l hl
+    simp [rewrite, replaceNode, labelsOf] at hl
+  | other n =>
+    intro l hl
+    simp [rewrite, replaceNode, labelsOf] at hl
+  | lambda label body ih =>
+    simp only [rewrite, replaceNode, labelsOf]
+    exact ih (pos + 1)
+  | apply function argument ihf iha =>
+    simp only [rewrite, replaceNode, labelsOf]
+    intro l hl
+    rw [List.mem_append] at hl
+    cases hl with
+    | inl hl =>
+      cases ihf (pos + 1) l hl with
+      | inl h => exact Or.inl (List.mem_append.mpr (Or.inl h))
+      | inr h => exact Or.inr h
+    | inr hl =>
+      cases iha (rewrite function picks (pos + 1)).2 l hl with
+      | inl h => exact Or.inl (List.mem_append.mpr (Or.inr h))
+      | inr h => exact Or.inr h
+  | let_ label definition body ihd ihb =>
+    simp only [rewrite, replaceNode, labelsOf]
+    intro l hl
+    rw [List.mem_append] at hl
+    cases hl with
+    | inl hl =>
+      cases ihd (pos + 1) l hl with
+      | inl h => exact Or.inl (List.mem_append.mpr (Or.inl h))
+      | inr h => exact Or.inr h
+    | inr hl =>
+      cases ihb (rewrite definition picks (pos + 1)).2 l hl with
+      | inl h => exact Or.inl (List.mem_append.mpr (Or.inr h))
+      | inr h => exact Or.inr h
+
+-- Thesis 5, fourth half: no gensym.  Every label the rewrite adds is a name the pick
+-- already carried, so the pass allocates no name of its own.
+theorem no_gensym (e : Expr) (picks : List (Nat × Selection)) (pos : Nat) :
+    ∀ l ∈ freshLabels e picks pos, ∃ pair ∈ picks, pair.2.inst = l := by
+  intro l hl
+  rw [freshLabels, List.mem_filter] at hl
+  obtain ⟨hin, hnot⟩ := hl
+  cases rewrite_new_labels e picks pos l hin with
+  | inl hmem =>
+    exfalso
+    have hb : elemB (labelsOf e) l = true := (memB_iff_mem (labelsOf e) l).mpr hmem
+    simp [hb] at hnot
+  | inr h => exact h
+
+-- Thesis 5, fifth half: the plan's `rewrite_no_new_reference`.  Measured against the
+-- code the plan's literal statement (`references_of (rewrite src picks 0).1 =
+-- references_of src`) is false: a published pick replaces a holed `var` with the
+-- `Reference` the caller supplied, which is the point of the pass.  The honest
+-- statement is that every reference in the output is one the input had or one the
+-- caller published a pick for.
+theorem rewrite_no_new_reference (e : Expr) (picks : List (Nat × Selection)) (pos : Nat) :
+    ∀ r ∈ refsOf (rewrite e picks pos).1,
+      r ∈ refsOf e ∨ ∃ pair ∈ picks, pair.2.origin = Origin.published r := by
+  induction e generalizing pos with
+  | var label =>
+    cases hf : findFirst picks (fun pair => pair.1 == pos) with
+    | none =>
+      intro r hr
+      simp [rewrite, replaceNode, hf, refsOf] at hr
+    | some pair =>
+      cases ho : pair.2.origin with
+      | inScope =>
+        intro r hr
+        simp [rewrite, replaceNode, hf, ho, refsOf] at hr
+      | published reference =>
+        have hp : pair ∈ picks := findFirst_some_mem picks (fun pair => pair.1 == pos) pair hf
+        intro r hr
+        simp [rewrite, replaceNode, hf, ho, refsOf] at hr
+        right
+        exact ⟨pair, hp, by rw [hr]; exact ho⟩
+  | reference reference =>
+    intro r hr
+    simp [rewrite, replaceNode, refsOf] at hr
+    left
+    simp [refsOf, hr]
+  | other n =>
+    intro r hr
+    simp [rewrite, replaceNode, refsOf] at hr
+  | lambda label body ih =>
+    simp only [rewrite, replaceNode, refsOf]
+    exact ih (pos + 1)
+  | apply function argument ihf iha =>
+    simp only [rewrite, replaceNode, refsOf]
+    intro r hr
+    rw [List.mem_append] at hr
+    cases hr with
+    | inl hr =>
+      cases ihf (pos + 1) r hr with
+      | inl h => exact Or.inl (List.mem_append.mpr (Or.inl h))
+      | inr h => exact Or.inr h
+    | inr hr =>
+      cases iha (rewrite function picks (pos + 1)).2 r hr with
+      | inl h => exact Or.inl (List.mem_append.mpr (Or.inr h))
+      | inr h => exact Or.inr h
+  | let_ label definition body ihd ihb =>
+    simp only [rewrite, replaceNode, refsOf]
+    intro r hr
+    rw [List.mem_append] at hr
+    cases hr with
+    | inl hr =>
+      cases ihd (pos + 1) r hr with
+      | inl h => exact Or.inl (List.mem_append.mpr (Or.inl h))
+      | inr h => exact Or.inr h
+    | inr hr =>
+      cases ihb (rewrite definition picks (pos + 1)).2 r hr with
+      | inl h => exact Or.inl (List.mem_append.mpr (Or.inr h))
+      | inr h => exact Or.inr h
+
+-- ----------------------------------------------------------------------------
+-- Thesis 6: the fuelled walk agrees with the plain one once the fuel reaches every
+-- node.  For the unifier this stays an obligation (obligation 3); for the rewrite it
+-- is a theorem, because the rewrite is structurally recursive on the tree.
+-- ----------------------------------------------------------------------------
+
+theorem visitedCount_le (fuel : Nat) (e : Expr) : visitedCount fuel e ≤ (nodes e).length := by
+  induction fuel generalizing e with
+  | zero => exact nodes_length_pos e
+  | succ k ih =>
+    cases e with
+    | var label => simp [visitedCount, nodes]
+    | reference reference => simp [visitedCount, nodes]
+    | other n => simp [visitedCount, nodes]
+    | lambda label body =>
+      have h1 := ih body
+      simp [visitedCount, nodes]
+      omega
+    | apply function argument =>
+      have h1 := ih function
+      have h2 := ih argument
+      simp [visitedCount, nodes, List.length_append]
+      omega
+    | let_ label definition body =>
+      have h1 := ih definition
+      have h2 := ih body
+      simp [visitedCount, nodes, List.length_append]
+      omega
+
+theorem visitedCount_eq (fuel : Nat) (e : Expr) (h : (nodes e).length ≤ fuel) :
+    visitedCount fuel e = (nodes e).length := by
+  induction fuel generalizing e with
+  | zero =>
+    have h1 := nodes_length_pos e
+    omega
+  | succ k ih =>
+    cases e with
+    | var label => simp [visitedCount, nodes]
+    | reference reference => simp [visitedCount, nodes]
+    | other n => simp [visitedCount, nodes]
+    | lambda label body =>
+      have h1 : (nodes body).length ≤ k := by
+        simp [nodes] at h
+        omega
+      simp [visitedCount, nodes, ih body h1]
+      omega
+    | apply function argument =>
+      have h1 : (nodes function).length ≤ k := by
+        simp [nodes, List.length_append] at h
+        omega
+      have h2 : (nodes argument).length ≤ k := by
+        simp [nodes, List.length_append] at h
+        omega
+      simp [visitedCount, nodes, ih function h1, ih argument h2, List.length_append]
+      omega
+    | let_ label definition body =>
+      have h1 : (nodes definition).length ≤ k := by
+        simp [nodes, List.length_append] at h
+        omega
+      have h2 : (nodes body).length ≤ k := by
+        simp [nodes, List.length_append] at h
+        omega
+      simp [visitedCount, nodes, ih definition h1, ih body h2, List.length_append]
+      omega
+
+theorem rewriteF_pos (fuel : Nat) (e : Expr) (picks : List (Nat × Selection)) (pos : Nat) :
+    (rewriteF fuel e picks pos).2 = pos + visitedCount fuel e := by
+  induction fuel generalizing e pos with
+  | zero =>
+    cases e with
+    | var label => simp [rewriteF, visitedCount]
+    | reference reference => simp [rewriteF, visitedCount]
+    | other n => simp [rewriteF, visitedCount]
+    | lambda label body => simp [rewriteF, visitedCount]
+    | apply function argument => simp [rewriteF, visitedCount]
+    | let_ label definition body => simp [rewriteF, visitedCount]
+  | succ k ih =>
+    cases e with
+    | var label => simp [rewriteF, visitedCount, replaceNode_snd]
+    | reference reference => simp [rewriteF, visitedCount, replaceNode_snd]
+    | other n => simp [rewriteF, visitedCount, replaceNode_snd]
+    | lambda label body =>
+      have h1 := ih body (pos + 1)
+      simp [rewriteF, visitedCount, h1, replaceNode_snd]
+      omega
+    | apply function argument =>
+      have h1 := ih function (pos + 1)
+      have h2 := ih argument (rewriteF k function picks (pos + 1)).2
+      simp only [rewriteF, visitedCount]
+      rw [h2, h1, replaceNode_snd]
+      omega
+    | let_ label definition body =>
+      have h1 := ih definition (pos + 1)
+      have h2 := ih body (rewriteF k definition picks (pos + 1)).2
+      simp only [rewriteF, visitedCount]
+      rw [h2, h1, replaceNode_snd]
+      omega
+
+-- Thesis 6, first half: the rewrite needs no fuel once the fuel reaches every node.
+theorem rewrite_needs_no_fuel (fuel : Nat) (e : Expr) (picks : List (Nat × Selection))
+    (pos : Nat) (h : (nodes e).length ≤ fuel) :
+    rewriteF fuel e picks pos = rewrite e picks pos := by
+  induction fuel generalizing e pos with
+  | zero =>
+    have h1 := nodes_length_pos e
+    omega
+  | succ k ih =>
+    cases e with
+    | var label => simp [rewriteF, rewrite]
+    | reference reference => simp [rewriteF, rewrite]
+    | other n => simp [rewriteF, rewrite]
+    | lambda label body =>
+      have h1 : (nodes body).length ≤ k := by
+        simp [nodes] at h
+        omega
+      simp [rewriteF, rewrite, ih body (pos + 1) h1]
+    | apply function argument =>
+      have h1 : (nodes function).length ≤ k := by
+        simp [nodes, List.length_append] at h
+        omega
+      have h2 : (nodes argument).length ≤ k := by
+        simp [nodes, List.length_append] at h
+        omega
+      simp [rewriteF, rewrite, ih function (pos + 1) h1, ih argument _ h2]
+    | let_ label definition body =>
+      have h1 : (nodes definition).length ≤ k := by
+        simp [nodes, List.length_append] at h
+        omega
+      have h2 : (nodes body).length ≤ k := by
+        simp [nodes, List.length_append] at h
+        omega
+      simp [rewriteF, rewrite, ih definition (pos + 1) h1, ih body _ h2]
+
+-- Thesis 6, second half: the solve fold needs no fuel beyond the number of holes.
+theorem solveWalkF_eq_solveWalk (fuel : Nat) (holes : List Hole) (lvl : Nat) (s : Store)
+    (refs : Refs) (exts : List External) (unifyFuel : Nat) (h : holes.length ≤ fuel) :
+    solveWalkF fuel holes lvl s refs exts unifyFuel =
+      solveWalk holes lvl s refs exts unifyFuel := by
+  induction fuel generalizing holes s with
+  | zero =>
+    cases holes with
+    | nil => rfl
+    | cons hd hs =>
+      simp at h
+      try omega
+  | succ k ih =>
+    cases holes with
+    | nil => rfl
+    | cons hd hs =>
+      have h1 : hs.length ≤ k := by
+        simp at h
+        try omega
+      simp [solveWalkF, solveWalk, ih hs (solveStep hd lvl s refs exts unifyFuel).1 h1]
+
+theorem solve_needs_no_fuel (holes : List Hole) (lvl : Nat) (s : Store) (refs : Refs)
+    (exts : List External) (unifyFuel : Nat) :
+    solve holes lvl s refs exts unifyFuel =
+      solveF holes.length holes lvl s refs exts unifyFuel := by
+  rw [solve, solveF, solveWalkF_eq_solveWalk holes.length holes lvl s refs exts unifyFuel
+    (Nat.le_refl _)]
+
+-- ----------------------------------------------------------------------------
+-- Thesis 7: the instance name is an index, not a test.
+-- ----------------------------------------------------------------------------
+
+-- The witness the plan names: two different row shapes render to one instance name,
+-- so a name can never be what selects a dictionary.  Mirrors
+-- `class_/elaborate.gleam#instance_name` and `#row_suffix` (blob
+-- a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f).
+theorem instance_name_not_injective :
+    instanceName "showable" (Head.recordHead ["x", "y"]) =
+      instanceName "showable" (Head.recordHead ["x_y"]) := by
+  rfl
+
+-- Thesis 7, second half: a successful selection carries a successful `fits` replay -
+-- the class row instantiated against the type in use unified - and never a name test.
+-- Mirrors `class_/elaborate.gleam#choose` (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f).
+theorem t7_selection_uses_fits_not_names {fuel : Nat} {c : Class} {t : Mono}
+    {scope : List (String × Poly)} {lvl : Nat} {s : Store} {refs : Refs}
+    {exts : List External} {st : Store} {sel : Selection}
+    (h : chooseF fuel c t scope lvl s refs exts = .inl (st, sel)) :
+    ∃ s2 : Store,
+      unifyWithBindingsF fuel (chooseRow c lvl s) t lvl (chooseStore1 c lvl s) = .ok s2 := by
+  rw [chooseF] at h
+  cases hw : wellFormed c with
+  | inr problem =>
+    simp only [hw] at h
+    exact absurd h (by simp)
+  | inl ok =>
+    cases hu : unifyWithBindingsF fuel (chooseRow c lvl s) t lvl (chooseStore1 c lvl s) with
+    | error reason s' =>
+      simp only [hw, hu] at h
+      exact absurd h (by simp)
+    | outOfFuel =>
+      simp only [hw, hu] at h
+      exact absurd h (by simp)
+    | ok s2 =>
+      exact ⟨s2, rfl⟩
