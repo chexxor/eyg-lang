@@ -61,9 +61,11 @@ cited at its use site. -/
 -- Mirrors `gleam/string#compare`.
 def cmpS (a b : String) : Ordering := compare a b
 
--- Mirrors `name == name` on `String` in `class_/elaborate.gleam#candidates` (blob
--- a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f): Gleam `==` is `String.compare == Eq`.
-def nameEq (a b : String) : Bool := cmpS a b == Ordering.eq
+-- Mirrors `name == name` on `String` in `class_/elaborate.gleam#candidates` and `#hole`
+-- (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f).  Gleam's structural `==` on `String`
+-- is Lean's `String.beq`; `nameEq_iff` below is the equality reflection the theses use.
+-- `cmpS` stays for the row-label ordering, which is `string.compare` in Gleam.
+def nameEq (a b : String) : Bool := a == b
 
 -- Mirrors `gleam/list#any (== name)` (`class_/elaborate.gleam#candidates`, `#unique`).
 def elemB {α : Type} [BEq α] (l : List α) (x : α) : Bool := List.any l (fun y => y == x)
@@ -1185,3 +1187,194 @@ theorem unique_eq_self {α : Type} [BEq α] [LawfulBEq α] {l : List α} (h : Li
 
 theorem unique_idem {α : Type} [BEq α] [LawfulBEq α] (l : List α) : unique (unique l) = unique l :=
   unique_eq_self (nodup_unique l)
+
+/-! ### Group A - the candidate list: names, origins, specificity, coherence
+
+`class_/elaborate.gleam#candidates` (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f) binds
+its intermediates with `let`.  These Lean-only names expose the same subterms so the theses
+can talk about them; `candidates_eq` is `rfl`, so nothing here changes what `candidates`
+computes. -/
+
+theorem nameEq_iff (a b : String) : nameEq a b = true ↔ a = b := beq_iff_eq
+
+theorem not_mem_of_not_elemB {α : Type} [BEq α] [LawfulBEq α] (l : List α) (x : α)
+    (h : !elemB l x = true) : ¬ x ∈ l := by
+  cases hb : elemB l x with
+  | true => exact absurd h (by rw [hb]; simp)
+  | false => exact fun m => absurd ((memB_iff_mem l x).mpr m) (by rw [hb]; exact Bool.noConfusion)
+
+def wantedNames (cls head : String) : List String := [cls ++ "_" ++ head, cls ++ "_any"]
+
+def scopeCandidates (cls head : String) (scope : List (String × Poly)) : List Candidate :=
+  unique (filterSome scope (fun e =>
+    if elemB (wantedNames cls head) e.1 then some (Candidate.mk e.1 Origin.inScope) else none))
+
+def takenNames (cls head : String) (scope : List (String × Poly)) : List String :=
+  (scopeCandidates cls head scope).map (fun c => c.name)
+
+def tableCandidates (cls head : String) (scope : List (String × Poly)) (exts : List External) :
+    List Candidate :=
+  (filterSome exts (fun entry =>
+    if elemB (wantedNames cls head) entry.name then
+      some (Candidate.mk entry.name (Origin.published entry.reference))
+    else none)).filter (fun c => !elemB (takenNames cls head scope) c.name)
+
+def allCandidates (cls head : String) (scope : List (String × Poly)) (exts : List External) :
+    List Candidate := unique (scopeCandidates cls head scope ++ tableCandidates cls head scope exts)
+
+theorem candidates_eq (cls head : String) (scope : List (String × Poly)) (exts : List External) :
+    candidates cls head scope exts =
+      if List.any (allCandidates cls head scope exts) (fun c => nameEq c.name (cls ++ "_" ++ head))
+      then (allCandidates cls head scope exts).filter (fun c => nameEq c.name (cls ++ "_" ++ head))
+      else allCandidates cls head scope exts := rfl
+
+theorem mem_scopeCandidates {cls head : String} (scope : List (String × Poly)) (c : Candidate)
+    (h : c ∈ scopeCandidates cls head scope) :
+    c.name ∈ wantedNames cls head ∧ c.origin = Origin.inScope ∧ ∃ p : Poly, (c.name, p) ∈ scope := by
+  rw [scopeCandidates, unique_eq_uniqueFrom, mem_uniqueFrom] at h
+  rcases h with hnil | hmem
+  · exact absurd hnil List.not_mem_nil
+  · rcases (mem_filterSome scope _ c).mp hmem with ⟨e, he, heq⟩
+    by_cases hb : elemB (wantedNames cls head) e.1 = true
+    · rw [ite_eq_left hb] at heq
+      have hn : c.name = e.1 := (congrArg (fun x => x.name) (Option.some.inj heq)).symm
+      have ho : c.origin = Origin.inScope := (congrArg (fun x => x.origin) (Option.some.inj heq)).symm
+      exact ⟨by rw [hn]; exact (memB_iff_mem _ _).mp hb, ho, e.2, by rw [hn]; exact he⟩
+    · rw [ite_eq_right hb] at heq
+      exact absurd heq (by simp)
+
+theorem mem_tableCandidates {cls head : String} (scope : List (String × Poly)) (exts : List External)
+    (c : Candidate) (h : c ∈ tableCandidates cls head scope exts) :
+    c.name ∈ wantedNames cls head ∧
+      (∃ e ∈ exts, e.name = c.name ∧ c.origin = Origin.published e.reference) ∧
+      ¬ c.name ∈ takenNames cls head scope := by
+  rw [tableCandidates, List.mem_filter] at h
+  rcases (mem_filterSome exts _ c).mp h.1 with ⟨e, he, heq⟩
+  by_cases hb : elemB (wantedNames cls head) e.1 = true
+  · rw [ite_eq_left hb] at heq
+    have hn : c.name = e.1 := (congrArg (fun x => x.name) (Option.some.inj heq)).symm
+    have ho : c.origin = Origin.published e.reference :=
+      (congrArg (fun x => x.origin) (Option.some.inj heq)).symm
+    exact ⟨by rw [hn]; exact (memB_iff_mem _ _).mp hb, ⟨e, he, hn.symm, ho⟩,
+      fun hmem => not_mem_of_not_elemB _ _ h.2 hmem⟩
+  · rw [ite_eq_right hb] at heq
+    exact absurd heq (by simp)
+
+theorem t0_allCandidates_names {cls head : String} (scope : List (String × Poly))
+    (exts : List External) (c : Candidate) (h : c ∈ allCandidates cls head scope exts) :
+    c.name ∈ wantedNames cls head := by
+  rw [allCandidates, unique_eq_uniqueFrom, mem_uniqueFrom] at h
+  rcases h with hnil | hmem
+  · exact absurd hnil List.not_mem_nil
+  · rw [List.mem_append] at hmem
+    rcases hmem with hs | ht
+    · exact (mem_scopeCandidates scope c hs).1
+    · exact (mem_tableCandidates scope exts c ht).1
+
+-- Thesis 0a: every candidate the pass considers carries one of the two names the
+-- convention asks for; the pass never looks up an arbitrary name.
+theorem t0_candidate_names {cls head : String} (scope : List (String × Poly))
+    (exts : List External) (c : Candidate) (h : c ∈ candidates cls head scope exts) :
+    c.name ∈ wantedNames cls head := by
+  rw [candidates_eq] at h
+  by_cases hc : List.any (allCandidates cls head scope exts)
+    (fun c => nameEq c.name (cls ++ "_" ++ head)) = true
+  · rw [ite_eq_left hc, List.mem_filter] at h
+    exact t0_allCandidates_names scope exts c h.1
+  · rw [ite_eq_right hc] at h
+    exact t0_allCandidates_names scope exts c h
+
+theorem t0_allCandidates_origin {cls head : String} (scope : List (String × Poly))
+    (exts : List External) (c : Candidate) (h : c ∈ allCandidates cls head scope exts) :
+    (∃ p : Poly, (c.name, p) ∈ scope ∧ c.origin = Origin.inScope) ∨
+      (∃ e ∈ exts, e.name = c.name ∧ c.origin = Origin.published e.reference) := by
+  rw [allCandidates, unique_eq_uniqueFrom, mem_uniqueFrom] at h
+  rcases h with hnil | hmem
+  · exact absurd hnil List.not_mem_nil
+  · rw [List.mem_append] at hmem
+    rcases hmem with hs | ht
+    · rcases mem_scopeCandidates scope c hs with ⟨_, ho, p, hp⟩
+      exact Or.inl ⟨p, hp, ho⟩
+    · exact Or.inr (mem_tableCandidates scope exts c ht).2.1
+
+
+-- Thesis 0b: a candidate's origin is the place its name came from - in scope, or the
+-- reference it was published under.  Selection never invents an origin.
+theorem t0_candidate_origin {cls head : String} (scope : List (String × Poly))
+    (exts : List External) (c : Candidate) (h : c ∈ candidates cls head scope exts) :
+    (∃ p : Poly, (c.name, p) ∈ scope ∧ c.origin = Origin.inScope) ∨
+      (∃ e ∈ exts, e.name = c.name ∧ c.origin = Origin.published e.reference) := by
+  rw [candidates_eq] at h
+  by_cases hc : List.any (allCandidates cls head scope exts)
+    (fun c => nameEq c.name (cls ++ "_" ++ head)) = true
+  · rw [ite_eq_left hc, List.mem_filter] at h
+    exact t0_allCandidates_origin scope exts c h.1
+  · rw [ite_eq_right hc] at h
+    exact t0_allCandidates_origin scope exts c h
+
+-- Thesis 1: the exact name hides the blanket one.  If any candidate carries the exact
+-- name then every candidate does, so the blanket candidate is never considered.
+theorem t1_exact_hides_blanket {cls head : String} (scope : List (String × Poly))
+    (exts : List External) (h : ∃ c ∈ candidates cls head scope exts, c.name = cls ++ "_" ++ head) :
+    ∀ c ∈ candidates cls head scope exts, c.name = cls ++ "_" ++ head := by
+  rw [candidates_eq]
+  by_cases hc : List.any (allCandidates cls head scope exts)
+    (fun c => nameEq c.name (cls ++ "_" ++ head)) = true
+  · rw [ite_eq_left hc]
+    intro c hmem
+    rw [List.mem_filter] at hmem
+    exact (nameEq_iff _ _).mp hmem.2
+  · rw [ite_eq_right hc]
+    rw [candidates_eq, ite_eq_right hc] at h
+    rcases h with ⟨c, hmem, hname⟩
+    exact absurd (List.any_eq_true.mpr ⟨c, hmem, by rw [nameEq_iff, hname]⟩) hc
+
+-- Thesis 1 (other half): with no exact name available, everything that survives carries
+-- the blanket name.
+theorem t1_blanket_only {cls head : String} (scope : List (String × Poly)) (exts : List External)
+    (h : ¬ ∃ c ∈ candidates cls head scope exts, c.name = cls ++ "_" ++ head) :
+    ∀ c ∈ candidates cls head scope exts, c.name = cls ++ "_any" := by
+  intro c hc
+  have hn := t0_candidate_names scope exts c hc
+  rw [wantedNames, List.mem_cons, List.mem_cons, List.mem_nil_iff, or_false] at hn
+  rcases hn with hn | hn
+  · exact absurd ⟨c, hc, hn⟩ h
+  · exact hn
+
+theorem t2_shadowed {cls head : String} (scope : List (String × Poly)) (exts : List External)
+    (c : Candidate) (r : Ref) (h : c ∈ allCandidates cls head scope exts)
+    (ho : c.origin = Origin.published r) : ¬ ∃ p : Poly, (c.name, p) ∈ scope := by
+  intro hex
+  rcases hex with ⟨p, hp⟩
+  rw [allCandidates, unique_eq_uniqueFrom, mem_uniqueFrom] at h
+  rcases h with hnil | hmem
+  · exact absurd hnil List.not_mem_nil
+  · rw [List.mem_append] at hmem
+    rcases hmem with hs | ht
+    · rcases mem_scopeCandidates scope c hs with ⟨_, ho', _⟩
+      exact absurd ho (by rw [ho']; exact Origin.noConfusion)
+    · rcases mem_tableCandidates scope exts c ht with ⟨hnw, _, hnot⟩
+      have hin : Candidate.mk c.name Origin.inScope ∈ scopeCandidates cls head scope := by
+        rw [scopeCandidates, unique_eq_uniqueFrom, mem_uniqueFrom, List.mem_nil_iff, false_or]
+        exact (mem_filterSome _ _ _).mpr ⟨(c.name, p), hp, by
+          by_cases hb : elemB (wantedNames cls head) c.name = true
+          · rw [ite_eq_left hb]
+          · rw [ite_eq_right hb]
+            exact absurd ((memB_iff_mem _ _).mpr hnw) hb⟩
+      exact hnot (List.mem_map.mpr ⟨_, hin, rfl⟩)
+
+-- Thesis 2 (coherence, first half): a published candidate never shares its name with an
+-- in-scope name - the table entry is dropped - so the pass cannot see two candidates for
+-- one name.
+theorem t2_published_name_shadowed {cls head : String} (scope : List (String × Poly))
+    (exts : List External) (c : Candidate) (r : Ref)
+    (h : c ∈ candidates cls head scope exts) (ho : c.origin = Origin.published r) :
+    ¬ ∃ p : Poly, (c.name, p) ∈ scope := by
+  rw [candidates_eq] at h
+  by_cases hc : List.any (allCandidates cls head scope exts)
+    (fun c => nameEq c.name (cls ++ "_" ++ head)) = true
+  · rw [ite_eq_left hc, List.mem_filter] at h
+    exact t2_shadowed scope exts c r h.1 ho
+  · rw [ite_eq_right hc] at h
+    exact t2_shadowed scope exts c r h ho
+
