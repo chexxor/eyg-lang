@@ -1,0 +1,4 @@
+# `lake build` output: compiled `.olean`/`.ilean`/`.c` artefacts and the lakefile
+# config cache, all reproducible from Theorems.lean by the toolchain pinned in
+# lean-toolchain.  lake-manifest.json stays tracked - it is the dependency lock.
+.lake/
