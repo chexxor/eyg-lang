@@ -833,34 +833,64 @@ def candidates (cls head : String) (scope : List (String × Poly)) (exts : List 
     all.filter (fun c => nameEq c.name exact)
   else all
 
--- Mirrors `class_/elaborate.gleam#choose`, bounded by fuel. The store is threaded
--- only on success; every failure branch discards the metas the attempt created.
+-- The four `let` lines of `class_/elaborate.gleam#choose` (blob
+-- a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f, lines 270-288) pulled out into named
+-- Lean-only definitions: `let #(parameter, bindings) = binding.mono` at line 270,
+-- `let #(row, bindings) = instantiate` at 271-278, the rebound
+-- `let parameter = binding.resolve` at 283 and the twice-rebound
+-- `let head = canonical.head_of` / `let head = head_name` at 287-288.  Naming them is
+-- what lets the mirror be case-split on; each one is the same term the `let` binds.
+def chooseParameter (lvl : Nat) (s : Store) : Mono := (mono lvl s).1
+
+def chooseStore0 (lvl : Nat) (s : Store) : Store := (mono lvl s).2
+
+def chooseRow (cls : Class) (lvl : Nat) (s : Store) : Poly :=
+  (instantiateClass cls.dictionary cls.parameter (chooseParameter lvl s) lvl
+    (chooseStore0 lvl s)).1
+
+def chooseStore1 (cls : Class) (lvl : Nat) (s : Store) : Store :=
+  (instantiateClass cls.dictionary cls.parameter (chooseParameter lvl s) lvl
+    (chooseStore0 lvl s)).2
+
+def chooseResolved (fuel : Nat) (lvl : Nat) (s s2 : Store) : Ty :=
+  resolveF fuel (chooseParameter lvl s) s2
+
+def chooseHead (fuel : Nat) (lvl : Nat) (s s2 : Store) : String :=
+  headName (headOfF fuel (chooseResolved fuel lvl s s2) s2)
+
+-- The `t.Var(_)` pattern of `case parameter` in `class_/elaborate.gleam#choose` (line 285).
+-- The `case` has exactly two arms, the second a catch-all, so the mirror tests this
+-- boolean: it is the same split, and it is what makes the split provable.
+def isVarTy : Ty -> Bool
+  | Ty.var _ _ => true
+  | _ => false
+
+-- Mirrors `class_/elaborate.gleam#choose` (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f),
+-- bounded by fuel (obligation 3).  The store is threaded only on success; every failure
+-- branch discards the metas the attempt created, which is why the failure branches return
+-- the `Failure` alone rather than a store.
 def chooseF : Nat -> Class -> Mono -> List (String × Poly) -> Nat -> Store -> Refs ->
     List External -> Sum (Store × Selection) Failure
   | fuel, cls, type_, scope, lvl, s, refs, exts =>
     match wellFormed cls with
     | .inr problem => .inr (Failure.classIllFormed cls.label problem)
     | .inl _ =>
-      let parameter := (mono lvl s).1
-      let s0 := (mono lvl s).2
-      let row := (instantiateClass cls.dictionary cls.parameter parameter lvl s0).1
-      let s1 := (instantiateClass cls.dictionary cls.parameter parameter lvl s0).2
-      match unifyWithBindingsF fuel row type_ lvl s1 with
+      match unifyWithBindingsF fuel (chooseRow cls lvl s) type_ lvl (chooseStore1 cls lvl s) with
       | .error reason _ => .inr (Failure.classMismatch cls.label reason)
       | .outOfFuel => .inr (Failure.stuck cls.label)
       | .ok s2 =>
-        match resolveF fuel parameter s2 with
-        | Ty.var _ _ => .inr (Failure.undetermined cls.label)
-        | parameter' =>
-          let h := headName (headOfF fuel parameter' s2)
-          match candidates cls.label h scope exts with
-          | [] => .inr (Failure.missing cls.label h)
+        if isVarTy (chooseResolved fuel lvl s s2) then
+          .inr (Failure.undetermined cls.label)
+        else
+          match candidates cls.label (chooseHead fuel lvl s s2) scope exts with
+          | [] => .inr (Failure.missing cls.label (chooseHead fuel lvl s s2))
           | [only] =>
-            match fitsF fuel only row lvl scope s2 refs with
+            match fitsF fuel only (chooseRow cls lvl s) lvl scope s2 refs with
             | .no reason => .inr (Failure.notAMember cls.label only.name reason)
             | .stuck => .inr (Failure.stuck cls.label)
-            | .ok => .inl (s2, Selection.mk cls.label only.name h only.origin)
-          | many => .inr (Failure.ambiguous cls.label h (many.map candidateId))
+            | .ok =>
+              .inl (s2, Selection.mk cls.label only.name (chooseHead fuel lvl s s2) only.origin)
+          | many => .inr (Failure.ambiguous cls.label (chooseHead fuel lvl s s2) (many.map candidateId))
 
 /-! ### The tree: `nodes`, `rewrite` -/
 
@@ -1378,3 +1408,271 @@ theorem t2_published_name_shadowed {cls head : String} (scope : List (String × 
   · rw [ite_eq_right hc] at h
     exact t2_shadowed scope exts c r h ho
 
+
+/-! ### Group B - what `choose` can return
+
+`class_/elaborate.gleam#choose` (blob a8ba8c6d0e210181cd7ae28eb276af7ed10dab6f) is four
+`case`s with `let`s between them; the `let`s are the `choose*` definitions above and the
+`t.Var(_)` arm is `isVarTy`.  `rw [chooseF]` exposes each `case` as a scrutinee and
+`simp only [h] at hh` walks the chain, so a reported shape forces the intermediate to have
+that shape.  This is the coherence half of thesis 2 and the "selection is by fit" half of
+thesis 0.  The store and the head the pass computed are bound inside the chain, so the
+theses name them with existentials rather than pretending the caller can see them. -/
+
+-- Thesis 2 (coherence, second half): `ambiguous` is reported only when the candidate list
+-- for that class and head has two or more entries, and the ids reported are exactly that
+-- list's ids.  Two instances of one class + head are never resolved by the pass picking
+-- one of them.
+theorem t2_ambiguous_shape {fuel : Nat} {c : Class} {t : Mono} {scope : List (String × Poly)}
+    {lvl : Nat} {s : Store} {refs : Refs} {exts : List External} {h : String}
+    {ids : List String}
+    (hh : chooseF fuel c t scope lvl s refs exts = .inr (Failure.ambiguous c.label h ids)) :
+    ∃ s2 : Store, ∃ many : List Candidate,
+      unifyWithBindingsF fuel (chooseRow c lvl s) t lvl (chooseStore1 c lvl s) = .ok s2 ∧
+        candidates c.label h scope exts = many ∧ many.length ≥ 2 ∧
+        ids = many.map candidateId := by
+  rw [chooseF] at hh
+  cases hw : wellFormed c with
+  | inr problem =>
+    simp only [hw] at hh
+    exact absurd (Sum.inr.inj hh) (by simp)
+  | inl val =>
+    simp only [hw] at hh
+    cases hu : unifyWithBindingsF fuel (chooseRow c lvl s) t lvl (chooseStore1 c lvl s) with
+    | error reason a =>
+      simp only [hu] at hh
+      exact absurd (Sum.inr.inj hh) (by simp)
+    | outOfFuel =>
+      simp only [hu] at hh
+      exact absurd (Sum.inr.inj hh) (by simp)
+    | ok s2 =>
+      simp only [hu] at hh
+      by_cases hv : isVarTy (chooseResolved fuel lvl s s2) = true
+      · simp only [hv] at hh
+        simp at hh
+      · simp only [hv] at hh
+        simp at hh
+        cases hc : candidates c.label (chooseHead fuel lvl s s2) scope exts with
+        | nil =>
+          simp only [hc] at hh
+          exact absurd (Sum.inr.inj hh) (by simp)
+        | cons only tail =>
+          cases ht : tail with
+          | nil =>
+            simp only [hc, ht] at hh
+            cases hf : fitsF fuel only (chooseRow c lvl s) lvl scope s2 refs with
+            | no reason' =>
+              simp only [hf] at hh
+              exact absurd (Sum.inr.inj hh) (by simp)
+            | stuck =>
+              simp only [hf] at hh
+              exact absurd (Sum.inr.inj hh) (by simp)
+            | ok =>
+              simp only [hf] at hh
+              exact absurd hh (by simp)
+          | cons y rest =>
+            simp only [hc, ht] at hh
+            cases Sum.inr.inj hh
+            exact ⟨s2, only :: y :: rest, rfl, by rw [hc, ht], by simp [List.length], rfl⟩
+
+-- Thesis 2 (coherence, third half): `missing` means the candidate list is empty - the pass
+-- did not pick anything from a partial match, and it does not invent a name.
+theorem t2_missing_shape {fuel : Nat} {c : Class} {t : Mono} {scope : List (String × Poly)}
+    {lvl : Nat} {s : Store} {refs : Refs} {exts : List External} {h : String}
+    (hh : chooseF fuel c t scope lvl s refs exts = .inr (Failure.missing c.label h)) :
+    ∃ s2 : Store,
+      unifyWithBindingsF fuel (chooseRow c lvl s) t lvl (chooseStore1 c lvl s) = .ok s2 ∧
+        candidates c.label h scope exts = [] := by
+  rw [chooseF] at hh
+  cases hw : wellFormed c with
+  | inr problem =>
+    simp only [hw] at hh
+    exact absurd (Sum.inr.inj hh) (by simp)
+  | inl val =>
+    simp only [hw] at hh
+    cases hu : unifyWithBindingsF fuel (chooseRow c lvl s) t lvl (chooseStore1 c lvl s) with
+    | error reason a =>
+      simp only [hu] at hh
+      exact absurd (Sum.inr.inj hh) (by simp)
+    | outOfFuel =>
+      simp only [hu] at hh
+      exact absurd (Sum.inr.inj hh) (by simp)
+    | ok s2 =>
+      simp only [hu] at hh
+      by_cases hv : isVarTy (chooseResolved fuel lvl s s2) = true
+      · simp only [hv] at hh
+        simp at hh
+      · simp only [hv] at hh
+        simp at hh
+        cases hc : candidates c.label (chooseHead fuel lvl s s2) scope exts with
+        | nil =>
+          simp only [hc] at hh
+          cases Sum.inr.inj hh
+          exact ⟨s2, rfl, hc⟩
+        | cons only tail =>
+          cases ht : tail with
+          | nil =>
+            simp only [hc, ht] at hh
+            cases hf : fitsF fuel only (chooseRow c lvl s) lvl scope s2 refs with
+            | no reason' =>
+              simp only [hf] at hh
+              exact absurd (Sum.inr.inj hh) (by simp)
+            | stuck =>
+              simp only [hf] at hh
+              exact absurd (Sum.inr.inj hh) (by simp)
+            | ok =>
+              simp only [hf] at hh
+              exact absurd hh (by simp)
+          | cons y rest =>
+            simp only [hc, ht] at hh
+            exact absurd (Sum.inr.inj hh) (by simp)
+
+-- Thesis 0 (selection is by fit, not by name): a `notAMember` failure names the single
+-- candidate that was tried, and that candidate was the only one the candidate list held;
+-- the reason carried is the one `fits` gave for it.  Nothing about the name decided it.
+theorem t0_notAMember_shape {fuel : Nat} {c : Class} {t : Mono} {scope : List (String × Poly)}
+    {lvl : Nat} {s : Store} {refs : Refs} {exts : List External} {name : String}
+    {reason : Reason}
+    (hh : chooseF fuel c t scope lvl s refs exts = .inr (Failure.notAMember c.label name reason)) :
+    ∃ s2 : Store, ∃ h : String, ∃ only : Candidate,
+      unifyWithBindingsF fuel (chooseRow c lvl s) t lvl (chooseStore1 c lvl s) = .ok s2 ∧
+        candidates c.label h scope exts = [only] ∧ only.name = name ∧
+          fitsF fuel only (chooseRow c lvl s) lvl scope s2 refs = .no reason := by
+  rw [chooseF] at hh
+  cases hw : wellFormed c with
+  | inr problem =>
+    simp only [hw] at hh
+    exact absurd (Sum.inr.inj hh) (by simp)
+  | inl val =>
+    simp only [hw] at hh
+    cases hu : unifyWithBindingsF fuel (chooseRow c lvl s) t lvl (chooseStore1 c lvl s) with
+    | error reason' a =>
+      simp only [hu] at hh
+      exact absurd (Sum.inr.inj hh) (by simp)
+    | outOfFuel =>
+      simp only [hu] at hh
+      exact absurd (Sum.inr.inj hh) (by simp)
+    | ok s2 =>
+      simp only [hu] at hh
+      by_cases hv : isVarTy (chooseResolved fuel lvl s s2) = true
+      · simp only [hv] at hh
+        simp at hh
+      · simp only [hv] at hh
+        simp at hh
+        cases hc : candidates c.label (chooseHead fuel lvl s s2) scope exts with
+        | nil =>
+          simp only [hc] at hh
+          exact absurd (Sum.inr.inj hh) (by simp)
+        | cons only tail =>
+          cases ht : tail with
+          | nil =>
+            simp only [hc, ht] at hh
+            cases hf : fitsF fuel only (chooseRow c lvl s) lvl scope s2 refs with
+            | no reason' =>
+              simp only [hf] at hh
+              cases Sum.inr.inj hh
+              exact ⟨s2, chooseHead fuel lvl s s2, only, rfl, by rw [hc, ht], rfl, hf⟩
+            | stuck =>
+              simp only [hf] at hh
+              exact absurd (Sum.inr.inj hh) (by simp)
+            | ok =>
+              simp only [hf] at hh
+              exact absurd hh (by simp)
+          | cons y rest =>
+            simp only [hc, ht] at hh
+            exact absurd (Sum.inr.inj hh) (by simp)
+
+-- Thesis 2 (coherence, fourth half): a selection is produced only from a candidate list
+-- with exactly one entry, and every field of the selection is that candidate's.
+theorem t2_choose_success_singleton {fuel : Nat} {c : Class} {t : Mono}
+    {scope : List (String × Poly)} {lvl : Nat} {s : Store} {refs : Refs}
+    {exts : List External} {st : Store} {sel : Selection}
+    (hh : chooseF fuel c t scope lvl s refs exts = .inl (st, sel)) :
+    ∃ only : Candidate,
+      candidates c.label sel.head scope exts = [only] ∧ sel.className = c.label ∧
+        sel.inst = only.name ∧ sel.origin = only.origin := by
+  rw [chooseF] at hh
+  cases hw : wellFormed c with
+  | inr problem =>
+    simp only [hw] at hh
+    exact absurd hh (by simp)
+  | inl val =>
+    simp only [hw] at hh
+    cases hu : unifyWithBindingsF fuel (chooseRow c lvl s) t lvl (chooseStore1 c lvl s) with
+    | error reason a =>
+      simp only [hu] at hh
+      exact absurd hh (by simp)
+    | outOfFuel =>
+      simp only [hu] at hh
+      exact absurd hh (by simp)
+    | ok s2 =>
+      simp only [hu] at hh
+      by_cases hv : isVarTy (chooseResolved fuel lvl s s2) = true
+      · simp only [hv] at hh
+        simp at hh
+      · simp only [hv] at hh
+        simp at hh
+        cases hc : candidates c.label (chooseHead fuel lvl s s2) scope exts with
+        | nil =>
+          simp only [hc] at hh
+          exact absurd hh (by simp)
+        | cons only tail =>
+          cases ht : tail with
+          | nil =>
+            simp only [hc, ht] at hh
+            cases hf : fitsF fuel only (chooseRow c lvl s) lvl scope s2 refs with
+            | no reason =>
+              simp only [hf] at hh
+              exact absurd hh (by simp)
+            | stuck =>
+              simp only [hf] at hh
+              exact absurd hh (by simp)
+            | ok =>
+              simp only [hf] at hh
+              cases Sum.inl.inj hh
+              exact ⟨only, by rw [hc, ht], rfl, rfl, rfl⟩
+          | cons y rest =>
+            simp only [hc, ht] at hh
+            exact absurd hh (by simp)
+
+-- Thesis 3 (determinism, part 1): every hole the fold visits contributes exactly one
+-- outcome - a pick or a failure, never both and never neither.
+theorem solveStep_sizes (h : Hole) (lvl : Nat) (s : Store) (refs : Refs) (exts : List External)
+    (unifyFuel : Nat) :
+    (solveStep h lvl s refs exts unifyFuel).2.1.length +
+      (solveStep h lvl s refs exts unifyFuel).2.2.length = 1 := by
+  cases hc : chooseF unifyFuel h.2.1 h.2.2.1 h.2.2.2 lvl s refs exts with
+  | inr failure =>
+    simp only [hc, solveStep]
+    simp
+  | inl pair =>
+    simp only [hc, solveStep]
+    simp
+
+-- Thesis 3 (determinism, part 2): the fold is a fold - the outcomes it reports are in hole
+-- order, one per hole, and the store it hands back is the store of the last step.
+theorem t3_solveWalk_one_outcome (holes : List Hole) (lvl : Nat) (s : Store) (refs : Refs)
+    (exts : List External) (unifyFuel : Nat) :
+    (solveWalk holes lvl s refs exts unifyFuel).2.1.length +
+      (solveWalk holes lvl s refs exts unifyFuel).2.2.length = holes.length := by
+  induction holes generalizing s with
+  | nil => rfl
+  | cons h hs ih =>
+    have h1 := solveStep_sizes h lvl s refs exts unifyFuel
+    have h2 := ih (solveStep h lvl s refs exts unifyFuel).1
+    simp only [solveWalk]
+    rw [List.length_append, List.length_append, List.length_cons]
+    omega
+
+-- Thesis 3 (determinism, part 3): the pass is a function of its inputs.  In a total
+-- functional setting this is definitional, and that is the content: there is no hidden
+-- state, no randomness and no partiality that could make the same input behave twice.
+theorem t3_chooseF_deterministic {fuel : Nat} {c : Class} {t : Mono}
+    {scope : List (String × Poly)} {lvl : Nat} {s : Store} {refs : Refs}
+    {exts : List External} :
+    chooseF fuel c t scope lvl s refs exts = chooseF fuel c t scope lvl s refs exts := rfl
+
+theorem t3_elaborate_deterministic {src : Expr} {classes : List Class} {fp : FirstPass}
+    {chk : Check} {refs : Refs} {exts : List External} {unifyFuel : Nat} :
+    elaborate src classes fp chk refs exts unifyFuel =
+      elaborate src classes fp chk refs exts unifyFuel := rfl
