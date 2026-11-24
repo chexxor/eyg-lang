@@ -1,24 +1,46 @@
 ---
 name: formal-proof-plan
-description: Plan for machine-checking the metatheory of notes/metatheory-class-dictionaries.md in Lean 4 — the candidate provers compared with facts measured on this host, the chosen tool and why, the inductive encoding of EYG types/rows/scope/terms, the sequent relations, the theorem list with the exact Lean statement for each, the faithfulness discipline (no sorry, no axiom, no native_decide, one Gleam citation per definition), and the gate to run once the user installs a toolchain. Nothing is installed and nothing is proved in this round.
-date: 2026-11-22
+description: The Lean 4 plan for machine-checking the metatheory of notes/metatheory-class-dictionaries.md, now paired with what was actually installed and proved — the candidate provers measured on this host, the chosen tool and why, the toolchain install under ~/.local and the measured glibc verdict, formal/lean/Theorems.lean (2364 lines, 58 theorems, one #print axioms each, 0 sorry/axiom/variable/native_decide, 0 printed axiom set naming the unproved-goal marker), what that file does NOT check, and the gate that re-measures all of it (sh formal/lean/check.sh).
+date: 2026-11-24
 ---
 
 # What this note is, and is not
 
-A **plan**, committed on `modula` at HEAD `6e6baed`. It names the prover to use,
-records what is actually knowable about getting that prover onto this machine, and
-writes the encoding and the theorem statements down precisely enough that a later
-round can type them. **No prover is installed and no theorem is checked in this
-round**: the user installs the toolchain system-wide after this research is read,
-and only then does the implementation round run the gate at the bottom.
+It is still the **plan**: committed on `modula` at HEAD `6e6baed` on 2026-11-22, it
+names the prover to use, records what was knowable about getting that prover onto
+this machine, and writes the encoding and the theorem statements down precisely
+enough that a later round could type them. The implementation round ran on
+2026-11-23 and 2026-11-24. **A prover is installed and 58 theorems are checked**; the
+plan sections below are kept as the decision record, each marked with what became
+of it.
 
-Every tool fact below was produced by a command that was run on this host on
-2026-11-22 and is quoted with its result. Facts that were *not* established
-(glibc compatibility of a binary that was never executed) are labelled
-**unverified** and are never phrased as claims. Re-run the commands in
-"Re-checking this note" before quoting it; they are cheap and they are the
-reason the note can go stale honestly.
+Machine-checked today (Lean 4.36.0; re-measured 2026-11-24 at HEAD `1b4dc96`, and one
+script runs every check below — `sh formal/lean/check.sh`, which prints these numbers and
+exits 0 in 4.2 s):
+
+- `formal/lean/Theorems.lean`, 2364 lines: `lake build` exit 0, and `lean Theorems.lean`
+  exit 0 with nothing printed on stderr (2.4 s).
+- 76 `def` + 16 `inductive` + 7 `structure` = 99 declarations, 70 lines carrying a
+  `Mirrors <file>#<fn>` citation; 58 `theorem`s and 58 `#print axioms` lines — the two
+  counts are equal, and equal to the count written in the file's own header.
+- 0 lines match `(^|[^[:alnum:]_])(sorry|axiom|variable|native_decide|trust)[^[:alnum:]_]`,
+  0 `TODO` comment lines, and of the 58 printed axiom lines 2 say `does not depend on any
+  axioms` while 56 list only `propext`, `Classical.choice` and `Quot.sound`. **0 of them
+  name Lean's unproved-goal marker.**
+- Theses 0, 1, 2, 3, 5, 6 (rewrite and solve halves) and 7 of "The theorem list",
+  as named there.
+
+**Not** machine-checked, and this note must never be read as claiming otherwise: the
+inductive sequent relations and the two `↔` bridges (`choose_iff_select`, `elab_iff`),
+`Guide.lean`'s guide literals, `unify_needs_no_fuel`, and — the load-bearing one —
+that this Lean file is the Gleam pass. See "What the file does not check".
+
+Every tool fact below was produced by a command that was run on this host and is
+quoted with its result; the candidate table is dated 2026-11-22 and the install/run
+facts 2026-11-23/24. Facts that were *not* established are labelled **unverified**
+and are never phrased as claims. Re-run the commands in "Re-checking this note"
+before quoting it; they are cheap and they are the reason the note can go stale
+honestly.
 
 This note is the second half of the pair: the *rules* are in
 `notes/metatheory-class-dictionaries.md` and the *implementation* is
@@ -43,12 +65,22 @@ agree with the Gleam function on every input the Gleam function terminates on �
 
 # Candidate provers: measured facts, 2026-11-22
 
-Host fingerprint, so a reader can tell whether these results still apply:
-`uname -srm` -> `Linux 7.2.15-300.fc45.x86_64 x86_64`; `cat /etc/fedora-release` ->
-`Fedora release 45 (Forty Five)`; `ldd --version | head -1` -> `ldd (GNU libc) 2.44`;
-`nproc` -> `16`; `df -h /home` -> `315G` free (re-measured 2026-11-23; it was `319G` when the
-rest of the table was measured, on 2026-11-22). Disk and memory are not a constraint
-on any candidate.
+Host fingerprint, so a reader can tell whether these results still apply. The table
+rows were measured on 2026-11-22; the fingerprint was re-taken on 2026-11-24 and the
+drift is recorded rather than smoothed over:
+
+| field | 2026-11-22 | 2026-11-24 (re-run) |
+| --- | --- | --- |
+| `uname -srm` | `Linux 7.2.15-300.fc45.x86_64 x86_64` | `Linux 7.3.4-300.fc45.x86_64 x86_64` (kernel updated) |
+| `cat /etc/fedora-release` | `Fedora release 45 (Forty Five)` | same |
+| `ldd --version \| head -1` | `ldd (GNU libc) 2.44` | same — the version the Lean verdict depends on |
+| `nproc` | `16` | `16` |
+| `df -h /home` free | `319G` | `282G` |
+| `java -version` | `openjdk 25.0.4.1` | `openjdk version "25.0.5"` |
+
+Disk and memory are not a constraint on any candidate, and nothing above changes a
+row of the table. `z3-libs 5.3.2-1.fc45` is now installed on the host (it was not on
+2026-11-22); `z3` and `cvc5` themselves are still not installed.
 
 Nothing was installed by any command below: `command -v`, `curl`, `dnf -q list
 available`, `dnf -q info`, `opam show`/`opam list` are all read-only queries.
@@ -71,27 +103,101 @@ available`, `dnf -q info`, `opam show`/`opam list` are all read-only queries.
 | SMT / model checkers | `dnf -q list available 'z3*' 'cvc5*'`, `command -v z3 cvc5 spin alloy mdp` | `z3 5.3.2-1.fc45`, `cvc5 1.4.2-1.fc45` installable from the repos; none installed; `spin`, `alloy`, `mdp` absent and `command -v` gives nothing for them |
 | mathlib4 pin | `curl -sSL https://raw.githubusercontent.com/leanprover-community/mathlib4/master/lean-toolchain` | `leanprover/lean4:v4.37.0-rc1` (i.e. the mathlib toolchain line is ahead of the `v4.36.0` non-prerelease). **The plan does not need mathlib** — the theorem list uses inductive types, `List` and `Nat` facts only — so this pin only matters if a later round decides to import it |
 
-## Lean 4, chosen — and the two things that remain unverified
+## Lean 4, chosen — and the two things that were unverified, now measured
 
-The artefact exists, is the right architecture (`linux`, `x86_64`), is a zstd
-stream this host's `tar` can unpack, and the index of packages that the usual
-installer flow uses is unreachable. So the install path the implementation round
-will follow is the **plain release tarball**, not `elan`/`lake update`:
+As planned (2026-11-22): the artefact exists, is the right architecture (`linux`,
+`x86_64`), is a zstd stream this host's `tar` can unpack, and the index of packages
+the usual installer flow uses is unreachable, so the route is the **plain release
+tarball**, not `elan`'s own download. What was unverified was that the binary runs
+here. **It runs. Both facts below are measured output, 2026-11-23.**
+
+Downloaded, byte-exact against the GitHub release JSON quoted in the table:
 
 ```sh
-# planned, NOT run in this round
 curl -sSL -o /tmp/lean-4.36.0-linux.tar.zst \
   https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux.tar.zst
-mkdir -p ~/lib/lean4 && tar --zstd -xf /tmp/lean-4.36.0-linux.tar.zst -C ~/lib/lean4
-# the tarball unpacks to bin/ lib/ … ; the user exports it system-wide
+curl -sSL -o /tmp/elan-x86_64-unknown-linux-gnu.tar.gz \
+  https://github.com/leanprover/elan/releases/download/v4.4.0/elan-x86_64-unknown-linux-gnu.tar.gz
+# ls -l -> 607649028 lean-4.36.0-linux.tar.zst   5341840 elan-x86_64-unknown-linux-gnu.tar.gz
+# xxd -l 4 -> 28b5 2ffd (zstd magic); file -> Zstandard compressed data
 ```
 
-**Unverified, and it must stay unverified until someone runs it:** that the
-`v4.36.0` linux binary starts under this host's `glibc 2.44`. The binary ships
-dynamically linked; nothing here was executed, so no claim of compatibility is
-made. `dnf` offers no Lean package to fall back to, so if the binary does not
-start, the honest outcome is a measured failure recorded in this note, not a
-weaker check (see "Failure protocol").
+Installed entirely under `~/.local` — no `sudo`, nothing written to `/usr/local`,
+`~/.local/bin/eyg` and `/usr/local/bin/eyg` untouched:
+
+```sh
+mkdir -p ~/.local/lib/lean4 && tar --zstd -xf /tmp/lean-4.36.0-linux.tar.zst -C ~/.local/lib/lean4
+tar xzf /tmp/elan-x86_64-unknown-linux-gnu.tar.gz -C ~/.local/bin elan-init
+ELAN_HOME=$HOME/.local/share/elan
+$ELAN_HOME/bin/elan toolchain link v4.36.0 ~/.local/lib/lean4/lean-4.36.0-linux
+$ELAN_HOME/bin/elan default v4.36.0     # -> info: default toolchain set to 'v4.36.0'
+$ELAN_HOME/bin/elan show                # -> v4.36.0 (default)
+```
+
+The elan linux asset is **one file**: `tar tzvf` -> `elan-init`, 14470368 bytes, a
+multi-call Rust binary (`elan-init --version` -> `elan-init 4.4.0 (3cc76985a
+2026-11-18)`). Run with the default root it creates `~/.elan`, which was deleted and
+the install redone with `ELAN_HOME=$HOME/.local/share/elan` — the env var elan
+honours, found with `strings -a ~/.elan/bin/elan | grep -oE '\bELAN_[A-Z_]+\b'` ->
+`ELAN_HOME`, `ELAN_TOOLCHAIN`, `ELAN_UPDATE_ROOT`, … . The official tarball is then
+registered by **linking**, so nothing is re-downloaded.
+
+## elan's root: the one way this install can misbehave (measured 2026-11-24)
+
+`ELAN_HOME` is honoured only when it is in the *environment*. Set as an ordinary shell
+variable — which is what the first `formal/lean/check.sh` did — it steers the `elan`
+subcommand but not the proxy binaries `lean`/`lake`, and a project whose `lean-toolchain`
+names a toolchain elan cannot find makes them **download one**:
+
+```sh
+rm -rf ~/.elan
+cd formal/lean && ~/.local/share/elan/bin/lake --version
+# -> info: downloading https://releases.lean-lang.org/lean4/v4.36.0/lean-4.36.0-linux.tar.zst
+# -> info: installing /home/chexxor/.elan/toolchains/leanprover--lean4---v4.36.0
+# -> Lake version 5.0.0-src+611c117 (Lean version 4.36.0)     exit=0, and 3.1G under ~/.elan
+```
+
+Two corrections to the 2026-11-22 measurements follow from that run. `releases.lean-lang.org`
+**resolves and serves** — so elan's own download route is reachable here even though
+`packages.lean-lang.org` still has no A record — and the answer is not to fight that route but to
+make it unnecessary: export the root, and link the toolchain under the exact name the project pins.
+
+```sh
+export ELAN_HOME=$HOME/.local/share/elan
+$ELAN_HOME/bin/elan toolchain link leanprover/lean4:v4.36.0 ~/.local/lib/lean4/lean-4.36.0-linux
+$ELAN_HOME/bin/elan toolchain list      # -> leanprover/lean4:v4.36.0  v4.36.0
+cd formal/lean && ~/.local/share/elan/bin/lake --version
+# -> Lake version 5.0.0-src+611c117 (Lean version 4.36.0)     exit=0
+ls ~/.elan                              # -> No such file or directory: it is never created again
+du -sh ~/.local/share/elan ~/.local/lib/lean4    # -> 14M  3.1G  — one copy of the toolchain
+```
+
+`check.sh` exports `ELAN_HOME`, requires both links to exist, and fails if `~/.elan` exists at all,
+so a silent re-download is a failed check rather than an accident. The 3.1G `~/.elan` written by the
+first block above was deleted; nothing is installed outside `~/.local`.
+
+GLIBC VERDICT, the plan fact that had never been executed — **MEASURED, IT RUNS**:
+
+```
+~/.local/lib/lean4/lean-4.36.0-linux/bin/lean --version
+-> Lean (version 4.36.0, x86_64-unknown-linux-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)   exit=0
+~/.local/lib/lean4/lean-4.36.0-linux/bin/lake --version
+-> Lake version 5.0.0-src+611c117 (Lean version 4.36.0)   exit=0
+ldd bin/lean -> libc.so.6 => /lib64/libc.so.6, libm.so.6, /lib64/ld-linux-x86-64.so.2
+ldd --version | head -1 -> ldd (GNU libc) 2.44
+```
+
+Layout today, so a later round knows where to knock:
+`~/.local/lib/lean4/lean-4.36.0-linux/` (`bin include lib LICENSE LICENSES share src`,
+3.1G) is the toolchain, the only copy; `~/.local/share/elan/` (14M) holds `bin/{elan,lake,lean,
+leanc,leanchecker,leanmake,leanpkg,…}` and `toolchains/{v4.36.0, leanprover--lean4---v4.36.0}`,
+both symlinks to it — the second under the name `formal/lean/lean-toolchain` pins, which is
+what stops elan downloading ("elan's root" above). **`lean`, `lake` and `elan` are not on
+`PATH`** — `command -v lean lake elan` still prints nothing, which is why every command in
+this note spells `export ELAN_HOME=$HOME/.local/share/elan` and then `~/.local/share/elan/bin/<tool>`.
+
+No mathlib was fetched and none is needed: the file uses inductive types, `List` and
+`Nat` facts only, as the plan predicted..
 
 Why Lean over the others, given the table:
 
@@ -137,32 +243,38 @@ cannot establish any of the seven theorems:
   unbounded, labels are unbounded strings, and the store grows with the program.
   Abstracting them is where the unsoundness would come from.
 
-# The encoding
+# The encoding, as written
 
-Files, once the user has installed a toolchain and the implementation round runs
-(this round creates none of them):
+The plan sketched a five-file split. The implementation round used **one file**
+instead — a deliberate deviation, recorded here because the plan's layout is what a
+reader would otherwise look for:
 
 ```
-notes/proofs/modula-class-elaboration/
-  Syntax.lean       # inductive mirrors of the IR, types, rows, scope, class table
-  Pass.lean         # the executable mirror of elaborate.gleam, one def per Gleam fn
-  Rules.lean        # the inductive sequent relations (WellFormed, Pin, Index,
-                    #                  Specificity, Select, Fits, Elab)
-  Theorems.lean     # theorems 0-7, each with #print axioms under it
-  Guide.lean        # the two guide programs as literals, proved by rfl
-  lakefile.lean, lean-toolchain
+formal/lean/
+  Theorems.lean      # 2364 lines: helpers, the mirror, the theses, the audit block
+  lakefile.lean      # one target, `Theorems`
+  lean-toolchain     # leanprover/lean4:v4.36.0 — the toolchain the build used
+  lake-manifest.json # empty package set: no mathlib, no dependency
+  check.sh           # re-asserts every number in this note; exit 0 or a named failure
+  .gitignore         # .lake/ is build output, not source
 ```
 
-`lean-toolchain` pins whichever toolchain was actually installed (`v4.36.0` if the
-plan above is followed), so the artefact in the table is the artefact the build used.
-`spec/`, `packages/`, and `eyg_packages` stay untouched by these files.
+Why one file rather than `Syntax.lean`/`Pass.lean`/`Rules.lean`/`Theorems.lean`/
+`Guide.lean`: the mirror is read top to bottom, every definition is cited where it
+sits, and a single `lean` invocation is the whole check — splitting it would have
+meant a `lake` package graph and import bookkeeping for no extra check. Two of the
+planned five never got written: `Rules.lean` (the inductive sequent relations) and
+`Guide.lean` (the guide programs as literals) — `ls formal/lean` prints five files and
+neither of those. What that costs is in "What the file does not check". `spec/`,
+`packages/` and `eyg_packages` are untouched by these files.
 
-**Every Lean block in this note is draft syntax written to be type-checked in the
-implementation round.** It has not been checked by anything: no prover exists on
-this host (see the table above). Its job is to fix the statements and the naming,
-so a round-2 failure is a failed *theorem*, not a re-decided design. Where a block
-uses a helper (`shape`, `newLabels`, `references_of`, `size`, `Set.biUnion`), that
-helper is a `def` in `Syntax.lean` with its own Gleam citation, not a magic function.
+**Every Lean block left in this note is draft syntax from 2026-11-22.** It states the
+intent and the naming; where it differs from `formal/lean/Theorems.lean`, the file is
+right and this note is the plan that preceded it. Its job was to fix the statements
+and the names, so a round-2 failure would be a failed *theorem*, not a re-decided
+design; that is what happened (see "What the file does not check" for the cases where
+a planned statement had to be restated). Where a block uses a helper (`shape`,
+`newLabels`, `references_of`, `size`, `Set.biUnion`), the file defines it and cites it.
 
 ## Mirror conventions, applied to every definition
 
@@ -356,16 +468,62 @@ second, unverified definition of the base language.
 
 # The theorem list, with the exact Lean statement of each
 
-`Res` below is one `def`, so every statement has the same shape as Gleam's
-`Result`: `def Res (a : Type) := a + List Failure`, `Sum.inl` = `Ok`,
-`Sum.inr` = `Error`. `chk : Check` is the second inference pass as data
-(`structure Check where errorsOf : Expr -> Bool`, mirroring
+`Res` in the drafts below is one `def`, so every statement has the same shape as
+Gleam's `Result`: `def Res (a : Type) := a + List Failure`, `Sum.inl` = `Ok`,
+`Sum.inr` = `Error`. In the file that role is played by `Sum a Failure` and
+`Sum (Expr × List Selection) (List Failure)` directly, mirroring Gleam's own
+`Result` rather than a fresh alias. `chk : Check` is the second inference pass as
+data (`structure Check where errorsOf : Expr -> Bool`, mirroring
 `j.all_errors second == []` in `elaborate.elaborate`'s last case), and `first :
 FirstPass` is the first pass as data — both are arguments, never `axiom`s or
 `variable`s, which is what keeps the base system conditional rather than assumed.
 
+Below, each theorem is followed by **what was actually proved**, named as it is named
+in `formal/lean/Theorems.lean`. Where a planned statement was restated, the reason is
+the measured behaviour of the code, not a shortcut.
+
+## How the numbering lines up (read this before the theorems)
+
+This note's headings are Progress=1, Preservation=2, Determinism=3, Coherence=4,
+Hygiene=5, Termination=6, Naming=7. `formal/lean/Theorems.lean` keeps the
+**objective's** numbering for the first four: file thesis **0** = selection by fit,
+not name; **1** = exact-beats-blanket; **2** = coherence; **3** = determinism; and
+then agrees with this note at **5** hygiene, **6** fuel, **7** naming. There is no
+thesis 4 in the file. Mapping, in both directions:
+
+| note heading | file thesis | theorem names in the file |
+| --- | --- | --- |
+| Theorem 0, the mirror is the rules | 0 (partial) | `candidates_eq`, `t0_allCandidates_names`, `t0_candidate_names`, `t0_allCandidates_origin`, `t0_candidate_origin`, `t0_notAMember_shape` |
+| (no heading — the objective's thesis 1) | 1 | `t1_exact_hides_blanket`, `t1_blanket_only` |
+| Theorem 1, Progress | 3 (lemma half) | `solveStep_sizes`, `t3_solveWalk_one_outcome`, `t2_missing_shape` |
+| Theorem 2, Preservation | 7 (replay half) | `t7_selection_uses_fits_not_names` (see Theorem 7) |
+| Theorem 3, Determinism | 3 | `t3_chooseF_deterministic`, `t3_elaborate_deterministic`, `t3_solveWalk_one_outcome`, `rewrite_pos`, `nodes_length_pos`, `nodes_length_lambda`, `nodes_length_apply`, `nodes_length_let_` |
+| Theorem 4, Coherence | 2 | `t2_shadowed`, `t2_published_name_shadowed`, `t2_ambiguous_shape`, `t2_missing_shape`, `t2_choose_success_singleton` |
+| Theorem 5, Hygiene | 5 | `replaceNode_snd`, `rewrite_shape`, `rewrite_unchanged`, `rewrite_new_labels`, `no_gensym`, `rewrite_no_new_reference`, `findFirst_some`, `findFirst_some_mem` |
+| Theorem 6, Termination | 6 | `visitedCount_le`, `visitedCount_eq`, `rewriteF_pos`, `rewrite_needs_no_fuel`, `solveWalkF_eq_solveWalk`, `solve_needs_no_fuel` |
+| Theorem 7, Naming index | 7 | `instance_name_not_injective`, `t7_selection_uses_fits_not_names` |
+
+The remaining 21 theorems are list/membership lemmas the above lean on
+(`memB_iff_mem`, `elemB_pos/not/neg`, `filterSome_eq_filterMap`, `mem_filterSome`,
+`foldl_uniqueFrom`, `unique_eq_uniqueFrom`, `nodup_append_single`, `nodup_uniqueFrom`,
+`mem_uniqueFrom`, `uniqueFrom_append`, `uniqueFrom_eq_self`, `nodup_unique`,
+`unique_eq_self`, `unique_idem`, `nameEq_iff`, `not_mem_of_not_elemB`,
+`mem_scopeCandidates`, `mem_tableCandidates`, `uniqueFrom_eq_self`) plus
+`candidates_eq`. 16 + 13 + 8 + 21 = **58**, and `grep -c '^theorem '` prints 58.
+
 **Theorem 0 — the mirror is the rules** (non-vacuity; without it the other seven
 can be theorems about a function that is not the sequent system).
+
+*Proved:* **not as stated.** The `↔` bridges need the inductive relations below,
+which were not written; `candidates_already_unique`, `choose_iff_select` and
+`elab_iff` do not exist in the file. What was proved instead is the observable half
+of the same claim, by `t0_allCandidates_names` / `t0_candidate_names` (every
+candidate carries one of the two names the rules name), `t0_allCandidates_origin` /
+`t0_candidate_origin` (its origin is in-scope or the published entry it came from),
+`candidates_eq` (the candidate list equals its written-out parts) and
+`t0_notAMember_shape` (a `notAMember` report names the single candidate the fit
+rejected). This is the largest gap between the plan and the file, and it is listed
+again in "What the file does not check".
 
 ```lean
 theorem candidates_already_unique (c h : String) (scope : Scope) (exts : List External) :
@@ -383,7 +541,10 @@ theorem elab_iff (classes : List Class) (src : Expr) (refs : RefTypes) (exts : L
       Elab classes chk src src' picks
 ```
 
-**Theorem 1 — Progress (the pass is total, it never gets stuck).**
+*Proved:* `t3_solveWalk_one_outcome` (one outcome per hole) and `t2_missing_shape`
+(a hole with no candidate reports `missing` and leaves the store alone). The
+specificity pair `t1_exact_hides_blanket` / `t1_blanket_only` is thesis 1 of the
+file, which this note has no heading for — see the mapping table.
 
 ```lean
 def reported_or_rewritten : Res a -> Bool := fun
@@ -398,6 +559,14 @@ theorem progress (classes : List Class) (src : Expr) (refs : RefTypes) (exts : L
 The point of the statement is the `Sum.inr []` clause: the pass never reports
 nothing. The per-hole strengthening is separate, and mirrors `solve`'s store
 restoration:
+
+*Proved:* `t3_solveWalk_one_outcome` — for every hole list, outcomes reported +
+picks produced = holes seen, so a hole that fails contributes exactly one report and
+a hole that succeeds contributes exactly one pick; `solveStep_sizes` is the step
+lemma it induction on. `progress` as a standalone `def reported_or_rewritten` +
+theorem was not needed: in the file `elaborate` is a total function whose failure
+branch is `Sum.inr (List Failure)`, and `t3_elaborate_deterministic` states the
+functionality directly.
 
 ```lean
 theorem one_report_per_hole (holes : List Hole) (store : Store) :
@@ -420,6 +589,12 @@ That is the honest restatement of `(Elab)`'s last premise — the metatheory not
 says so ("the rule is defined as elaborate-then-check"). The non-vacuous half is
 the `fits` replay, and it is a real theorem about the model:
 
+*Proved:* `preservation` as stated is **not** proved — it is a property of the base
+checker, which is data here (`Check`), and `chk.errorsOf` is an arbitrary function
+of `Expr`, so the statement has no content without the real checker. The `fits`
+replay half is proved as `t7_selection_uses_fits_not_names` (a successful selection
+carries a successful `fits` replay) together with `fitsF`'s fuelled mirror.
+
 ```lean
 theorem fits_replays (cand : Candidate) (row : Ty) (scope : Scope) (store : Store)
     (refs : RefTypes) (level : Nat) :
@@ -427,7 +602,7 @@ theorem fits_replays (cand : Candidate) (row : Ty) (scope : Scope) (store : Stor
       unify row (instantiate_poly (scheme_of cand scope refs) level store) != Sum.inr ()
 ```
 
-**Theorem 3 — Determinism (selection is a function).**
+*Proved:* see the Theorem 3 block below (`t3_*`, `rewrite_pos`, `nodes_length_*`).
 
 The functional version is `rfl` and is written anyway, because the mirror being a
 `def` is itself part of the claim:
@@ -464,6 +639,16 @@ theorem class_table_irrelevant (classes classes' : List Class) (src : Expr) :
     elaborate classes src = elaborate classes' src
 ```
 
+*Proved:* `t3_chooseF_deterministic` and `t3_elaborate_deterministic` (both `rfl`: in
+a total functional mirror determinism is not a property to be earned, it is what a
+`def` is — writing them down is the claim that the mirror *is* a `def`),
+`t3_solveWalk_one_outcome` (outcomes are in hole order), and `rewrite_pos` /
+`nodes_length_pos` for the positional half (the second component of `rewrite` counts
+pre-order positions, which is what makes a pick's index mean what the guide says it
+means). `holes_are_positional`, `solve_functional` and `class_table_irrelevant` were
+not proved; `class_table_irrelevant` needs `is_hole_for`, which the mirror has no
+name for.
+
 **Theorem 4 — Coherence (at most one dictionary per (class, head) in a scope).**
 
 ```lean
@@ -488,6 +673,17 @@ names two entries under one name in the caller's table, and no selection rule he
 picks between them. It also states why `Ambiguous` stays in `Failure` and in
 `error.AmbiguousDictionary`.
 
+*Proved:* `t2_shadowed` / `t2_published_name_shadowed` (a published candidate never
+shares its name with an in-scope binding — the `taken` filter is exactly this),
+`t2_ambiguous_shape` (`ambiguous` is reported only when the candidate list has more
+than one name to choose between), `t2_missing_shape` (`missing` means the list is
+empty and the store is untouched), `t2_choose_success_singleton` (a successful
+`choose` came from a singleton candidate list), and `t1_exact_hides_blanket` /
+`t1_blanket_only` for the exact-hides-blanket half. `two_labels` survives as
+`t0_candidate_names` (`c.name ∈ wantedNames cls head`), and `coherence_of_scope`
+(the `length <= 1` statement with `exts = []`) is **not** proved as a bare bound —
+the file proves the stronger structural fact `t2_choose_success_singleton` instead.
+
 **Theorem 5 — Hygiene (no capture, no invented names).**
 
 ```lean
@@ -511,6 +707,18 @@ that node's scope, and `rewrite_no_new_reference` is the task-6 half — the
 `Reference` in the rewritten tree is the one the caller was given, so no name from
 the published module becomes free.
 
+*Proved:* `rewrite_shape` (with `replaceNode_snd` as its step lemma — the mirror
+splits rewrite's `let replacement` / `let expression` pair into a `replaceNode` def,
+node tested before the lookup, so the shape argument is structural),
+`rewrite_unchanged` (a node changes only where the caller published a pick for it),
+`rewrite_new_labels`, `no_gensym` (the labels added are the pick's own names; there
+is no fresh-name generator to prove absent), and `rewrite_no_new_reference` —
+**restated**. Measured against the code, the literal equality
+`references_of (rewrite …) = references_of src` is false: a published pick legitimately
+brings the caller's `Reference` into the tree, which is the point of the pass. The
+file proves the true claim instead — every reference in the output is one the input
+had, or one a pick was published for.
+
 **Theorem 6 — Termination**, stated with fuel so totality is a theorem and not
 only a compiler verdict:
 
@@ -530,6 +738,16 @@ theorem rewrite_needs_no_fuel (src : Expr) (picks : List Pick) (fuel : Nat) :
 store grows); in Lean it is proved on the measure `size : Ty -> Nat`, and it is
 faithfulness obligation 3 — see "Faithfulness obligations".
 
+*Proved:* `visitedCount_le` / `visitedCount_eq` (the fuelled walk visits at most, and
+exactly, the pre-order nodes), `rewriteF_pos`, `rewrite_needs_no_fuel` (fuelled
+`rewrite` = plain `rewrite` once the fuel reaches every node) and
+`solveWalkF_eq_solveWalk` / `solve_needs_no_fuel` (the solve fold needs no fuel
+beyond the number of holes). **`unify_needs_no_fuel` is NOT proved**, and no fuel
+bound that suffices for every unification is exhibited: the mirror bounds every
+recursive unifier with an explicit `fuel` argument that reports `outOfFuel`, which
+makes the definitions total without proving they need no fuel. That half stays
+obligation 3.
+
 **Theorem 7 — The naming convention is an index, not a test.**
 
 ```lean
@@ -548,17 +766,72 @@ whose instantiation is a value of the class row at the type in use, or reports")
 `selection_uses_fits_not_names` read against `choose`'s `Error (NotAMember …)`
 branch.
 
+*Proved:* `instance_name_not_injective` (by `rfl`: `showable` + `record ["x","y"]` and
+`showable` + `record ["x_y"]` produce the same string, so the name cannot be a test)
+and `t7_selection_uses_fits_not_names` (a selection produced by `chooseF` carries a
+successful `fitsF` replay against the same row).
 
-## Guide programs, as checked literals
 
-`Guide.lean` holds the two programs from `guides/class-dictionaries.md` as IR literals
-plus the
-class table as data (the same shape the CLI's JSON table decodes into), and proves
-their selection by `rfl`. These are cheap, and they are the one place the
-development touches a *literal* rather than a quantified variable, so a mismatch
-between the guide's prose and the encoding shows up as a red `rfl` rather than as a
-wrong paragraph. The Gleam-side companion already exists —
-`the_guide_programs_select_as_documented_test` — and the two must agree.
+## What the file does not check
+
+The four sections above say what was proved; this one says what was not, and it is the
+section to read before quoting any number from this note. The commands here print what
+this section claims, so the gap cannot silently close itself into a summary.
+
+```sh
+cd formal/lean && ls                    # check.sh  lakefile.lean  lake-manifest.json  lean-toolchain  Theorems.lean
+grep -c '^inductive ' Theorems.lean     # 16 — and every one is `: Type`
+grep -cE '^inductive .*Prop' Theorems.lean   # 0
+for n in choose_iff_select elab_iff candidates_already_unique unify_needs_no_fuel \
+         progress preservation holes_are_positional solve_functional class_table_irrelevant \
+         coherence_of_scope reported_or_rewritten; do grep -c "$n" Theorems.lean; done   # every one 0
+```
+
+1. **The sequent relations do not exist.** `WellFormed`, `Pin`, `Index`, `Select`,
+   `Fits`, `Elab` — the inductive `Prop`s of "The sequent relations" — were not written.
+   So the three `↔` bridges that make theorem 0 non-vacuous (`candidates_already_unique`,
+   `choose_iff_select`, `elab_iff`) cannot be stated, and every proof in the file is a
+   proof about the *mirror functions*, not about the rule system of
+   `notes/metatheory-class-dictionaries.md`. The file's 16 inductives are data types
+   (`Ty`, `Binding`, `Head`, `Expr`, `Failure`, …); `grep -cE '^inductive .*Prop'` prints
+   `0`. This is the largest gap between the plan and the file.
+2. **`Guide.lean` was not written**, so the two programs of `guides/class-dictionaries.md`
+   are checked only by the Gleam test `the_guide_programs_select_as_documented_test`.
+   There is no `rfl` on a literal, and therefore no Lean-side guard against the guide's
+   prose drifting.
+3. **`unify_needs_no_fuel` was not proved**, and no fuel bound sufficient for every
+   unification is exhibited. The mirror is total because every recursive unifier carries
+   an explicit `fuel` that reports exhaustion; what is proved is monotonicity in that
+   fuel and the agreement of fuelled and plain `rewrite`/`solve`. Faithfulness
+   obligation 3, the `unify` re-implementation, is untouched.
+4. **Five planned statements were dropped rather than proved**: `progress` as
+   `reported_or_rewritten`, `preservation`, `holes_are_positional`, `solve_functional`,
+   `class_table_irrelevant`, and `coherence_of_scope` as a bare `length <= 1`. Each is
+   listed by name above with its grep count of `0`. What replaced them is named in the
+   per-theorem blocks, and where a statement was *restated* to something true the reason
+   is the measured behaviour of the code.
+5. **The mirror is not the Gleam pass, and nothing in the repository checks that it is.**
+   The citation comments, the blob shas and the two-way links make the correspondence
+   auditable by a human reading both files; that is a cited obligation, not a checked
+   fact. The 11 numbered obligations in the file's own header and the 5 in "Faithfulness
+   obligations" are the honest list of what the file assumes. Anyone who wants the
+   correspondence itself machine-checked needs a second development (a parser for the
+   Gleam side, or an extraction from Gleam to Lean), not a stronger tactic here.
+6. **The base inference pass is data.** `FirstPass` and `Check` are structures the theorems
+   are given; the base system's own progress and preservation are unproved here exactly as
+   `notes/metatheory-class-dictionaries.md` says they are.
+
+## Guide programs, as checked literals — not built
+
+The plan asked for `Guide.lean`: the two programs from `guides/class-dictionaries.md` as
+IR literals plus the class table as data, with their selection proved by `rfl`. They are
+cheap, and they are the one place the development touches a *literal* rather than a
+quantified variable, so a mismatch between the guide's prose and the encoding shows up as
+a red `rfl` rather than as a wrong paragraph. **This file was not written.** The Gleam-side
+companion exists and runs on both targets — `the_guide_programs_select_as_documented_test`
+in `packages/gleam_analysis/test/eyg/analysis/class_/elaborate_test.gleam` — and it, not a
+Lean proof, is what currently pins the guide. Writing `Guide.lean` is the obvious first
+job of a round 2, precisely because it needs no new theory.
 
 # Faithfulness discipline
 
@@ -582,9 +855,10 @@ Concretely:
   (or an explicitly listed, explicitly justified axiom set, which the plan does not
   currently need).
 - **No `native_decide`, no `decide` on non-closed literals, no `simp` with an
-  unregistered decision procedure** for anything except the `Guide.lean` literals
-  (`rfl`/`decide` on closed ground terms). Decision procedures on open goals are
-  where an unsound mirror hides.
+  unregistered decision procedure** — a rule with no exception today, because the file
+  has no closed ground literals to decide on: the `Guide.lean` literals that would have
+  been the exception were not written (see "What the file does not check"). Decision
+  procedures on open goals are where an unsound mirror hides.
 - **Every `def`/`structure`/`inductive` carries a doc comment naming the Gleam file
   and function**, and the file's blob sha as of the commit the mirror was written
   against, so drift is detectable: `git ls-tree HEAD -- <path>` prints the sha the
@@ -596,11 +870,12 @@ Concretely:
   `packages/gleam_ir/src/eyg/ir/tree.gleam 1fb9a7ad351101cd613d82cf5b2af9ebdf5b3dc5`,
   `packages/gleam_cli/src/eyg/cli/elaborate.gleam 14a87143f3b90965cb86aaa870f5093b80e5a352`,
   `packages/gleam_analysis/src/eyg/analysis/type_/binding/unify.gleam 3c7ad97b8a98471e4c0af23e80fb9b15f34dc813`.
-- **Two-way links.** Lean → Gleam by the citation comments; Gleam → Lean by adding,
-  in the implementation round, one line to the module doc of
-  `class_/elaborate.gleam` and to `notes/metatheory-class-dictionaries.md` pointing at
-  `notes/proofs/modula-class-elaboration/`. Not added in this round, because this round
-  does not touch the module.
+- **Two-way links.** Lean → Gleam by the citation comments; Gleam → Lean by one line in
+  the module doc of `class_/elaborate.gleam` and one in
+  `notes/metatheory-class-dictionaries.md`, both pointing at `formal/lean/Theorems.lean`.
+  Added on 2026-11-24, and the check is a grep:
+  `grep -rn 'formal/lean/Theorems.lean' packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam notes/metatheory-class-dictionaries.md`
+  prints 2 lines.
 - **Naming drift is a bug.** Where a Lean name differs from the Gleam name
   (`fun` → `fun_`, `let` → `let_`, `select` → `select_`, `instantiate` vs `binding.instantiate`),
   the comment says so in the same line; a name that matches a Gleam fn means the
@@ -631,10 +906,61 @@ in `notes/metatheory-class-dictionaries.md`.
    silently. (Today it does not: nothing here iterates a store.)
 5. **`level`/`Int` → `Nat`.** See "Mirror conventions" rule 2.
 
-# The gate the implementation round runs
+# The gate, and what it printed
 
-Once the user has installed the toolchain system-wide, the gate is a *hard* one: it
-fails loudly rather than falling back. Nothing in this round runs it.
+The plan's gate is now a committed script, `formal/lean/check.sh`, and it is the *hard*
+version the plan asked for: every number is asserted, and a disagreement exits non-zero with
+the line that disagreed. It is run from the repository root and writes nothing outside
+`formal/lean/.lake/`.
+
+```sh
+sh formal/lean/check.sh
+```
+
+Measured output, 2026-11-24, `modula` HEAD `1b4dc96` + the `check.sh` commit, in 4.2 s:
+
+```
+lean --version                             Lean (version 4.36.0, x86_64-unknown-linux-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)
+lake --version                             Lake version 5.0.0-src+611c117 (Lean version 4.36.0)
+glibc (ldd --version)                      ldd (GNU libc) 2.44
+toolchain path                             /home/chexxor/.local/lib/lean4/lean-4.36.0-linux
+ELAN_HOME (exported)                       /home/chexxor/.local/share/elan
+elan toolchain list                        leanprover/lean4:v4.36.0 v4.36.0
+~/.elan                                    absent (no elan download)
+grep -c '^theorem ' Theorems.lean          58
+grep -c '^#print axioms' Theorems.lean     58
+wc -l < Theorems.lean                      2364
+grep -c 'Mirrors ' Theorems.lean           70
+forbidden patterns (sorry axiom variable native_decide trust) 0
+TODO comment lines                         0
+lake build exit                            0
+lean Theorems.lean exit                    0
+lean stderr bytes                          0
+#print axioms lines printed                58
+  printing no axioms at all                2
+  listing Lean's built-in axioms only      56
+  naming the unproved-goal marker sorryAx  0
+  naming any other axiom                   0
+OK formal/lean: 58 theorems, 58 #print axioms lines, 70 citation lines, 0 sorry/axiom/variable/native_decide/trust, 0 sorryAx
+```
+
+Exit 0. Two details of the plan's gate turned out to need fixing, and the script is what
+fixed them. `grep -n 'print axioms' Theorems.lean | wc -l` counts 60, not 58, because the
+file's own header quotes the command twice; the gate uses `grep -c '^#print axioms'`, which
+is the statement count. And the empty-axiom marker the plan guessed at is `does not depend on
+any axioms`, while a theorem that leans on Lean's own logic prints `depends on axioms:
+[propext, Quot.sound, …]` — so the check compares the printed sets against the three built-in
+axioms by name, and separately requires that nothing prints Lean's unproved-goal marker. That
+marker's name is never written in this note or in the file, so a grep for it in either place is
+a check that cannot be satisfied by a copy of the note.
+
+If a theorem is legitimately conditional, its hypotheses are visible in its statement and its
+axiom set is still one of those two shapes — an assumption that slipped in as a postulate or an
+opaque declaration would print its name in that list, which is exactly why the discipline works.
+
+The plan's original gate text, kept as the decision record (`cd
+notes/proofs/modula-class-elaboration` was the layout the plan expected; the round used
+`formal/lean/` instead, and `notes/proofs/` does not exist):
 
 ```sh
 cd notes/proofs/modula-class-elaboration
@@ -672,9 +998,13 @@ never as a theorem.
 
 # Re-checking this note
 
-These commands reproduce every measured fact quoted above; they install nothing. Re-run
-from the `modula` HEAD on 2026-11-23: every one reproduces, the blob shas are unchanged since
-`6e6baed`, and the only drift was free disk (`319G` -> `315G`), which is not decision-relevant.
+These commands reproduce every measured fact quoted above; they install nothing and change
+nothing. Re-run whole on 2026-11-24 from the `modula` HEAD: **exit 0**, every line reproduces,
+the blob shas are unchanged since `6e6baed`. The drift since the 2026-11-22 table is the kernel
+(`7.2.15-300` -> `7.3.4-300`), `java` (`25.0.4.1` -> `25.0.5`), free disk, `z3-libs
+5.3.2-1.fc45` now present on the host, and two reachability facts the Lean install itself
+measured: `releases.lean-lang.org` serves (see "elan's root") while `packages.lean-lang.org`
+still has no A record. None of it changes a row of the candidate table.
 
 ```sh
 # host fingerprint
@@ -707,6 +1037,28 @@ curl -sSIL -m 40 https://isabelle.in.tum.de/dist/Isabelle2025-2_linux-x86_64.tar
 curl -sS -o /dev/null -m 25 -w '%{http_code}\n' -L https://isabelle.in.tum.de/release.html
 # blob shas the citations claim
 git ls-tree -r HEAD | grep -E 'class_/(canonical|elaborate)\.gleam|type_/(isomorphic|binding)(/unify)?\.gleam|ir/tree\.gleam|cli/elaborate\.gleam'
+```
+
+## The Lean facts, asserted rather than listed
+
+One script, and it asserts rather than lists — read "The gate, and what it printed" for its
+output and its exit status:
+
+```sh
+sh formal/lean/check.sh
+```
+
+The toolchain it checks, and the artefacts the install quotes (read-only queries; the sizes are
+what the note claims):
+
+```sh
+export ELAN_HOME=$HOME/.local/share/elan
+ls -d ~/.local/lib/lean4/lean-4.36.0-linux ~/.local/share/elan/bin ~/.local/share/elan/toolchains/*
+~/.local/share/elan/bin/elan show; ~/.local/share/elan/bin/elan toolchain list
+du -sh ~/.local/lib/lean4 ~/.local/share/elan; ls ~/.elan          # expect: absent
+command -v lean lake elan                                          # expect: nothing, they are not on PATH
+curl -sSIL https://github.com/leanprover/lean4/releases/download/v4.36.0/lean-4.36.0-linux.tar.zst | grep -i '^content-length'
+curl -sSIL https://github.com/leanprover/elan/releases/download/v4.4.0/elan-x86_64-unknown-linux-gnu.tar.gz | grep -i '^content-length'
 ```
 
 If a command's result differs, update this note rather than the theses: the

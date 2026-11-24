@@ -418,7 +418,15 @@ notes/formal-proof-plan.md is the plan for turning the seven theorems above into
 machine-checked ones: which prover to use (Lean 4, with the reachability and packaging
 facts measured on this host for each candidate), how the encoding mirrors this note's rules
 (one Lean `def` per Gleam function, each citing the file and blob sha it mirrors), and what
-the implementation round must not do (no `sorry`, no `axiom`, no `native_decide`). Nothing
-there has been checked yet, and its Lean blocks are draft syntax. This note stays the place
-where the rules are written; if the two ever disagree, this note is right about the
-implementation and the plan is right about what has and has not been proved.
+the implementation round must not do (no `sorry`, no `axiom`, no `native_decide`).
+
+The implementation round ran on 2026-11-23 and 2026-11-24. `formal/lean/Theorems.lean`
+is built and checked with the installed Lean 4.36.0: 58 theorems, one `#print axioms` per
+theorem, none naming the unproved-goal marker, and every definition citing the Gleam
+function it mirrors. Which of the seven theorems above that covers, and which it does not,
+is written in the plan note; the mirror is a cited reading of this module, never a checked
+fact. `sh formal/lean/check.sh` re-runs the whole audit and exits 0 or fails loudly.
+
+This note stays the place where the rules are written; if the two ever disagree, this note
+is right about the implementation and the plan is right about what has and has not been
+proved.

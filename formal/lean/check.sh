@@ -1,0 +1,114 @@
+#!/bin/sh
+# Re-check every machine-checked claim in formal/lean/Theorems.lean, and the
+# toolchain facts notes/formal-proof-plan.md quotes about it.
+#
+# This is the fresh check the note points at: it fails loudly (non-zero, with the
+# line that disagreed) instead of trusting the prose. Run it from anywhere:
+#
+#   sh formal/lean/check.sh
+#
+# It installs nothing. It writes only .lake/ build output under formal/lean/.
+
+set -u
+
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+cd "$here" || { echo "FAIL cannot cd to $here"; exit 1; }
+
+# ELAN_HOME must be EXPORTED. Measured 2026-11-24: elan's proxy binaries (lean, lake)
+# take their root from the environment, and when ELAN_HOME is only a shell variable they
+# fall back to ~/.elan and download a second 3.1G copy of the toolchain from
+# releases.lean-lang.org. Exported, they resolve the link under ~/.local/share/elan and
+# never touch ~/.elan at all. See notes/formal-proof-plan.md, "elan's root".
+export ELAN_HOME=${ELAN_HOME:-$HOME/.local/share/elan}
+lean_bin=$ELAN_HOME/bin/lean
+lake_bin=$ELAN_HOME/bin/lake
+elan_bin=$ELAN_HOME/bin/elan
+toolchain=$HOME/.local/lib/lean4/lean-4.36.0-linux
+
+fail() { echo "FAIL $1"; exit 1; }
+
+say() { printf '%-42s %s\n' "$1" "$2"; }
+
+# --- toolchain: the install the plan says exists, and the run that was the unverified fact
+[ -x "$lean_bin" ] || fail "$lean_bin is not an executable (Lean is not installed where the note says it is)"
+[ -x "$lake_bin" ] || fail "$lake_bin is not an executable"
+[ -d "$toolchain" ] || fail "$toolchain does not exist"
+# The project pins `leanprover/lean4:v4.36.0` in lean-toolchain; that exact name has to be
+# linked to the extracted toolchain or elan downloads one. Both links are symlinks, so
+# there is still only one copy of the toolchain on disk.
+for name in v4.36.0 leanprover--lean4---v4.36.0; do
+  [ -e "$ELAN_HOME/toolchains/$name" ] || fail "$ELAN_HOME/toolchains/$name is not linked to the installed toolchain (elan would download one)"
+done
+
+version_out=$("$lean_bin" --version 2>&1) || fail "lean --version exited non-zero: $version_out"
+case "$version_out" in
+  *"4.36.0"*) say "lean --version" "$version_out" ;;
+  *) fail "lean --version does not report 4.36.0: $version_out" ;;
+esac
+lake_out=$("$lake_bin" --version 2>&1) || fail "lake --version exited non-zero: $lake_out"
+say "lake --version" "$lake_out"
+say "glibc (ldd --version)" "$(ldd --version | head -1)"
+say "toolchain path" "$toolchain"
+say "ELAN_HOME (exported)" "$ELAN_HOME"
+say "elan toolchain list" "$("$elan_bin" toolchain list | tr '\n' ' ')"
+[ -e "$HOME/.elan" ] && fail "$HOME/.elan exists: elan resolved a toolchain outside ~/.local (a download happened)"
+say "~/.elan" "absent (no elan download)"
+
+# --- counts the file's own header states, and the discipline patterns
+theorems=$(grep -c '^theorem ' Theorems.lean)
+print_axioms=$(grep -c '^#print axioms' Theorems.lean)
+lines=$(wc -l < Theorems.lean)
+citations=$(grep -c 'Mirrors ' Theorems.lean)
+say "grep -c '^theorem ' Theorems.lean" "$theorems"
+say "grep -c '^#print axioms' Theorems.lean" "$print_axioms"
+say "wc -l < Theorems.lean" "$lines"
+say "grep -c 'Mirrors ' Theorems.lean" "$citations"
+
+header=$(grep -oE 'The file states [0-9]+ theorems' Theorems.lean | grep -oE '[0-9]+')
+[ -n "$header" ] || fail "the header no longer states a theorem count"
+[ "$header" = "$theorems" ] || fail "header says $header theorems, grep counts $theorems"
+[ "$theorems" = "$print_axioms" ] || fail "$theorems theorems but $print_axioms #print axioms lines"
+
+forbidden=$(grep -cE '(^|[^[:alnum:]_])(sorry|axiom|variable|native_decide|trust)[^[:alnum:]_]' Theorems.lean || true)
+[ "${forbidden:-0}" = "0" ] || fail "$forbidden lines match sorry/axiom/variable/native_decide/trust"
+say "forbidden patterns (sorry axiom variable native_decide trust)" 0
+todos=$(grep -cE '^[[:space:]]*--[^-].*TODO' Theorems.lean || true)
+[ "${todos:-0}" = "0" ] || fail "$todos TODO comment lines"
+say "TODO comment lines" 0
+
+# --- build: lake must accept it, warnings-as-errors style (no output but the audit)
+build_log=$(mktemp); build_err=$(mktemp)
+if "$lake_bin" build > "$build_log" 2> "$build_err"; then
+  say "lake build exit" 0
+else
+  cat "$build_log" "$build_err"
+  fail "lake build exited non-zero"
+fi
+
+# --- elaborate directly: one #print axioms line per theorem, and no unproved-goal marker
+axioms=$(mktemp)
+if "$lean_bin" Theorems.lean > "$axioms" 2> "$build_err"; then
+  say "lean Theorems.lean exit" 0
+else
+  cat "$axioms" "$build_err"
+  fail "lean Theorems.lean exited non-zero"
+fi
+[ -s "$build_err" ] && fail "lean printed output on stderr: $(cat "$build_err")"
+say "lean stderr bytes" 0
+
+printed=$(grep -c 'axioms' "$axioms")
+[ "$printed" = "$theorems" ] || fail "$printed axiom lines printed for $theorems theorems"
+say "#print axioms lines printed" "$printed"
+none=$(grep -c 'does not depend on any axioms' "$axioms" || true)
+listed=$(grep -c 'depends on axioms' "$axioms" || true)
+say "  printing no axioms at all" "${none:-0}"
+say "  listing Lean's built-in axioms only" "${listed:-0}"
+sorryax=$(grep -c 'sorryAx' "$axioms" || true)
+[ "${sorryax:-0}" = "0" ] || fail "$sorryax theorem(s) depend on sorryAx"
+say "  naming the unproved-goal marker sorryAx" 0
+unexpected=$(grep 'axioms' "$axioms" | grep -vE 'does not depend on any axioms|depends on axioms: \[(propext|Classical\.choice|Quot\.sound)(, ?(propext|Classical\.choice|Quot\.sound))*\]$' | grep -c . || true)
+[ "${unexpected:-0}" = "0" ] || fail "an axiom set names something other than propext/Classical.choice/Quot.sound"
+say "  naming any other axiom" 0
+
+rm -f "$build_log" "$build_err" "$axioms"
+echo "OK formal/lean: $theorems theorems, $print_axioms #print axioms lines, $citations citation lines, 0 sorry/axiom/variable/native_decide/trust, 0 sorryAx"

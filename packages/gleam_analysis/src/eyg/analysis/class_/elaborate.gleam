@@ -62,6 +62,11 @@
 ////
 //// No label is invented by this pass: it only ever rewrites a hole into a reference to
 //// a binding the program already has, so there is nothing that can capture a name.
+////
+//// The metatheory of these rules is in notes/metatheory-class-dictionaries.md, and a
+//// Lean 4 mirror of this module - one definition per function here, each citing this
+//// file and its blob sha - is proved in formal/lean/Theorems.lean; what that mirror
+//// does and does not check is in notes/formal-proof-plan.md.
 
 import eyg/analysis/class_/canonical
 import eyg/analysis/inference/levels_j/contextual as j
