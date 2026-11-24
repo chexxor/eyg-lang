@@ -1,0 +1,7 @@
+{"plugins": [],
+ "package": "lean",
+ "options": {"pp.unicode.fun": true},
+ "name": "Theorems",
+ "isModule": false,
+ "importArts": {},
+ "dynlibs": []}
