@@ -12,6 +12,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 | docs/ | The project world model (docs/world/) that the world_model tool reads: tier-0 map, entity pages, invariants, traps and decisions, each claim carrying a verify command. |
 | examples/ | Sample EYG programs that show the language in use; read them, they are not part of entry.eyg. |
 | eyg_packages/ | The EYG packages published from this repository; entry.eyg runs every suite here. |
+| formal/ | Machine-checked Lean 4 mirror of the class-dictionary pass: one definition per cited Gleam function, the proved theses, and the audit script that re-asserts them. |
 | guides/ | Human documentation: syntax, effects, CLI, installation and embedding guides. |
 | notes/ | Design notes recording trade-offs the code and guides do not make obvious. |
 | packages/ | Gleam source of the language, compiler, CLI, overlay, hub and website packages. |
@@ -23,6 +24,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 | id | one line | owner | verified_at |
 | --- | --- | --- | --- |
 | cli.effect-surface | The effects available to a program run by the CLI: filesystem, `Fetch`, `Env`, `Now`, `Random`, `Sleep`, `Exit`, the ... | human | 2026-11-23 |
+| formal.lean-proof | `formal/lean/Theorems.lean` is a Lean 4 mirror of the class-dictionary pass ... | delegate | 2026-11-24 |
 | invariant.cli.test-suite | `eyg script entry.eyg` from the repository root runs every suite in `eyg_packages/`. | human | 2026-11-23 |
 | invariant.cli.effect-surface | Everything an EYG program can do to the outside world is one of the constructors of ... | human | 2026-11-23 |
 | invariant.world-model.project-local | The world model package is declared project-locally in `.pi/settings.json`, so a session opened in this repository ... | human | 2026-11-23 |
@@ -32,7 +34,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 
 ## Where to look for a claim
 
-- entities: 1 · invariants: 3 · decisions: 3 · runbooks: 0 · traps: 3
+- entities: 2 · invariants: 3 · decisions: 3 · runbooks: 0 · traps: 3
 - suspect right now: none
 - re-check everything: `npm run world` · gate: `npm run world:lint` · regenerate this index: `npm run world:map`
 <!-- END GENERATED -->

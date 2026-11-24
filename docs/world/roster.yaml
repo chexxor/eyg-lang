@@ -9,4 +9,4 @@ human:
   human: [invariants, 00-map, decisions]
 
 agents:
-  delegate: []
+  delegate: [formal.lean-proof]

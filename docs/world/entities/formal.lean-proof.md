@@ -1,0 +1,51 @@
+---
+id: formal.lean-proof
+type: entity
+owner: delegate
+status: current
+verified_at: 2026-11-24
+verify: "sh formal/lean/check.sh | tail -1 | grep -qx 'OK formal/lean: 58 theorems, 58 #print axioms lines, 70 citation lines, 0 sorry/axiom/variable/native_decide/trust, 0 sorryAx'"
+confidence: high
+sources: [formal/lean/Theorems.lean, formal/lean/check.sh, formal/lean/lean-toolchain, notes/formal-proof-plan.md]
+supersedes: null
+superseded_by: null
+---
+
+# formal.lean-proof
+
+`formal/lean/Theorems.lean` is a Lean 4 mirror of the class-dictionary pass
+(`packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam`) with machine-checked
+proofs of the theses listed in [notes/formal-proof-plan.md](notes/formal-proof-plan.md).
+Measured 2026-11-24 on `modula` with the toolchain pinned in `formal/lean/lean-toolchain`
+(Lean 4.36.0, installed under `~/.local`, host glibc 2.44): `lake build` exits 0, the file
+holds 58 `theorem`s, each followed by one `#print axioms`, and `formal/lean/check.sh`
+exits 0 in about 3 s.
+
+The audit output that claim pins: 2 of the 58 axiom prints say the theorem does not depend
+on any axioms, the other 56 list only Lean's own `propext`, `Classical.choice` and
+`Quot.sound`, none names Lean's unproved-goal marker, and 0 lines match the
+forbidden-tactic pattern. The marker's name appears in no prose of this page or of the
+Lean file, so the check cannot be satisfied by copying the note.
+
+## How it is re-checked
+
+`sh formal/lean/check.sh` asserts every number here rather than listing it: the theorem
+count the file's own header states against `grep -c '^theorem '`, that count against
+`grep -c '^#print axioms'`, `lake build` and a bare `lean` run exiting 0 with empty stderr,
+and each printed axiom set compared by name against those three. A disagreement exits
+non-zero and names the line that disagreed. Adding or removing a theorem changes these
+numbers, so the `verify` command above and the file's header change in the same commit as
+the proofs.
+
+## Not this
+
+- Not a checked mirror of the Gleam pass. The doc comments and blob shas in
+  `formal/lean/Theorems.lean` make the correspondence auditable by a human reading both
+  files; that is a cited obligation, listed as "Faithfulness obligations" in
+  [notes/formal-proof-plan.md](notes/formal-proof-plan.md), and nothing here machine-checks it.
+- Not a proof about the base inference pass. `FirstPass` and `Check` are arguments the
+  theorems are given, and the base system's own progress and preservation stay unproved
+  here, exactly as [notes/metatheory-class-dictionaries.md](notes/metatheory-class-dictionaries.md)
+  states.
+- Not evidence about the EYG suites. A green `entry.eyg` or a green Gleam test run says
+  nothing about any thesis in this file; the two gates are independent.
