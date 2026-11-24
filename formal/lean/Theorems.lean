@@ -912,57 +912,58 @@ def nodes : Expr -> List Expr
   | e@(.apply function argument) => e :: nodes function ++ nodes argument
   | e@(.let_ _ definition body) => e :: nodes definition ++ nodes body
 
--- Mirrors `class_/elaborate.gleam#rewrite`: replace the holed `var` nodes at the
--- given pre-order positions and nothing else.
+-- The `let replacement` / `let expression` pair at the end of
+-- `class_/elaborate.gleam#rewrite`, as its own definition.  The Gleam `case` matches the
+-- pair `(step1.1, replacement)` at once; the mirror tests the node first and then the
+-- lookup, which is the same function because the Gleam guards are
+-- `Var(_), Ok(#(_, selection))` against a catch-all.
+def replaceNode (node : Expr) (picks : List (Nat × Selection)) (pos : Nat) (next : Nat) :
+    Expr × Nat :=
+  match node with
+  | Expr.var _ =>
+    match findFirst picks (fun pair => pair.1 == pos) with
+    | some (_, selection) => match selection.origin with
+      | Origin.inScope => (Expr.var selection.inst, next)
+      | Origin.published reference => (Expr.reference reference, next)
+    | none => (node, next)
+  | _ => (node, next)
+
+-- Mirrors `class_/elaborate.gleam#rewrite`: replace the holed `var` nodes at the given
+-- pre-order positions and nothing else.
 def rewrite (e : Expr) (picks : List (Nat × Selection)) (pos : Nat) : Expr × Nat :=
-  let next := pos + 1
-  let step1 : Expr × Nat := match e with
-    | Expr.lambda label body =>
-      let r := rewrite body picks next
-      (Expr.lambda label r.1, r.2)
-    | Expr.apply function argument =>
-      let f := rewrite function picks next
-      let a := rewrite argument picks f.2
-      (Expr.apply f.1 a.1, a.2)
-    | Expr.let_ label definition body =>
-      let d := rewrite definition picks next
-      let b := rewrite body picks d.2
-      (Expr.let_ label d.1 b.1, b.2)
-    | _ => (e, next)
-  let replacement := findFirst picks (fun pair => pair.1 == pos)
-  let expression : Expr := match step1.1, replacement with
-    | Expr.var _, some (_, selection) => match selection.origin with
-      | Origin.inScope => Expr.var selection.inst
-      | Origin.published reference => Expr.reference reference
-    | _, _ => step1.1
-  ((expression, step1.2))
+  match e with
+  | Expr.lambda label body =>
+    let r := rewrite body picks (pos + 1)
+    replaceNode (Expr.lambda label r.1) picks pos r.2
+  | Expr.apply function argument =>
+    let f := rewrite function picks (pos + 1)
+    let a := rewrite argument picks f.2
+    replaceNode (Expr.apply f.1 a.1) picks pos a.2
+  | Expr.let_ label definition body =>
+    let d := rewrite definition picks (pos + 1)
+    let b := rewrite body picks d.2
+    replaceNode (Expr.let_ label d.1 b.1) picks pos b.2
+  | e => replaceNode e picks pos (pos + 1)
 
 -- The same walk with an explicit fuel bound, so the shape bound can be stated
--- (thesis 6). At fuel `0` the node is returned unchanged.
+-- (thesis 6). At fuel `0` the node is returned unchanged; that branch is mirror-only,
+-- the Gleam walk has no bound (obligation 3).
 def rewriteF : Nat -> Expr -> List (Nat × Selection) -> Nat -> Expr × Nat
   | 0, e, _, pos => (e, pos + 1)
   | k + 1, e, picks, pos =>
-    let next := pos + 1
-    let step1 : Expr × Nat := match e with
-      | Expr.lambda label body =>
-        let r := rewriteF k body picks next
-        (Expr.lambda label r.1, r.2)
-      | Expr.apply function argument =>
-        let f := rewriteF k function picks next
-        let a := rewriteF k argument picks f.2
-        (Expr.apply f.1 a.1, a.2)
-      | Expr.let_ label definition body =>
-        let d := rewriteF k definition picks next
-        let b := rewriteF k body picks d.2
-        (Expr.let_ label d.1 b.1, b.2)
-      | _ => (e, next)
-    let replacement := findFirst picks (fun pair => pair.1 == pos)
-    let expression : Expr := match step1.1, replacement with
-      | Expr.var _, some (_, selection) => match selection.origin with
-        | Origin.inScope => Expr.var selection.inst
-        | Origin.published reference => Expr.reference reference
-      | _, _ => step1.1
-    (expression, step1.2)
+    match e with
+    | Expr.lambda label body =>
+      let r := rewriteF k body picks (pos + 1)
+      replaceNode (Expr.lambda label r.1) picks pos r.2
+    | Expr.apply function argument =>
+      let f := rewriteF k function picks (pos + 1)
+      let a := rewriteF k argument picks f.2
+      replaceNode (Expr.apply f.1 a.1) picks pos a.2
+    | Expr.let_ label definition body =>
+      let d := rewriteF k definition picks (pos + 1)
+      let b := rewriteF k body picks d.2
+      replaceNode (Expr.let_ label d.1 b.1) picks pos b.2
+    | e => replaceNode e picks pos (pos + 1)
 
 /-! ### The pass: holes, solve, elaborate -/
 
