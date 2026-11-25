@@ -247,6 +247,248 @@ not proved: every recursive mirrored function is bounded by an explicit `fuel` a
 reports exhaustion as `outOfFuel`. What is proved about fuel is subtler, and it is the
 content of thesis 6 — see "The theorems, in words".
 
+## How the Lean file is built, for someone who does not write tactics
+
+Everything measured in this section came from three commands run at this revision: the gate
+itself, a `grep` over the file for its own structure, and one elaboration of the file that
+prints the axiom audit.
+
+```
+export ELAN_HOME=$HOME/.local/share/elan
+sh formal/lean/check.sh
+# OK formal/lean: 58 theorems, 58 #print axioms lines, 70 citation lines,
+#   0 sorry/axiom/variable/native_decide/trust, 0 sorryAx
+```
+
+That run took 6.6 s wall because the build directory was already warm; a cold build measures
+150–240 s ([`notes/formal-proof-plan.md`](../notes/formal-proof-plan.md)). The file is 2366
+lines and holds 76 `def`s, 16 `inductive` declarations and 58 `theorem`s
+(`wc -l < Theorems.lean`, `grep -c '^def '`, `grep -c '^inductive '`, `grep -c '^theorem '`).
+It depends on nothing: the header says "plain Lean 4 (no mathlib)"
+([`Theorems.lean:4`](../formal/lean/Theorems.lean)), and `grep -c '^require' lakefile.lean`
+prints `0`.
+
+### The one design choice that explains the rest: functions, not judgements
+
+A textbook type-system proof starts by *declaring the judgement as an inductive relation*:
+
+```lean
+inductive Select : Class -> Type -> Scope -> ... -> Selection -> Prop
+  | inScope : ... -> Select c t scope ... sel
+  | blanket : ... -> Select c t scope ... sel
+```
+
+one constructor per rule in [`notes/metatheory-class-dictionaries.md`](../notes/metatheory-class-dictionaries.md),
+and then every theorem is proved *by induction on the derivation* and read by *inversion* —
+"the last rule used was this one, so its premises hold". That is the shape a PLT reader
+expects, and it is not what this file does.
+
+`Theorems.lean` states the same rules as **functions that compute**, because the thing it
+mirrors is Gleam code that computes. `candidates`, `choose`, `solve`, `rewrite`, `elaborate`
+are `def`s written case-for-case against the Gleam functions, and every theorem is an
+equation, an `↔`, or an implication about the value those functions return.
+
+The 16 `inductive` declarations in the file are **data, not judgements**. Fifteen of them sit
+inside the mirror sections, under headers that name the Gleam file being mirrored
+([`:147`](../formal/lean/Theorems.lean) types/rows/store, `:202` `binding.gleam`, `:305`
+`canonical.gleam`, `:338` `ir/tree.gleam`, `:361` `error.gleam`, `:375` `unify.gleam`, `:613`
+`class_/elaborate.gleam`): `Ty` (:152), `Binding` (:180), `Head` (:308), `Ref` (:342), `Expr`
+(:352), `Reason` (:366), `URes` (:379), `OccStep` (:393), `RowRes` (:431), `EffRes` (:473),
+`Step` (:518), `IllFormed` (:623), `Origin` (:722), `Failure` (:750), `FitRes` (:822). The
+sixteenth, `Shape` (:1722), is Lean-only and the file says so (:1713-1717): it is `Expr` with
+labels, references and indices erased, and it exists only so that "the rewrite preserved the
+tree" can be stated as an equality of shapes (`rewrite_shape`, :1831). There is no typing
+judgement, no `Select`, no `Elab` in this file.
+
+What that choice buys and costs — this is the paragraph to remember before reading a proof:
+
+| | with inductive judgements | with the file's functions |
+| --- | --- | --- |
+| what a theorem reads like | "if this derivation exists, then …" | "for every input, this function returns this" — the way a Gleam property test reads |
+| how you case-split | inversion on the last rule applied | `cases` / `match` / `rcases` on the data (70 / 71 / 19 occurrences) |
+| can you run it | no | yes: the mirror is executable, so a reader can feed it the same data the Gleam pass gets |
+| what you cannot state | — | anything that needs a derivation: progress and preservation of the *base* language, canonicity |
+| what you must add first | nothing | the `↔` bridges between relation and function — which is exactly what is missing: `candidates_already_unique`, `choose_iff_select`, `elab_iff` are planned at [`notes/formal-proof-plan.md:539-552`](../notes/formal-proof-plan.md) and do not exist in the file |
+
+So the file is a proof about an *algorithm*, not a proof about a *language*, and the reason is
+structural, not lazy: stating language properties needs the judgement layer, and writing that
+layer means proving it agrees with the Gleam functions — which is the faithfulness question
+again, one floor up.
+
+### Reading a theorem without tactics
+
+A theorem in this file has one of two shapes:
+
+```lean
+theorem candidates_eq (cls head : String) (scope : List (String × Poly)) (exts : List External) :
+    candidates cls head scope exts = … := rfl        -- :1286, proved by `rfl`
+
+theorem t3_chooseF_deterministic {fuel : Nat} {c : Class} {t : Mono} …      -- :1701
+```
+
+Read it as: the names in `()` are inputs you must hand over, the names in `{}` are inputs
+Lean works out from the statement; then comes the proposition; then `:= rfl` ("this is true by
+computation, both sides reduce to the same thing") or `:= by` followed by tactics.
+
+Tactics are just named reasoning steps, and this file uses a small set. Counted by `grep` over
+the file:
+
+```
+grep -oE '\b(by|simp|induction|omega|cases|intro|exact|rw|refine|have|constructor|apply|rcases|match|by_cases)\b' \
+  Theorems.lean | sort | uniq -c | sort -rn
+# 211 simp, 135 by, 122 exact, 78 rw, 71 match, 70 cases, 56 have, 36 omega, 35 intro,
+# 25 apply, 19 rcases, 18 induction, 13 by_cases, 3 constructor, 1 refine
+```
+
+(These are word counts, so a `match` or `have` written in a term counts too — the point of the
+number is only that the vocabulary is tiny.) Enough to read every proof here:
+
+- `rfl` — both sides compute to the same value.
+- `simp` — rewrite with the equations of the definitions above, repeatedly. Most `simp` steps
+  in this file are "this is true because `unique` and `filterSome` are defined this way".
+- `rw [a, b]` — replace subterms using the equalities `a`, `b`.
+- `induction … with | nil => … | cons a t ih => …` — structural induction on a list or a
+  `Expr`; `ih` is the induction hypothesis, `generalizing acc` re-generalises an accumulator
+  so the induction is strong enough (`foldl_uniqueFrom`, :1161-1170).
+- `cases` / `rcases` / `match` — take the possible shapes of a value one at a time; the
+  substitute for inversion.
+- `omega` — arithmetic on `Nat`, used for the fuel bounds.
+- `intro` / `exact` / `apply` — the natural-deduction basics: assume the hypothesis, finish
+  with this term, or reduce this goal to the conclusion of that lemma.
+- `by_cases h : p` — either `p` or `¬p`; 13 uses, and this is where `Classical.choice` enters
+  a proof.
+
+Because the file mirrors data, the mirrored types derive `Repr, DecidableEq` (22 `deriving`
+lines, e.g. `Shape` at :1727), which is what makes `==` on them a `Bool` — the same
+structural equality Gleam uses.
+
+### What a `Mirrors <file>#<fn>` citation commits to
+
+There are 70 lines containing `Mirrors ` in the file (that number is the third figure in the
+gate's output line). A citation has two forms, and they commit to different things:
+
+```lean
+-- Mirrors `class_/elaborate.gleam#join` (blob a33ffc62fd6e04d0492053e934cc389136e38d1e).  -- :125
+-- Measures `class_/elaborate.gleam#rewrite` (blob a33ffc…, the shape the walk should      -- :1729
+--   leave alone).  Lean-only: it measures, it does not mirror.
+```
+
+A **Mirrors** citation says: this Lean definition was written by reading that Gleam function at
+that exact blob. A **Measures** citation says: this Lean-only helper does not mirror anything;
+it exists to measure the output of that Gleam function so a theorem can say something about it.
+The file is explicit about which helpers are Lean-only (:1713-1716).
+
+Six distinct blob shas are cited, and today all six are the blob `HEAD` still has for that
+file (`git rev-parse HEAD:<path>`, run for this page):
+
+| blob sha | file it is the blob of |
+| --- | --- |
+| `a33ffc62fd6e04d0492053e934cc389136e38d1e` | `packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam` |
+| `98d9737600511314a069eda363a46943b431ea95` | `packages/gleam_analysis/src/eyg/analysis/type_/binding.gleam` |
+| `1b9545d1cd4a42711c610c3006972cb277646635` | `packages/gleam_analysis/src/eyg/analysis/class_/canonical.gleam` |
+| `1fb9a7ad351101cd613d82cf5b2af9ebdf5b3dc5` | `packages/gleam_ir/src/eyg/ir/tree.gleam` |
+| `21562ddbff2d5ba12b86ed471cdfa27dac125525` | `packages/gleam_analysis/src/eyg/analysis/type_/binding/error.gleam` |
+| `3c7ad97b8a98471e4c0af23e80fb9b15f34dc813` | `packages/gleam_analysis/src/eyg/analysis/type_/binding/unify.gleam` |
+
+What a citation commits the **author** to: every definition names the function and the revision
+it was read from, so when the Gleam code changes the sha stops matching and the mirror is
+visibly stale. That is not a hypothetical — commit `c4afb62` refreshed the cited shas and line
+numbers when the tree moved.
+
+What a citation commits the **reader** to: the correspondence is checked by a human reading two
+sources side by side. The gate counts citation lines ([`check.sh:61`](../formal/lean/check.sh))
+and checks nothing else about them, because no tool can compare a Gleam function to a Lean
+definition. The obligations that comparison has to satisfy are listed in the file's own header
+under the heading "Faithfulness obligations (NOT machine-checked)" ([`Theorems.lean:10`](../formal/lean/Theorems.lean),
+eleven numbered items, `:10-52`), and they are re-listed in
+[`notes/formal-proof-plan.md`](../notes/formal-proof-plan.md).
+
+### How the 58 theorems group
+
+The file's own section headers divide it, and the count of `^theorem ` lines inside each header
+is 16 + 13 + 8 + 21 = 58:
+
+| block | header at | what is in it | theorems |
+| --- | --- | --- | --- |
+| the mirror: helpers, types, store, `binding`, `canonical`, `ir/tree`, `error`, `unify`, `elaborate`, `nodes`/`rewrite`, the pass | `:84`, `:147`, `:202`, `:305`, `:338`, `:361`, `:375`, `:613`, `:924`, `:997` | definitions only — lines 84–1112 of 2366, close to half the file | 0 |
+| "The list lemmas the theses lean on" | `:1113` | list, membership and `unique` facts the later proofs call | 16 |
+| "Group A — the candidate list: names, origins, specificity, coherence" | `:1252` | thesis 0 (the observable half), thesis 1, thesis 2 | 13 |
+| "Group B — what `choose` can return" | `:1443` | the report shapes (thesis 2) and one-outcome-per-hole (thesis 3's progress half) | 8 |
+| "Group C: the rewrite pass (theses 5 and 6) and the naming index (thesis 7)" | `:1711` | shape/hygiene, fuel, and selection-by-fit | 21 |
+| "The audit block" | `:2305` | one `#print axioms` line per theorem | — |
+
+The counting command, run here:
+
+```
+awk '/^theorem /{ if (NR<1252) a++; else if (NR<1443) b++; else if (NR<1711) c++; else d++ }
+     END{print a, b, c, d, a+b+c+d}' Theorems.lean
+# 16 13 8 21 58
+```
+
+The same 58 split a second way, by what the names are for (each count is a `grep -cE
+'^theorem <prefix>'` at this revision, so read the overlap note):
+
+| family | how they are named | count |
+| --- | --- | --- |
+| named for a thesis | `t0_` 5, `t1_` 2, `t2_` 5, `t3_` 3, `t7_` 1 — `grep -cE '^theorem t[0-9]_'` prints 16 | 16 |
+| the list lemmas of block `:1113` | `memB_*`, `elemB_*`, `filterSome*`, `unique*`, `nodup*`, `foldl_uniqueFrom` | 16 |
+| rewrite, hygiene and fuel facts | `findFirst` 2, `replaceNode` 1, `rewrite` 7, `nodes_` 4, `visitedCount` 2, `solveWalkF` 1, `solve_needs` 1, `solveStep` 1 (`grep -cE '^theorem (findFirst\|replaceNode\|rewrite\|nodes_\|visitedCount\|solveWalkF\|solve_needs\|solveStep)'` prints 19) plus `no_gensym` 1 | 20 |
+| named for the claim they anchor | `candidates_eq` :1286, `mem_scopeCandidates` :1292, `mem_tableCandidates` :1307, `nameEq_iff` :1259, `not_mem_of_not_elemB` :1261, `instance_name_not_injective` :2275 | 6 |
+
+16 + 16 + 20 + 6 = 58. The overlap note: the `rewrite` prefix count already contains
+`rewriteF_pos` (:2171) and `rewrite_needs_no_fuel` (:2205), which are fuel theorems, and
+`rewrite_pos` (:1865), which is the determinism theorem — the names group by subject, not by
+thesis. The plan's own list of the 21 list/membership lemmas it leans on is at
+[`notes/formal-proof-plan.md:516`](../notes/formal-proof-plan.md).
+The numbering is confusing in one place worth knowing: the file's `t0/t1/t2/t3` is the
+*objective's* numbering, while the note's headings are Progress=1 … Naming=7, and there is no
+thesis 4 in the file. The mapping table is at
+[`notes/formal-proof-plan.md:495-514`](../notes/formal-proof-plan.md).
+
+### What `#print axioms` audits, and why 56 of 58 name only three axioms
+
+`#print axioms <name>` is a Lean command that prints which axioms that theorem's proof depends
+on. The file ends with 58 of them, one per theorem, in order (:2305 to the end). Elaborating
+the file prints 58 lines; counted at this revision:
+
+| axiom set printed | how many theorems |
+| --- | --- |
+| `does not depend on any axioms` | 2 |
+| `[propext, Classical.choice, Quot.sound]` | 25 |
+| `[propext, Quot.sound]` | 23 |
+| `[propext]` | 7 |
+| `[Quot.sound]` | 1 |
+| anything else, including `sorryAx` | **0** |
+
+Lean's logic has exactly three built-in axioms, and those are their names: `propext`
+(propositional extensionality — two propositions with the same truth are equal, which is what
+lets `simp` rewrite through an `↔`), `Quot.sound` (quotients are sound — Lean's `Quot` is under
+some of the equality reasoning `List` lemmas use), and `Classical.choice` (choice, hence
+excluded middle — picked up the moment a proof does a non-constructive case split, e.g.
+`by_cases`). A proof inherits an axiom from any lemma it calls that used one, which is why a
+file that postulates nothing still prints 56 lines naming them.
+
+The two informative lines are the exceptions: `foldl_uniqueFrom` (:1161) and
+`unique_eq_uniqueFrom` (:1169) print *no* axioms at all. Read them
+(:1164-1170): `induction l generalizing acc` plus `rw [unique, foldl_uniqueFrom]` — induction
+and the file's own equations, nothing from the library. They are the clearest illustration of
+what the audit is measuring.
+
+What the audit rules out, concretely:
+
+- a step left unproved: a `sorry` makes Lean print `sorryAx …` for that theorem, and the gate
+  fails on it (`grep -c sorryAx` must be 0);
+- a fact postulated inside the file: an `axiom` or `variable` declaration would appear by name
+  in the printed list — and the file cannot contain one, because `sorry`, `axiom`, `variable`,
+  `native_decide` and `trust` are forbidden patterns that `check.sh:72` counts (0 here);
+- a decision procedure trusted instead of proved: `native_decide` is forbidden for the same
+  reason.
+
+What the audit does **not** say, and this is the sentence a reader must not skip: it says
+nothing about whether the Lean definitions match the Gleam functions. A theorem about a mirror
+that misreads the pass prints exactly the same axiom line as a theorem about a faithful one.
+The audit proves that nothing is hidden. It cannot prove that anything is faithful.
+
 ## What a language has to satisfy, and what EYG satisfies
 
 The question "what properties must a language like EYG satisfy?" has no single right answer,
