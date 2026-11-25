@@ -222,6 +222,14 @@ not that the pass understands them. That is also why `rewrite_shape` and `rewrit
 are stated over `Expr` rather than over a smaller type: the claim is that no node outside the
 five can be created, removed or renamed.
 
+One more shade, and it is a limitation rather than a wording problem: the catch-all is
+`other : Nat -> Expr` ([`Theorems.lean:358`](../formal/lean/Theorems.lean)), and nothing in the
+file maps a `Nat` back to a node kind. So "for every `Expr`" also ranges over `other 999`, a
+tree the Gleam IR cannot build at all. The theorems stay true — they are theorems about the
+mirror's functions — but the domain of "every expression" is larger than the set of legal EYG
+trees, and the sixteen un-inspected kinds are carried as an uninterpreted integer rather than
+as sixteen constructors.
+
 Three things follow, and they are the reason the sugar/core question is worth its own section.
 
 **1. A class hole is not sugar.** `total(monoid, steps)` is core IR — an application. The
@@ -237,7 +245,8 @@ tail — `class_table.gleam:13` "It desugars to `Record(RowExtend(f1, t1, …))`
 `canonical.open_rows` builds", and the sugar's own handler is documented at `:301`. A
 theorem about selection is stated *after* that expansion: the Lean mirror takes a `Class`,
 which is the expanded row. So a bug in the JSON sugar is not covered by the theorems about
-selection, and this is one of the two gaps named in "What this proof does not check" below.
+selection; it is item 2 of the four scope items in "What this proof does not check" below, and
+item 4 of "What is not proved" in `formal/README.md`.
 
 **3. Sugar that *would* matter is not built yet.** The pass' own limits list says a hole in
 a generic function whose caller picks the type is reported `Undetermined` rather than
@@ -307,6 +316,23 @@ most confusion:
   Faithfulness obligation 9 in the file's header is explicit about this, and neither of these is
   an `axiom` or a `variable`: they are arguments, which is exactly why the base system is a
   hypothesis of the theorems instead of something the file assumes.
+
+Every type in the pass' signature is one of these, so no theorem paraphrase has to be guessed
+at:
+
+| name in the signature | what it is in the Lean file |
+| --- | --- |
+| `Expr` | `var`, `lambda`, `apply`, `let_`, `reference`, `other : Nat -> Expr` ([`Theorems.lean:352-358`](../formal/lean/Theorems.lean)) |
+| `Ty`, `Mono`, `Poly` | one type `Ty` carrying a `var` flag; `Mono` and `Poly` are abbreviations for it (`:170-171`, obligation 5) |
+| `Class` | `label : String`, `parameter : Nat`, `dictionary : Poly` (`:616`) — a declared class, already expanded |
+| `Head` | nine constructors, `intHead` … `openHead` (`:308`) — the head of the pinned type |
+| `FirstPass` | the four fields above (`:1014`) |
+| `Check` | one field, `errorsOf : Expr -> List (Expr × Reason)` (`:1023`) |
+| `Refs` | `List (Nat × Poly)` (`:799`) — published dictionaries keyed by a `Nat` standing in for a content id (obligation 2) |
+| `External` | `name : String`, `reference : Ref` (`:734`) — a dictionary the caller has to supply |
+| `Selection` | `className`, `inst`, `head`, `origin : Origin` (`:740`), where `Origin` is `inScope` or `published : Ref -> Origin` (`:722`) — one hole's chosen dictionary |
+| `Failure` | nine constructors: `missing`, `ambiguous`, `undetermined`, `classMismatch`, `notAMember`, `classIllFormed`, `unresolved`, `malformed`, `stuck` (`:750`); `stuck` is mirror-only and reports fuel exhaustion |
+| `Reason` | six constructors, the subset of `error.gleam`'s the pass can produce (`:366`, obligation 1) |
 
 That is why the theorems are *conditional*: they say things like "if the first pass gave
 these types, and the second pass finds no errors, then …". The base type system is a
@@ -535,16 +561,19 @@ structural equality Gleam uses.
 
 ### What a `Mirrors <file>#<fn>` citation commits to
 
-There are 70 lines containing `Mirrors ` in the file (that number is the third figure in the
-gate's output line). It is *not* one citation per definition, and the file has 106 top-level
-declarations: 76 `def`, 16 `inductive`, 7 `structure`, 7 `abbrev`. Twelve of them carry no
-`Mirrors`/`Measures` marker near them — `Step` and `step` (introduced by the `unify.gleam`
-section header, :375), the five named pieces of `choose` (`chooseParameter` … `chooseResolved`,
-:872-884, introduced by the comment quoting the `let` bindings at `class_/elaborate.gleam:276-293`)
-and the five candidate-list helpers (`wantedNames` … `allCandidates`, :1267-1283, introduced by the
-Group A header at :1252). The rule the file follows is one citation per *mirrored Gleam function*;
-a helper that only exists to make a theorem expressible is either cited with `Measures` or says so
-in words.
+There are 70 lines containing `Mirrors ` and 3 containing `Measures ` — 73 citation lines — and
+106 top-level declarations: 76 `def`, 16 `inductive`, 7 `structure`, 7 `abbrev`. A citation line
+is therefore *not* one per definition: one marker can introduce a whole group, and a helper can
+be introduced by a comment that names the Gleam function in words instead of with the marker. The
+12 declarations with no marker in the comment above them are `Reason` :366 and `URes` :379 (result
+types of cited functions), `chooseStore1` :880, `chooseResolved` :884 and `chooseHead` :887 (all
+four `choose` pieces are introduced by the group comment at :865-871, which quotes
+`class_/elaborate.gleam:275-293`), `rewriteF` :980 (the fuelled twin of a cited function,
+obligation 3), `abbrev Hole` :1039 (a pairing of what the cited `hole` at :1028 returns), and
+`wantedNames` … `allCandidates` :1267-1283 (introduced by the Group A header at :1252). Each is
+checkable by opening the file at that line and reading upward. The rule the file follows is one
+citation per *mirrored Gleam function*; a helper that only exists to make a theorem expressible is
+either cited with `Measures` or says so in words.
 
 A citation has two forms, and they commit to different things:
 
@@ -585,6 +614,10 @@ eleven numbered items, `:10-52`), and they are re-listed in
 [`notes/formal-proof-plan.md`](../notes/formal-proof-plan.md).
 
 ### How the 58 theorems group
+
+The same 58 theorems are cut three ways on this page: by file block (16/13/8/21), by name family
+(16/16/20/6) and by the property they serve in the catalogue. Whenever a number like 16 or 21
+appears, check which cut it is; the cuts overlap and none of them is a thesis.
 
 The file's own section headers divide it, and the count of `^theorem ` lines inside each header
 is 16 + 13 + 8 + 21 = 58:
@@ -1212,7 +1245,8 @@ sh formal/lean/check.sh                       # the gate; prints the 58/58/70 li
 # the Lean file's own structure
 wc -l < formal/lean/Theorems.lean             # 2366
 grep -c '^theorem ' formal/lean/Theorems.lean # 58
-grep -c 'Mirrors ' formal/lean/Theorems.lean  # 70 (3 more lines say Measures)
+grep -c 'Mirrors ' formal/lean/Theorems.lean  # 70
+grep -c 'Measures ' formal/lean/Theorems.lean # 3
 grep -cE '^def |^inductive |^structure |^abbrev ' formal/lean/Theorems.lean   # 76 + 16 + 7 + 7 = 106
 grep -cE '^theorem t[0-9]_' formal/lean/Theorems.lean                         # 16
 awk '/^theorem /{ if (NR<1252) a++; else if (NR<1443) b++; else if (NR<1711) c++; else d++ } END{print a,b,c,d,a+b+c+d}' formal/lean/Theorems.lean   # 16 13 8 21 58
