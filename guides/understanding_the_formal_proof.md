@@ -33,8 +33,11 @@ live in [`notes/metatheory-class-dictionaries.md`](../notes/metatheory-class-dic
 This page is the map and the vocabulary that make those three readable in that order.
 
 Every number and every `file:line` on this page was produced by a command run against this
-revision; `formal/README.md` re-runs the gate that keeps them honest. Where something is
-not proved, this page says so in as many words.
+revision — HEAD `0321f1c` on branch `modula`, 2026-11-25. `formal/README.md` re-runs the gate
+that keeps the proof-side numbers honest; the counts this page derives by grep are collected in
+["Re-checking every number on this page"](#re-checking-every-number-on-this-page) at the end, so
+a claim here can be re-measured in a minute instead of trusted. Where something is not proved,
+this page says so in as many words.
 
 ## What the feature is, in four lines
 
@@ -75,6 +78,12 @@ An EYG program passes through these layers. The proof covers exactly one of them
 | 4 | **elaboration: the class pass** | rewrite the IR's class holes to dictionary bindings, before inference | [`packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam`](../packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam) — `elaborate` at :162, `nodes` at :704, `rewrite` at :718 | **yes — this is the layer the proof is about** |
 | 5 | **inference** | Hindley–Milner-style inference over the IR, with effects | [`packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam`](../packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam) | **no** — it enters the proof as *data* (see "What the base system is") |
 | 6 | **evaluation** | running the program | `packages/gleam_interpreter`, `packages/loam`, `packages/gleam_compiler` | **no** |
+
+Two things the **yes** in column 5 does not mean. It means a Lean function mirrors that Gleam
+function and theorems about it are proved — not that the theorems run on programs you can run,
+and not that the mirror was checked against the Gleam code (it was not; that is obligation 1).
+And layer 4 is currently *not* on the path a program takes: the pass is not called by `eyg run`,
+`eyg eval` or `eyg check`. Both halves of that are spelled out immediately below.
 
 The pass at layer 4 is reached from exactly one place in the whole source tree:
 
@@ -597,19 +606,32 @@ awk '/^theorem /{ if (NR<1252) a++; else if (NR<1443) b++; else if (NR<1711) c++
 # 16 13 8 21 58
 ```
 
-The same 58 split a second way, by what the names are for. This split is **informal and does not
-partition the file** — it is a way to find a theorem by subject, not a claim that every theorem
-belongs to exactly one family (the overlap note below shows why). Each count is a `grep -cE
-'^theorem <prefix>'` at this revision:
+The same 58 split a second way, by what the *names* are for. The four families below do cover
+every theorem exactly once — the command after the table proves it — but a family is a naming
+family, not a thesis: the `rewrite` family contains the fuel theorems and the determinism
+theorem, so use this table to find a theorem, never to group theses. Each count is a `grep -cE`
+at this revision:
 
 | family | how they are named | count |
 | --- | --- | --- |
 | named for a thesis | `t0_` 5, `t1_` 2, `t2_` 5, `t3_` 3, `t7_` 1 — `grep -cE '^theorem t[0-9]_'` prints 16 | 16 |
-| the list lemmas of block `:1113` | `memB_*`, `elemB_*`, `filterSome*`, `unique*`, `nodup*`, `foldl_uniqueFrom` | 16 |
+| the list lemmas of block `:1113` | `memB_*` 1, `elemB_*` 3, `filterSome*` 1, `mem_filterSome` 1, `mem_uniqueFrom` 1, `unique*` 5, `nodup*` 3, `foldl_uniqueFrom` 1 — `grep -cE '^theorem (memB|elemB|filterSome|mem_filterSome|mem_uniqueFrom|foldl_uniqueFrom|unique|nodup)'` prints 16 | 16 |
 | rewrite, hygiene and fuel facts | `findFirst` 2, `replaceNode` 1, `rewrite` 7, `nodes_` 4, `visitedCount` 2, `solveWalkF` 1, `solve_needs` 1, `solveStep` 1 (`grep -cE '^theorem (findFirst\|replaceNode\|rewrite\|nodes_\|visitedCount\|solveWalkF\|solve_needs\|solveStep)'` prints 19) plus `no_gensym` 1 | 20 |
 | named for the claim they anchor | `candidates_eq` :1286, `mem_scopeCandidates` :1292, `mem_tableCandidates` :1307, `nameEq_iff` :1259, `not_mem_of_not_elemB` :1261, `instance_name_not_injective` :2275 | 6 |
 
-16 + 16 + 20 + 6 = 58. The overlap note: the `rewrite` prefix count already contains
+16 + 16 + 20 + 6 = 58, and nothing is counted twice and nothing is left out — run this:
+
+```
+grep -oE '^theorem (t[0-9]_|memB|elemB|filterSome|mem_filterSome|mem_uniqueFrom|foldl_uniqueFrom|unique|nodup|findFirst|replaceNode|rewrite|nodes_|visitedCount|solveWalkF|solve_needs|solveStep|no_gensym|candidates_eq|mem_scopeCandidates|mem_tableCandidates|nameEq_iff|not_mem_of_not_elemB|instance_name_not_injective)[a-zA-Z0-9_]*' \
+  Theorems.lean | sed 's/^theorem //' | sort > /tmp/families.txt
+wc -l < /tmp/families.txt      # -> 58
+uniq -d /tmp/families.txt      # -> prints nothing
+```
+
+The trailing `[a-zA-Z0-9_]*` is not decoration: without it `grep -o` prints only the matched prefix,
+so the five `t0_` theorems collapse to one line and the count is wrong.
+
+The overlap that *does* matter, and is easy to trip on: the `rewrite` prefix count already contains
 `rewriteF_pos` (:2171) and `rewrite_needs_no_fuel` (:2205), which are fuel theorems, and
 `rewrite_pos` (:1865), which is the determinism theorem — the names group by subject, not by
 thesis. The plan's own list of the 21 list/membership lemmas it leans on is at
@@ -703,6 +725,11 @@ Three things to know before reading the tables, all measured at this revision:
   the lemmas those proofs call. Note the zeros: theorems for thesis 5 (hygiene) and thesis 6
   (termination) exist, they are simply not named `t5_`/`t6_` — they are the `rewrite_*`,
   `nodes_*`, `visitedCount_*` and `*_no_fuel` rows in the last table.
+- **The line in the first column is where `theorem` is written, not where the proof ends.** A
+  statement spans several lines, so a grep for its ending prints a later number: `candidates_eq`
+  is stated at `:1286` and its proof closes with `:= rfl` on `:1290`; `t3_chooseF_deterministic`
+  is stated at `:1701` and closes at `:1704`. Both numbers are correct; they point at the same
+  theorem.
 - **Three theorems end `:= rfl`** — `grep -n ':= rfl' Theorems.lean` prints exactly three lines
   (`:1290`, `:1704`, `:1709`). `rfl` means "true because of how the function is written", which
   is a different kind of fact from "true after an induction", and it matters: those three are
@@ -844,16 +871,18 @@ The note `notes/formal-proof-plan.md` numbers the same theses differently (Progr
 Preservation 2, Determinism 3, Coherence 4, Hygiene 5, Termination 6, Naming 7), so "thesis 3"
 means determinism in the Lean file and progress in the note. `formal/README.md` prints the whole
 bridge table, with the line of every theorem. So when a row below says "`t3_solveWalk_one_outcome`",
-read the row title as the claim and the name as the address in the file.
+read the row title as the claim and the name as the address in the file. One name can appear in
+two rows — `t2_missing_shape` :1511 is both a report-shape theorem (thesis 2) and the "never
+silent" half of progress — because the same lemma is used in two different proofs.
 
 | property | what it would mean in EYG | status | where it lives |
 | --- | --- | --- | --- |
 | **Progress of the pass (half: one outcome per hole)** — the elaborator never gets stuck | `elaborate` returns `Ok` or a non-empty report, never silence and never a crash | **proved here** (half: one-outcome-per-hole) | [`Theorems.lean`](../formal/lean/Theorems.lean) `t3_solveWalk_one_outcome`, `solveStep_sizes`, `t2_missing_shape`; rules at [`notes/metatheory-class-dictionaries.md:166`](../notes/metatheory-class-dictionaries.md) |
-| **Preservation for elaboration (only in half)** — rewriting does not break the type | the rewritten tree still type-checks | **half proved here, half checked** | the proved half is `t7_selection_uses_fits_not_names` :2283: a successful selection carries evidence that the class row unified with the hole's type. The other half is not a theorem. "Replay" means the implementation's last case runs inference *again* on the rewritten tree and returns `Unresolved` if it errors (`class_/elaborate.gleam:190-193`; the doc comment says "require the rewritten program to type-check", `:156-157`). That re-run is pinned by `accepted_programs_still_type_check_test` in [`packages/gleam_analysis/test/eyg/analysis/class_/elaborate_test.gleam`](../packages/gleam_analysis/test/eyg/analysis/class_/elaborate_test.gleam); rules at `metatheory-class-dictionaries.md:182` |
+| **Preservation for elaboration (only in half)** — rewriting does not break the type | the rewritten tree still type-checks | **half proved here, half checked** | the proved half is `t7_selection_uses_fits_not_names` :2283 — the name carries thesis 7's prefix, but the fact it supplies is the preservation half: a successful selection carries evidence that the class row unified with the hole's type. The other half is not a theorem. "Replay" means the implementation's last case runs inference *again* on the rewritten tree and returns `Unresolved` if it errors (`class_/elaborate.gleam:190-193`; the doc comment says "require the rewritten program to type-check", `:156-157`). That re-run is pinned by `accepted_programs_still_type_check_test` in [`packages/gleam_analysis/test/eyg/analysis/class_/elaborate_test.gleam`](../packages/gleam_analysis/test/eyg/analysis/class_/elaborate_test.gleam); rules at `metatheory-class-dictionaries.md:182` |
 | **Determinism** — selection is a function | the same program and table always select the same dictionaries at the same positions | **proved here** | `t3_chooseF_deterministic`, `t3_elaborate_deterministic`, `rewrite_pos`, `nodes_length_pos/lambda/apply/let_`; pinned by `elaboration_is_deterministic_for_generated_programs_test`; `metatheory-class-dictionaries.md:217` |
 | **Coherence / instance uniqueness** — one dictionary per (class, head) in a scope | a hole cannot have two candidate instances; exact entry hides the blanket one | **proved here, one scope only** | `t2_shadowed`, `t2_published_name_shadowed`, `t2_ambiguous_shape`, `t2_choose_success_singleton`; pinned by `an_exact_instance_hides_the_blanket_one_test`; `metatheory-class-dictionaries.md:235`. Cross-module ownership is **open** |
 | **Hygiene** — no capture, no invented names | the rewrite adds no binder, no gensym label, no free variable | **proved here** | `rewrite_shape`, `rewrite_unchanged`, `rewrite_new_labels`, `no_gensym`, `rewrite_no_new_reference`, `replaceNode_snd`; pinned by `nothing_is_invented_for_generated_programs_test`; `metatheory-class-dictionaries.md:292` |
-| **Termination of the pass** | every recursive mirrored function finishes on every input | **proved here for the pass' own recursion**; the base unifier's termination is **inherited from the Gleam code, not proved** — see "What the base system is" | `visitedCount_le`, `visitedCount_eq`, `rewrite_needs_no_fuel`, `solveWalkF_eq_solveWalk`, `solve_needs_no_fuel`; `metatheory-class-dictionaries.md:318`. Precision: a fuel that suffices for *every* input is proved for the mirrored functions (`fuel ≥ (nodes e).length`, `fuel = holes.length`), and at that fuel the fuelled function is *equal* to the unfuelled one. No bound is proved for the base unifier — it is not mirrored (obligation 3) |
+| **Termination of the pass** | every recursive mirrored function finishes on every input | **proved here for the pass' own recursion**; the base unifier's termination is **inherited from the Gleam code, not proved** — see "What the base system is" | `visitedCount_le`, `visitedCount_eq`, `rewrite_needs_no_fuel`, `solveWalkF_eq_solveWalk`, `solve_needs_no_fuel`; `metatheory-class-dictionaries.md:318`. Precision, in two sentences that do not contradict each other: **the walk functions that are mirrored** (`rewrite`, the hole solver) are proved to have a fuel that suffices for *every* input — `fuel ≥ (nodes e).length` (`rewrite_needs_no_fuel` :2205) and `fuel = holes.length` (`solve_needs_no_fuel` :2260) — and at that fuel the fuelled function is *equal* to the unfuelled one. **The base unifier is a different function**: it is not in the Lean file at all, so no bound for it is proved (obligation 3). |
 | **Non-vacuity: selection is by fit, not by name (observable half only)** | the candidate list really is the rule's candidate set; a name collision cannot pick a wrong dictionary | **proved in half** (the observable half); the `↔` bridges are **open** | `candidates_eq`, `t0_allCandidates_names`, `t0_allCandidates_origin`, `t0_notAMember_shape`, `instance_name_not_injective`, `t7_selection_uses_fits_not_names`; pinned by `a_colliding_instance_name_is_refused_by_the_row_check_test`; `metatheory-class-dictionaries.md:327` |
 | **Type safety of EYG itself** (progress + preservation of the *base* language) | a well-typed EYG program runs and stays well typed | **open — not proved anywhere in this repository**, machine-checked or otherwise; every theorem above is conditional on it | stated at [`notes/metatheory-class-dictionaries.md:344`](../notes/metatheory-class-dictionaries.md) ("The base system's own progress and preservation … are not proved here") |
 | **Determinism of evaluation** — a program has one value | the same IR yields the same value in every implementation | **checked, not proved** | `spec/evaluation/core_suite.json`, `builtins_suite.json`, `effects_suite.json`, run by the runtimes; "Builtins must behave the same way for all implementations" ([`spec/README.md:96`](../spec/README.md)) |
@@ -1168,3 +1197,36 @@ this section is the version with the file's own words in it.
    file does not check".
 5. [`formal/lean/Theorems.lean`](../formal/lean/Theorems.lean) — the file itself, read against
    ["The theorems, in words"](#the-theorems-in-words) and the worked example.
+
+## Re-checking every number on this page
+
+Written 2026-11-25 on branch `modula`. Every count on this page came from a command, and the
+commands are here so a reader can re-measure instead of trusting the page. If one of these
+prints a different number from the prose above, the page is stale: fix the page and the
+`formal.proof-guide` claim in `docs/world/` in the same commit.
+
+```sh
+export ELAN_HOME=$HOME/.local/share/elan
+sh formal/lean/check.sh                       # the gate; prints the 58/58/70 line
+
+# the Lean file's own structure
+wc -l < formal/lean/Theorems.lean             # 2366
+grep -c '^theorem ' formal/lean/Theorems.lean # 58
+grep -c 'Mirrors ' formal/lean/Theorems.lean  # 70 (3 more lines say Measures)
+grep -cE '^def |^inductive |^structure |^abbrev ' formal/lean/Theorems.lean   # 76 + 16 + 7 + 7 = 106
+grep -cE '^theorem t[0-9]_' formal/lean/Theorems.lean                         # 16
+awk '/^theorem /{ if (NR<1252) a++; else if (NR<1443) b++; else if (NR<1711) c++; else d++ } END{print a,b,c,d,a+b+c+d}' formal/lean/Theorems.lean   # 16 13 8 21 58
+grep -nE '^theorem (candidates_eq|t2_missing_shape|rewrite_pos)\b' formal/lean/Theorems.lean   # 1286, 1511, 1865
+grep -n ':= rfl' formal/lean/Theorems.lean    # 1290, 1704, 1709
+
+# claims about other files
+grep -rin 'class' packages/gleam_parser/src | wc -l                            # 0
+grep -rin 'class' packages/gleam_ir/src | wc -l                                # 0
+grep -n 'pub type Expression' packages/gleam_ir/src/eyg/ir/tree.gleam          # 16; constructors 17-43
+grep -rn 'elaborate\.elaborate' --include='*.gleam' packages/*/src | grep -v '/build/'   # one hit, cli/elaborate.gleam:72
+```
+
+Two figures on this page cannot be re-derived by grep. The axiom distribution in
+"What `#print axioms` audits" comes from elaborating the file (`lean formal/lean/Theorems.lean`,
+then counting the printed lines), and the timings and the worked example's byte counts are
+measured on this host at this revision — they are labelled as such where they appear.

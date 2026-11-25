@@ -4,7 +4,7 @@ type: entity
 owner: delegate
 status: current
 verified_at: 2026-11-25
-verify: 'T=$(grep -c "^theorem " formal/lean/Theorems.lean); L=$(wc -l < formal/lean/Theorems.lean); C=$(grep -c "Mirrors " formal/lean/Theorems.lean); grep -q "OK formal/lean: $T theorems, $T #print axioms lines, $C citation lines" guides/understanding_the_formal_proof.md && grep -q "OK formal/lean: $T theorems, $T #print axioms lines, $C citation lines" formal/README.md && grep -q "the $T theorems" guides/understanding_the_formal_proof.md && grep -q "$T theorems" formal/README.md && grep -q "$L" guides/understanding_the_formal_proof.md && grep -q "$L lines" formal/README.md && grep -q understanding_the_formal_proof README.md && for f in guides/class-dictionaries.md notes/formal-proof-plan.md notes/metatheory-class-dictionaries.md; do grep -q understanding_the_formal_proof "$f" || exit 1; done'
+verify: 'T=$(grep -c "^theorem " formal/lean/Theorems.lean); L=$(wc -l < formal/lean/Theorems.lean); C=$(grep -c "Mirrors " formal/lean/Theorems.lean); F=$(grep -oE "^theorem (t[0-9]_|memB|elemB|filterSome|mem_filterSome|mem_uniqueFrom|foldl_uniqueFrom|unique|nodup|findFirst|replaceNode|rewrite|nodes_|visitedCount|solveWalkF|solve_needs|solveStep|no_gensym|candidates_eq|mem_scopeCandidates|mem_tableCandidates|nameEq_iff|not_mem_of_not_elemB|instance_name_not_injective)[a-zA-Z0-9_]*" formal/lean/Theorems.lean | sed "s/^theorem //" | sort); [ "$(printf "%s\n" "$F" | wc -l)" = "$T" ] && [ -z "$(printf "%s\n" "$F" | uniq -d)" ] && grep -q "OK formal/lean: $T theorems, $T #print axioms lines, $C citation lines" guides/understanding_the_formal_proof.md && grep -q "OK formal/lean: $T theorems, $T #print axioms lines, $C citation lines" formal/README.md && grep -q "the $T theorems" guides/understanding_the_formal_proof.md && grep -q "$T theorems" formal/README.md && grep -q "$L" guides/understanding_the_formal_proof.md && grep -q "$L lines" formal/README.md && grep -q understanding_the_formal_proof README.md && for f in guides/class-dictionaries.md notes/formal-proof-plan.md notes/metatheory-class-dictionaries.md; do grep -q understanding_the_formal_proof "$f" || exit 1; done'
 confidence: high
 sources: [guides/understanding_the_formal_proof.md, formal/README.md, formal/lean/Theorems.lean, README.md, guides/class-dictionaries.md, notes/formal-proof-plan.md, notes/metatheory-class-dictionaries.md]
 supersedes: null
@@ -19,9 +19,10 @@ memory. This claim is the freshness gate on that route: the counts printed in th
 the counts `formal/lean/Theorems.lean` currently holds, and the guide is reachable from the
 front door.
 
-Measured 2026-11-25 on `modula`: the guide is 945 lines, `formal/README.md` quotes
-`check.sh`'s output verbatim, and `README.md`, `guides/class-dictionaries.md`,
-`notes/formal-proof-plan.md` and `notes/metatheory-class-dictionaries.md` each link the guide.
+Measured 2026-11-25 on `modula`: `formal/README.md` quotes `check.sh`'s output verbatim, the
+guide's four name families partition the theorem set exactly, and `README.md`,
+`guides/class-dictionaries.md`, `notes/formal-proof-plan.md` and
+`notes/metatheory-class-dictionaries.md` each link the guide.
 
 ## What the check pins
 
@@ -34,8 +35,13 @@ then requires:
 2. the same theorem and line counts to appear in the guide's prose and in `formal/README.md`;
 3. `README.md` to link `guides/understanding_the_formal_proof.md`, and the guide to link
    `formal/README.md`;
-4. each of the three other entry points (`guides/class-dictionaries.md`,
-   `notes/formal-proof-plan.md`, `notes/metatheory-class-dictionaries.md`) to link the guide.
+4. the guide's name-family table to be true: the four `grep -cE` families (thesis-prefixed,
+   list lemmas, rewrite/hygiene/fuel facts, anchor-named) cover every theorem exactly once,
+   so their union has `T` lines and no duplicates.
+
+The guide also carries its own dated provenance line and a "Re-checking every number on this
+page" section listing the commands; this claim's verify automates the three that a doc edit is
+most likely to break.
 
 Any one of those failing exits non-zero. A proof round that adds a theorem and forgets the
 docs fails here; so does deleting a link. The gate that runs the proofs themselves is the

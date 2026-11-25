@@ -53,7 +53,9 @@ blanket, **2** coherence, **3** determinism, then **5** hygiene, **6** fuel, **7
 note [`notes/formal-proof-plan.md`](../notes/formal-proof-plan.md) heads its own sections
 Progress = 1, Preservation = 2, Determinism = 3, Coherence = 4, Hygiene = 5, Termination = 6,
 Naming = 7. They cross over: the note's 4 is the file's 2, and the file never states a thesis 4.
-Here is the whole bridge, with the line of each theorem in the file:
+Here is the whole bridge, with the line of each theorem in the file. A theorem can appear in
+two rows, because one lemma can serve two properties: `t2_missing_shape` [`:1511`](./lean/Theorems.lean)
+is a report-shape theorem (thesis 2) and also the "never silent" half of progress.
 
 | the property | the note calls it | the file calls it | proved by |
 | --- | --- | --- | --- |
