@@ -36,6 +36,33 @@ Every number and every `file:line` on this page was produced by a command run ag
 revision; `formal/README.md` re-runs the gate that keeps them honest. Where something is
 not proved, this page says so in as many words.
 
+## What the feature is, in four lines
+
+Before any of the six questions can be answered, it helps to know what the pass is *for*.
+A class is an ordinary record type, an instance is an ordinary value of that record, and
+handing a dictionary to a function is ordinary application — that half is plain EYG and
+needs nothing new ([`guides/class-dictionaries.md`](../guides/class-dictionaries.md)):
+
+```eyg
+// the class monoid(a) is the record type {empty: a, append: (a, a) -> a}
+let monoid_int = {empty: 0, append: (a, b) -> { !int_add(a, b) }}
+let combine = (d, x, y) -> { d.append(x, y) }
+combine(monoid_int, 3, 4)
+```
+
+The new part is writing **`monoid`** — the class name — where a dictionary belongs, and
+letting the *type at that call site* choose which instance to use. The class pass is the
+thing that rewrites `monoid` into `monoid_int` before inference ever runs. `total(monoid,
+steps)` is the example this page keeps returning to.
+
+And the sentence that orients everything below it, stated here so it is not buried in a
+ table: **the pass is a function from IR to IR, and every theorem in
+[`formal/lean/Theorems.lean`](../formal/lean/Theorems.lean) is a statement about that
+function.** It is not a statement about running a program. The pass is reached from one CLI
+command, `eyg elaborate`, never from `eyg run`, `eyg eval` or `eyg check`, and the `eyg`
+binary installed on this host (`eyg --version` → `eyg v0.1.0`) has no `elaborate` subcommand
+at all.
+
 ## The layer map
 
 An EYG program passes through these layers. The proof covers exactly one of them.
@@ -67,9 +94,9 @@ the binary installed on this host (`~/.local/bin/eyg`, `eyg --version` → `eyg 
 `elaborate` subcommand — its `--help` lists `shell, tui, script, eval, check, run, compile,
 parse, share, fetch, publish, signatory, overlay` and nothing else. The subcommand exists in
 this branch's source, and the way to run it from the source is
-`cd packages/gleam_cli && gleam run --target javascript --module eyg_cli -- elaborate …`. That is the single most important thing to know before reading any theorem:
-a theorem about this pass is a theorem about a function from IR to IR, not about running a
-program.
+`cd packages/gleam_cli && gleam run --target javascript --module eyg_cli -- elaborate …`.
+Everything else on this page inherits its scope from that fact: a theorem about this pass is
+a theorem about a function from IR to IR, not about running a program.
 
 ### What the pass does, in four steps
 
@@ -160,6 +187,15 @@ grep -o 'ir\.[A-Z][A-Za-z]*' packages/gleam_parser/src/eyg/parser/parser.gleam |
 # NoCases Overwrite Package Perform Pinned Reference Relative Release Select String
 # Tag Tail Vacant Variable Version
 ```
+
+Do not read that as "27 node kinds". Twenty of those names are constructors of
+`Expression(m)`, which has **21** of them ([`packages/gleam_ir/src/eyg/ir/tree.gleam:17-43`](../packages/gleam_ir/src/eyg/ir/tree.gleam)).
+The other seven belong to the reference machinery: `Content`, `Package`, `Version`, `Pinned`
+and `Relative` are constructors of `Reference` (`:53-58`), and `Expression` and `Release` are
+the type names the parser imports. The one expression constructor the parser never emits is
+`Binary` (`:22`, a bit array — this grammar has no spelling for a bit literal). So the parser
+can build 20 of the 21 node kinds, while the theorems, which quantify over `Expr`, speak about
+all 21.
 
 Three things follow, and they are the reason the sugar/core question is worth its own section.
 
@@ -414,6 +450,53 @@ number is only that the vocabulary is tiny.) Enough to read every proof here:
 - `by_cases h : p` — either `p` or `¬p`; 13 uses, and this is where `Classical.choice` enters
   a proof.
 
+#### A whole proof, annotated
+
+The vocabulary above is enough to read this, the hygiene theorem that says the rewrite never
+changes the tree's shape ([`Theorems.lean:1865-1877`](../formal/lean/Theorems.lean)). Its
+statement is an equation between two computed values, not a judgement:
+
+```lean
+theorem rewrite_pos (e : Expr) (picks : List (Nat × Selection)) (pos : Nat) :
+    (rewrite e picks pos).2 = pos + (nodes e).length := by
+  induction e generalizing pos with
+  | var label => simp [rewrite, replaceNode_snd, nodes]
+  | reference reference => simp [rewrite, replaceNode_snd, nodes]
+  | other n => simp [rewrite, replaceNode_snd, nodes]
+  | lambda label body ih => simp [rewrite, nodes, ih, replaceNode_snd]; omega
+  | apply function argument ihf iha =>
+    simp [rewrite, nodes, ihf, iha, replaceNode_snd, List.length_append]
+    omega
+  | let_ label definition body ihd ihb =>
+    simp [rewrite, nodes, ihd, ihb, replaceNode_snd, List.length_append]
+    omega
+```
+
+What each line is doing:
+
+- `induction e generalizing pos` — six cases, one per constructor of the mirror's `Expr`
+  (`:352-357`). The Gleam `rewrite` has four arms (`ir.Lambda`, `ir.Apply`, `ir.Let` and a
+  `_` catch-all, `class_/elaborate.gleam:725-740`); the mirror splits the catch-all into the
+  three node kinds the pass can actually touch, which is what makes the equation provable.
+  `generalizing pos` is needed because `pos` is an
+  argument that changes in the recursive calls; without it the induction hypothesis would be
+  locked to one value of `pos` and could not be applied to `pos + 1`.
+- `ih`, `ihf`, `iha` are the induction hypotheses for the subexpressions. They are *functions*,
+  because the proposition mentions `pos`: `ih : ∀ pos, …`, so `ih (pos + 1)` is the hypothesis
+  applied to the position the recursive call actually uses.
+- `simp [rewrite, replaceNode_snd, nodes]` — unfold those three definitions and let Lean's
+  simplifier reduce the resulting match expressions. For the leaf cases the two sides become
+  literally the same number, so the goal closes.
+- `omega` — after `simp` has rewritten the goal into arithmetic on `Nat` (`length (body ++
+  [..]) = length body + 1` and the like), `omega` finishes the linear arithmetic. This is the
+  tactic the 36 `omega` uses are for.
+- `List.length_append` appears in the `apply` and `let_` cases because `nodes` concatenates the
+  children's node lists, and `simp` needs that equation spelled out.
+
+Nothing here is a judgement, an inference rule or a derivation. It is an equation about what a
+function returns, proved by structural induction on the input tree — the same shape a Gleam
+property test has, except that it holds for *every* input instead of a sampled one.
+
 Because the file mirrors data, the mirrored types derive `Repr, DecidableEq` (22 `deriving`
 lines, e.g. `Shape` at :1727), which is what makes `==` on them a `Bool` — the same
 structural equality Gleam uses.
@@ -421,7 +504,17 @@ structural equality Gleam uses.
 ### What a `Mirrors <file>#<fn>` citation commits to
 
 There are 70 lines containing `Mirrors ` in the file (that number is the third figure in the
-gate's output line). A citation has two forms, and they commit to different things:
+gate's output line). It is *not* one citation per definition, and the file has 106 top-level
+declarations: 76 `def`, 16 `inductive`, 7 `structure`, 7 `abbrev`. Twelve of them carry no
+`Mirrors`/`Measures` marker near them — `Step` and `step` (introduced by the `unify.gleam`
+section header, :375), the five named pieces of `choose` (`chooseParameter` … `chooseResolved`,
+:872-884, introduced by the comment quoting the `let` bindings at `class_/elaborate.gleam:276-293`)
+and the five candidate-list helpers (`wantedNames` … `allCandidates`, :1267-1283, introduced by the
+Group A header at :1252). The rule the file follows is one citation per *mirrored Gleam function*;
+a helper that only exists to make a theorem expressible is either cited with `Measures` or says so
+in words.
+
+A citation has two forms, and they commit to different things:
 
 ```lean
 -- Mirrors `class_/elaborate.gleam#join` (blob a33ffc62fd6e04d0492053e934cc389136e38d1e).  -- :125
@@ -508,7 +601,7 @@ means determinism here and progress there. `formal/README.md` prints the whole b
 the line of every theorem; the note's version is at
 [`notes/formal-proof-plan.md:501-520`](../notes/formal-proof-plan.md).
 
-### What `#print axioms` audits, and why 56 of 58 name only three axioms
+### What `#print axioms` audits, and why 56 of 58 name one, two or three of Lean's axioms
 
 `#print axioms <name>` is a Lean command that prints which axioms that theorem's proof depends
 on. The file ends with 58 of them, one per theorem, in order (:2305 to the end). Elaborating
@@ -522,6 +615,10 @@ the file prints 58 lines; counted at this revision:
 | `[propext]` | 7 |
 | `[Quot.sound]` | 1 |
 | anything else, including `sorryAx` | **0** |
+
+Read the counts as a distribution: 8 theorems name exactly one axiom, 23 name two, 25 name all
+three, 2 name none — 56 of the 58 name something, and the only things they can name are those
+three.
 
 Lean's logic has exactly three built-in axioms, and those are their names: `propext`
 (propositional extensionality — two propositions with the same truth are equal, which is what
@@ -700,6 +797,16 @@ system rather than proofs of it.
 
 ### The catalogue
 
+Two naming conventions meet in this table, and reading it wrong is the single most common way
+to get confused. The **rows** are named by property in plain English. The **theorem names**
+carry the file's own thesis numbers (`t0` selection by fit, `t1` exact beats blanket, `t2`
+coherence, `t3` determinism, `t5` hygiene, `t6` fuel, `t7` naming) — there is no thesis 4.
+The note `notes/formal-proof-plan.md` numbers the same theses differently (Progress 1,
+Preservation 2, Determinism 3, Coherence 4, Hygiene 5, Termination 6, Naming 7), so "thesis 3"
+means determinism in the Lean file and progress in the note. `formal/README.md` prints the whole
+bridge table, with the line of every theorem. So when a row below says "`t3_solveWalk_one_outcome`",
+read the row title as the claim and the name as the address in the file.
+
 | property | what it would mean in EYG | status | where it lives |
 | --- | --- | --- | --- |
 | **Progress of the pass (half: one outcome per hole)** — the elaborator never gets stuck | `elaborate` returns `Ok` or a non-empty report, never silence and never a crash | **proved here** (half: one-outcome-per-hole) | [`Theorems.lean`](../formal/lean/Theorems.lean) `t3_solveWalk_one_outcome`, `solveStep_sizes`, `t2_missing_shape`; rules at [`notes/metatheory-class-dictionaries.md:166`](../notes/metatheory-class-dictionaries.md) |
@@ -707,7 +814,7 @@ system rather than proofs of it.
 | **Determinism** — selection is a function | the same program and table always select the same dictionaries at the same positions | **proved here** | `t3_chooseF_deterministic`, `t3_elaborate_deterministic`, `rewrite_pos`, `nodes_length_pos/lambda/apply/let_`; pinned by `elaboration_is_deterministic_for_generated_programs_test`; `metatheory-class-dictionaries.md:217` |
 | **Coherence / instance uniqueness** — one dictionary per (class, head) in a scope | a hole cannot have two candidate instances; exact entry hides the blanket one | **proved here, one scope only** | `t2_shadowed`, `t2_published_name_shadowed`, `t2_ambiguous_shape`, `t2_choose_success_singleton`; pinned by `an_exact_instance_hides_the_blanket_one_test`; `metatheory-class-dictionaries.md:235`. Cross-module ownership is **open** |
 | **Hygiene** — no capture, no invented names | the rewrite adds no binder, no gensym label, no free variable | **proved here** | `rewrite_shape`, `rewrite_unchanged`, `rewrite_new_labels`, `no_gensym`, `rewrite_no_new_reference`, `replaceNode_snd`; pinned by `nothing_is_invented_for_generated_programs_test`; `metatheory-class-dictionaries.md:292` |
-| **Termination of the pass** | every recursive mirrored function finishes on every input | **proved here for the pass' own recursion** (the fuel never binds it); the base unifier's termination is **inherited from the Gleam code, not proved** — see "What the base system is" | `visitedCount_le`, `visitedCount_eq`, `rewrite_needs_no_fuel`, `solveWalkF_eq_solveWalk`, `solve_needs_no_fuel`; `metatheory-class-dictionaries.md:318` |
+| **Termination of the pass** | every recursive mirrored function finishes on every input | **proved here for the pass' own recursion** (the fuel never binds it); the base unifier's termination is **inherited from the Gleam code, not proved** — see "What the base system is" | `visitedCount_le`, `visitedCount_eq`, `rewrite_needs_no_fuel`, `solveWalkF_eq_solveWalk`, `solve_needs_no_fuel`; `metatheory-class-dictionaries.md:318`. Precision: what is proved is that a big-enough fuel gives *the same answer as no fuel*; what is not proved is any fuel number that suffices for every input (obligation 3) |
 | **Non-vacuity: selection is by fit, not by name (observable half only)** | the candidate list really is the rule's candidate set; a name collision cannot pick a wrong dictionary | **proved in half** (the observable half); the `↔` bridges are **open** | `candidates_eq`, `t0_allCandidates_names`, `t0_allCandidates_origin`, `t0_notAMember_shape`, `instance_name_not_injective`, `t7_selection_uses_fits_not_names`; pinned by `a_colliding_instance_name_is_refused_by_the_row_check_test`; `metatheory-class-dictionaries.md:327` |
 | **Type safety of EYG itself** (progress + preservation of the *base* language) | a well-typed EYG program runs and stays well typed | **open — not proved anywhere in this repository**, machine-checked or otherwise; every theorem above is conditional on it | stated at [`notes/metatheory-class-dictionaries.md:344`](../notes/metatheory-class-dictionaries.md) ("The base system's own progress and preservation … are not proved here") |
 | **Determinism of evaluation** — a program has one value | the same IR yields the same value in every implementation | **checked, not proved** | `spec/evaluation/core_suite.json`, `builtins_suite.json`, `effects_suite.json`, run by the runtimes; "Builtins must behave the same way for all implementations" ([`spec/README.md:96`](../spec/README.md)) |

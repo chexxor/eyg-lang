@@ -47,11 +47,13 @@ Another reason could be to imagine your own syntax, or even visual editor, and r
 - [spec](./spec) A JSON spec of all evaluation rules. Compiler and interpreter implementations should use this as their test suite.
 - [gleam_analysis](./packages/gleam_analysis/) Type inference for expressions, effects and scope variables in EYG programs.
 - [gleam_cli](./packages/gleam_cli/) The CLI for running EYG programs and interacting with the EYG hub.
+- [gleam_compiler](./packages/gleam_compiler/) EYG compiler that transpiles to JavaScript.
 - [gleam_hub](./packages/gleam_hub/) Schemas, encoders and decoders for the EYG Hub API. (Unpublished)
 - [gleam_ir](./packages/gleam_ir/) Data structures for the EYG IR. This is the original implementation of EYG.
 - [gleam_interpreter](./packages/gleam_interpreter/) A Gleam interpreter for EYG targeting JavaScript. Runs in the browser and on the server.
 - [gleam_parser](./packages/gleam_parser/) Parser for a curly braces syntax for EYG IR.
 - [hub](./packages/hub/) Backend application for [eyg.run](https://eyg.run). Stores modules, packages and signatories.
+- [loam](./packages/loam/) Abstraction layer for an EYG program running on a personal computer or server: a `system.Effect` that models every side effect as data, plus the interpreter and sandbox that run it.
 - [morph](./packages/morph/) Higher level AST and transformation functions for structural edits. (Unpublished)
 - [touch_grass](./packages/touch_grass/) Common effect definitions (types, decoders and encoders) for your Eat Your Greens (EYG) runtime.
 - [untethered](./packages/untethered/) Location independent datastructures to immutably record decisions. Foundation of EYG hub package signing. (Unpublished)
