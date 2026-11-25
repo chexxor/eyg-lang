@@ -362,9 +362,10 @@ number; `rewrite_needs_no_fuel` :2205 and `solve_needs_no_fuel` :2260 then show 
 fuel the fuelled functions are *equal* to the plain ones. So a fuel bound that suffices for
 every input **is** proved, for every function the mirror contains: `fuel ≥ (nodes e).length`
 for the rewrite, `fuel = holes.length` for the solver. What is not proved is a bound for the
-base unifier, which the mirror does not contain at all (obligation 3): its halting is inherited
-from the Gleam code. The file proves that the fuel it invents is harmless; it cannot prove that
-the recursion it did not copy terminates.
+**unifier's own fuel**: `unify.gleam#do_unify` and its helpers *are* mirrored (:594, :603), but
+the fuel handed to them is an unconstrained argument, and no theorem says how much of it is
+enough (obligation 3). The file proves that the fuel it invents is harmless; it cannot prove that
+the unifier it copied terminates on every input.
 
 ## Where the evaluation semantics is, and why this file has none
 
@@ -891,7 +892,7 @@ Read as a whole: the file proves that the mirror's candidate list is the rule's 
 name, origin and multiplicity it can observe; that every outcome of selection is a report with a
 reason rooted in the candidate list and the row check; that the rewrite is a shape-preserving,
 name-preserving, position-determining substitution; and that the fuel used to make all of this
-provable does not change what the pass computes. Two `:= rfl` rows and 42 supporting lemmas are
+provable does not change what the pass computes. Three `:= rfl` rows and 42 supporting lemmas are
 part of that picture, not accidents in it.
 
 ## What a language has to satisfy, and what EYG satisfies
@@ -944,7 +945,9 @@ silent" half of progress — because the same lemma is used in two different pro
 | **Determinism** — selection is a function | the same program and table always select the same dictionaries at the same positions | **proved here** | `t3_chooseF_deterministic`, `t3_elaborate_deterministic`, `rewrite_pos`, `nodes_length_pos/lambda/apply/let_`; pinned by `elaboration_is_deterministic_for_generated_programs_test`; `metatheory-class-dictionaries.md:217` |
 | **Coherence / instance uniqueness** — one dictionary per (class, head) in a scope | a hole cannot have two candidate instances; exact entry hides the blanket one | **proved here, one scope only** | `t2_shadowed`, `t2_published_name_shadowed`, `t2_ambiguous_shape`, `t2_choose_success_singleton`; pinned by `an_exact_instance_hides_the_blanket_one_test`; `metatheory-class-dictionaries.md:235`. Cross-module ownership is **open** |
 | **Hygiene** — no capture, no invented names | the rewrite adds no binder, no gensym label, no free variable | **proved here** | `rewrite_shape`, `rewrite_unchanged`, `rewrite_new_labels`, `no_gensym`, `rewrite_no_new_reference`, `replaceNode_snd`; pinned by `nothing_is_invented_for_generated_programs_test`; `metatheory-class-dictionaries.md:292` |
-| **Termination of the pass** | every recursive mirrored function finishes on every input | **proved here for the pass' own recursion**; the base unifier's termination is **inherited from the Gleam code, not proved** — see "What the base system is" | `visitedCount_le`, `visitedCount_eq`, `rewrite_needs_no_fuel`, `solveWalkF_eq_solveWalk`, `solve_needs_no_fuel`; `metatheory-class-dictionaries.md:318`. Precision, in two sentences that do not contradict each other: **the walk functions that are mirrored** (`rewrite`, the hole solver) are proved to have a fuel that suffices for *every* input — `fuel ≥ (nodes e).length` (`rewrite_needs_no_fuel` :2205) and `fuel = holes.length` (`solve_needs_no_fuel` :2260) — and at that fuel the fuelled function is *equal* to the unfuelled one. **The base unifier is a different function**: it is not in the Lean file at all, so no bound for it is proved (obligation 3). |
+| **Termination of the pass** | every recursive mirrored function finishes on every input | **proved here for the pass' own recursion**; the base unifier's termination is **inherited from the Gleam code, not proved** — see "What the base system is" | `visitedCount_le`, `visitedCount_eq`, `rewrite_needs_no_fuel`, `solveWalkF_eq_solveWalk`, `solve_needs_no_fuel`; `metatheory-class-dictionaries.md:318`. Precision, in two sentences that do not contradict each other: **the walk functions that are mirrored** (`rewrite`, the hole solver) are proved to have a fuel that suffices for *every* input — `fuel ≥ (nodes e).length` (`rewrite_needs_no_fuel` :2205) and `fuel = holes.length` (`solve_needs_no_fuel` :2260) — and at that fuel the fuelled function is *equal* to the unfuelled one. **The unifier is mirrored too** (`unify.gleam#do_unify` :594, `#unify_with_bindings` :603), but
+its fuel is an argument the theorems never bound, so no sufficing bound for it is proved
+(obligation 3). |
 | **Non-vacuity: selection is by fit, not by name (observable half only)** | the candidate list really is the rule's candidate set; a name collision cannot pick a wrong dictionary | **proved in half** (the observable half); the `↔` bridges are **open** | `candidates_eq`, `t0_allCandidates_names`, `t0_allCandidates_origin`, `t0_notAMember_shape`, `instance_name_not_injective`, `t7_selection_uses_fits_not_names`; pinned by `a_colliding_instance_name_is_refused_by_the_row_check_test`; `metatheory-class-dictionaries.md:327` |
 | **Type safety of EYG itself** (progress + preservation of the *base* language) | a well-typed EYG program runs and stays well typed | **open — not proved anywhere in this repository**, machine-checked or otherwise; every theorem above is conditional on it | stated at [`notes/metatheory-class-dictionaries.md:344`](../notes/metatheory-class-dictionaries.md) ("The base system's own progress and preservation … are not proved here") |
 | **Determinism of evaluation** — a program has one value | the same IR yields the same value in every implementation | **checked, not proved** | `spec/evaluation/core_suite.json`, `builtins_suite.json`, `effects_suite.json`, run by the runtimes; "Builtins must behave the same way for all implementations" ([`spec/README.md:96`](../spec/README.md)) |
@@ -975,7 +978,7 @@ Read this list before quoting any theorem as "EYG is proved sound". What is not 
    implemented, so it cannot be proved; two published entries under one name are reported
    `Ambiguous`, and no program in the current language can print that report.
 5. **The surface language.** No theorem connects source text to IR.
-6. **Termination of the base unifier**, and of evaluation in general.
+6. **A fuel that suffices for the unifier**, and termination of evaluation in general.
 7. **Laws, deferred constraints, sub-constraints inside a dictionary**, canonicity,
    idempotence, compositionality.
 
@@ -1177,12 +1180,12 @@ Gleam source, never a checked fact. The obligations:
 2. `Cid` is mirrored by `Nat`. A content identifier is opaque to the pass - it is
    only ever used as a dictionary key and inside `candidate_id` - so an opaque `Nat`
    stands for one. Its rendering in `candidate_id` is `Nat`'s, not `cid#to_string`.
-3. Termination of the base unifier is inherited from the Gleam code, not proved. The
-   mirror bounds every recursive mirrored function with an explicit fuel argument and
-   reports exhaustion as `outOfFuel`. Bounds that suffice for every input are proved
-   for the mirrored functions (`rewrite_needs_no_fuel`, `solve_needs_no_fuel`); no
-   bound is proved for the base unifier, which is not mirrored. Monotonicity in the
-   fuel is proved, so more fuel can never change the answer.
+3. The unifier is mirrored, bounded by a fuel the Gleam original does not have. Its
+   termination is inherited from the Gleam code, not proved. `rewrite_needs_no_fuel`
+   and `solve_needs_no_fuel` prove a fuel that suffices for every input for the walk
+   functions; no such bound is proved for `unifyFuel`, the fuel threaded into the
+   unifier. Monotonicity in the fuel is proved, so more fuel can never change the
+   answer.
 4. The binding store is an association list with distinct keys. `dictInsert` removes
    the old entry for a key and appends the new one, so `dictSize = List.length`
    matches `dict.size`; the order of keys is never observed by the pass.

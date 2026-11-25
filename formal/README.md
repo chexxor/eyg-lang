@@ -26,7 +26,9 @@ re-asserts all of it.
 Everything proved here is proved **at the IR layer**, about a Lean function that mirrors the
 Gleam pass. The pass is `elaborate : Expr → List Class → FirstPass → Check → Refs → List
 External → Nat → Sum (Expr × List Selection) (List Failure)`
-([`Theorems.lean:1098`](./lean/Theorems.lean)); `Expr` mirrors `ir/tree.gleam#Expression`
+([`Theorems.lean:1098`](./lean/Theorems.lean)); the bare `Nat` before the arrow is the fuel the
+mirror adds to make the recursion checkable (thesis 6 proves it is harmless for the walk, and
+never bounds the unifier). `Expr` mirrors `ir/tree.gleam#Expression`
 with one catch-all `other : Nat -> Expr` constructor standing for the node kinds the pass does
 not inspect (obligation 8). That is not a one-to-one map: the sixteen un-inspected kinds are an
 uninterpreted integer, so `other 999` is a legal Lean tree that the Gleam IR cannot build, and the
