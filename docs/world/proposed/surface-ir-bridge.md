@@ -13,11 +13,13 @@ superseded_by: null
 
 # surface-ir-bridge
 
-`formal/lean/Theorems.lean` proves properties of the class pass **as a function on the IR**.
-It says nothing about source text: there is no theorem of the form "this source string parses
-to that tree". This page records the gap as a scope decision rather than an oversight, and
-lists the three ways it could be closed with the measured cost of each. Nothing is decided
-here — the options are open, and choosing one belongs to the human owner of
+**Claim, not proved:** no theorem in `formal/lean/Theorems.lean` connects EYG source text to
+the IR, and no theorem in the repository connects a source string to any tree. The Lean file
+proves properties of the class pass **as a function on the IR** and stops there.
+
+This page records that gap as a scope decision rather than an oversight, and lists the three
+ways it could be closed with the measured cost of each. What was done is option A; options B
+and C stay open, and choosing between them belongs to the human owner of
 `docs/world/decisions/`.
 
 ## Why
@@ -51,6 +53,17 @@ catches that.
 `verify` fails the moment a parser citation appears in `Theorems.lean`, or the two sentences
 that name the gap are removed. A round that quietly closes the gap trips the claim and forces
 the docs to change in the same commit.
+
+## Decision taken, and what is still open
+
+Taken: **A, record the gap.** The guide and `formal/README.md` already say the bridge does not
+exist, and this claim turns that statement into a gate that fails if it ever stops being true.
+No Lean definition was added, so the census stays 58 / 58 / 70 / 2366 and
+[formal.lean-proof](../entities/formal.lean-proof.md) needs no change.
+
+Still open: whether to close the gap. B and C are each a real change to the proof, and the
+cost of each is measured below. The recommendation is to leave it open, because closing it at
+the parser layer buys a theorem about one adapter that `spec/README.md:8-9` declares unstable.
 
 ## Options
 
