@@ -32,10 +32,11 @@ the command that re-checks each one. Task state and session narrative do not bel
 | ADR-000-world-model | ## Context Sessions start in this repository with no memory of the last one. | human | 2026-11-25 |
 | capability-records | Proposal under consideration: should an EYG program name the effects it needs as a *record value*, the way early ... | delegate | 2026-11-25 |
 | record-merge | Proposal: build one record from two, the second record's fields winning. | delegate | 2026-11-25 |
+| surface-ir-bridge | `formal/lean/Theorems.lean` proves properties of the class pass **as a function on the IR**. | delegate | 2026-11-25 |
 
 ## Where to look for a claim
 
-- entities: 3 · invariants: 3 · decisions: 3 · runbooks: 0 · traps: 3
+- entities: 3 · invariants: 3 · decisions: 4 · runbooks: 0 · traps: 3
 - suspect right now: none
 - re-check everything: `npm run world` · gate: `npm run world:lint` · regenerate this index: `npm run world:map`
 <!-- END GENERATED -->
