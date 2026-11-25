@@ -17,6 +17,11 @@ they are the implementation's own definition, so they cannot drift from it while
 the module is the only implementation. Each theorem says which half is a hand
 argument and which half is pinned by a named test.
 
+For a reader coming to this from the proof side: the machine-checked mirror of these rules is
+`formal/lean/Theorems.lean`, its entry point is [`formal/README.md`](../formal/README.md), and
+[`guides/understanding_the_formal_proof.md`](../guides/understanding_the_formal_proof.md)
+explains what is proved at which layer, and what is not.
+
 # Judgements
 
 Everything is written in the single-conclusion style EYG already uses: one

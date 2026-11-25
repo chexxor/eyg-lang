@@ -50,6 +50,12 @@ This note is the second half of the pair: the *rules* are in
 `packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam`.
 The three must not drift; see "Faithfulness discipline".
 
+New to the proof? Read [`guides/understanding_the_formal_proof.md`](../guides/understanding_the_formal_proof.md)
+first - it is the plain-language front door (layer map, what is proved at which layer, how the
+Lean file is organised for a reader who does not write tactics) - and
+[`formal/README.md`](../formal/README.md) for the reading order inside `Theorems.lean` and the
+gate that re-measures every number quoted here.
+
 # The decision
 
 **Lean 4**, mirroring the Gleam code as executable inductive definitions, plus the
