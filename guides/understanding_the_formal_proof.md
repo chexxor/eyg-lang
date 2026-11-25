@@ -60,7 +60,14 @@ which is the `eyg elaborate` command, and the command's own header says it plain
 ([`packages/gleam_cli/src/eyg/cli/elaborate.gleam:3`](../packages/gleam_cli/src/eyg/cli/elaborate.gleam)):
 "This is the only place the pass is reachable from the CLI." `eyg run`, `eyg eval` and `eyg
 check` never call it. So the proved layer is a pass that today sits *beside* the pipeline,
-not inside it. That is the single most important thing to know before reading any theorem:
+not inside it.
+
+Which `eyg` you type matters, and the worked example below uses the second of these two:
+the binary installed on this host (`~/.local/bin/eyg`, `eyg --version` → `eyg v0.1.0`) has no
+`elaborate` subcommand — its `--help` lists `shell, tui, script, eval, check, run, compile,
+parse, share, fetch, publish, signatory, overlay` and nothing else. The subcommand exists in
+this branch's source, and the way to run it from the source is
+`cd packages/gleam_cli && gleam run --target javascript --module eyg_cli -- elaborate …`. That is the single most important thing to know before reading any theorem:
 a theorem about this pass is a theorem about a function from IR to IR, not about running a
 program.
 
@@ -227,10 +234,18 @@ most confusion:
   `rewrite`, `elaborate` are Lean functions written to match the Gleam functions line for
   line, each with a `Mirrors <file>#<fn>` comment naming the blob sha it was read from.
 - The two **inference passes** are *not* mirrored. The base inference pass
-  (`inference/levels_j/contextual.gleam`) enters as **data**: `FirstPass` carries what the
-  first inference returned (the node list, the type at each hole), `Check` carries a single
-  function `errorsOf : Expr -> Bool` standing for "the second inference reported no
-  errors". Faithfulness obligation 9 in the file's header is explicit about this.
+  (`inference/levels_j/contextual.gleam`) enters as **data**, in two shapes:
+  - `FirstPass` is a structure with four fields — `tree : List ANode`, `original : List Expr`,
+    `bindings : Store`, `level : Nat` ([`Theorems.lean:1014-1018`](../formal/lean/Theorems.lean)) —
+    what the first inference run returned, already flattened into node lists (obligation 11).
+    An `ANode` is a node together with the type and the reason inference found for it, and that
+    is what the pass reads to recognise a hole and to read the pinned class parameter's type.
+  - `Check` is a structure with one field, `errorsOf : Expr -> List (Expr × Reason)`
+    ([`Theorems.lean:1023-1024`](../formal/lean/Theorems.lean)), standing for "run inference again
+    on this tree and here are the errors it reports".
+  Faithfulness obligation 9 in the file's header is explicit about this, and neither of these is
+  an `axiom` or a `variable`: they are arguments, which is exactly why the base system is a
+  hypothesis of the theorems instead of something the file assumes.
 
 That is why the theorems are *conditional*: they say things like "if the first pass gave
 these types, and the second pass finds no errors, then …". The base type system is a
@@ -242,10 +257,48 @@ The one piece of the *type machinery* that is mirrored for real is the unifier a
 binding store: `unify.gleam` and `type_/binding.gleam` appear in the `Mirrors` citations,
 with `Ty` standing for both `Mono` and `Poly` (a monotype is a `Ty` whose `var` flags are
 all false), Gleam `Result` mirrored by `Sum`, and `Result(x, Nil)` by `Option`
-(obligations 5 and 10). Termination of the base unifier is *inherited from the Gleam code*,
-not proved: every recursive mirrored function is bounded by an explicit `fuel` argument and
-reports exhaustion as `outOfFuel`. What is proved about fuel is subtler, and it is the
-content of thesis 6 — see "The theorems, in words".
+(obligations 5 and 10).
+
+"Termination is inherited from the Gleam code" means something specific, and it is easy to read
+wrongly. Lean rejects a recursive definition the compiler cannot see decreasing on an argument.
+The real Gleam unifier is a worklist loop that halts because each step binds something; the
+mirror cannot copy that argument, so every recursive mirrored function takes an extra
+`fuel : Nat` and returns `outOfFuel` when it runs out. Making the file checkable therefore costs
+the mirror a parameter the real pass does not have. Thesis 6 is the proof that the price is paid
+without changing the answer: `visitedCount_le` :2112 and `visitedCount_eq` :2135 show the fuelled
+walk visits at most as many nodes as there are, and all of them once the fuel reaches that
+number; `rewrite_needs_no_fuel` :2205 and `solve_needs_no_fuel` :2260 then show that with enough
+fuel the fuelled functions are *equal* to the plain ones. What is not proved is that the Gleam
+unifier halts; the file proves only that the fuel it invents is harmless.
+
+## Where the evaluation semantics is, and why this file has none
+
+Question 3 of the six asks about a proof of a type system *and* an evaluation semantics, so it
+is worth saying plainly which of the two this file contains.
+
+A Lean proof of an evaluation semantics normally takes one of two shapes: an inductive `Step :
+Expr -> Expr -> Prop` relation (or a total function `eval : Expr -> Value`) plus theorems that a
+step preserves types, that a well-typed term can always step, and that a normal form has the
+shape its type promises. None of that is here, and not because it was forgotten:
+
+- Elaboration is **not** evaluation. It is a whole-program rewrite over the IR that runs before
+  inference; it never reduces a term. The theorems in `formal/lean/Theorems.lean` are about a
+  function `Expr -> Sum (Expr × List Selection) (List Failure)`: a pass, not a step relation.
+- Evaluation lives in the runtimes — `packages/gleam_interpreter`, `packages/loam`,
+  `packages/gleam_compiler` — and its behaviour is pinned by *suites*, not proofs:
+  `spec/evaluation/core_suite.json`, `builtins_suite.json` and `effects_suite.json` record inputs
+  and expected outputs every implementation must reproduce
+  ([`spec/README.md:96`](../spec/README.md): "Builtins must behave the same way for all
+  implementations").
+- EYG does not promise termination in general. `spec/README.md:109` says `fix` means "no
+  guarantees about memory usage of a general EYG program", and `:112` says a program without
+  `fix` is total — that conditional is itself unproved.
+
+So the honest one-sentence summary of this development is: a verified *elaboration pass* over
+the IR, conditional on a base inference system, with nothing proved about how a program reduces
+or runs. A reader who wants the evaluation side should read the catalogue's evaluation rows in
+"What a language has to satisfy" and treat the `spec/` suites as the evidence rather than the
+theorems.
 
 ## How the Lean file is built, for someone who does not write tactics
 
@@ -260,9 +313,12 @@ sh formal/lean/check.sh
 #   0 sorry/axiom/variable/native_decide/trust, 0 sorryAx
 ```
 
-That run took 6.6 s wall because the build directory was already warm; a cold build measures
-150–240 s ([`notes/formal-proof-plan.md`](../notes/formal-proof-plan.md)). The file is 2366
-lines and holds 76 `def`s, 16 `inductive` declarations and 58 `theorem`s
+Two warm runs of that command on this host timed 5.8 s and 6.9 s of `real` time, because the
+build directory was already warm; a cold build (after clearing `LEAN_CACHE_DIR`) measures
+150–240 s ([`notes/formal-proof-plan.md`](../notes/formal-proof-plan.md)). Lean was chosen over
+Rocq, Agda and Isabelle for a practical reason rather than a logical one: the pass is written in
+a style that ports to plain Lean 4 with no library at all, and the comparison itself is in the
+same note. The file is 2366 lines and holds 76 `def`s, 16 `inductive` declarations and 58 `theorem`s
 (`wc -l < Theorems.lean`, `grep -c '^def '`, `grep -c '^inductive '`, `grep -c '^theorem '`).
 It depends on nothing: the header says "plain Lean 4 (no mathlib)"
 ([`Theorems.lean:4`](../formal/lean/Theorems.lean)), and `grep -c '^require' lakefile.lean`
@@ -425,8 +481,10 @@ awk '/^theorem /{ if (NR<1252) a++; else if (NR<1443) b++; else if (NR<1711) c++
 # 16 13 8 21 58
 ```
 
-The same 58 split a second way, by what the names are for (each count is a `grep -cE
-'^theorem <prefix>'` at this revision, so read the overlap note):
+The same 58 split a second way, by what the names are for. This split is **informal and does not
+partition the file** — it is a way to find a theorem by subject, not a claim that every theorem
+belongs to exactly one family (the overlap note below shows why). Each count is a `grep -cE
+'^theorem <prefix>'` at this revision:
 
 | family | how they are named | count |
 | --- | --- | --- |
@@ -440,10 +498,15 @@ The same 58 split a second way, by what the names are for (each count is a `grep
 `rewrite_pos` (:1865), which is the determinism theorem — the names group by subject, not by
 thesis. The plan's own list of the 21 list/membership lemmas it leans on is at
 [`notes/formal-proof-plan.md:516`](../notes/formal-proof-plan.md).
-The numbering is confusing in one place worth knowing: the file's `t0/t1/t2/t3` is the
-*objective's* numbering, while the note's headings are Progress=1 … Naming=7, and there is no
-thesis 4 in the file. The mapping table is at
-[`notes/formal-proof-plan.md:495-514`](../notes/formal-proof-plan.md).
+The numbering is confusing in one place worth knowing before reading any theorem name. The
+file's `t0/t1/t2/t3` is the objective's numbering (0 selection by fit, 1 exact beats blanket, 2
+coherence, 3 determinism), and then it agrees with the note at 5 hygiene, 6 fuel, 7 naming. The
+note's own headings are Progress=1, Preservation=2, Determinism=3, Coherence=4, Hygiene=5,
+Termination=6, Naming=7. The two systems cross at 2 and 4: what the note calls Theorem 4
+(coherence) is the file's thesis 2, and the file never states a thesis 4 at all — so "thesis 3"
+means determinism here and progress there. `formal/README.md` prints the whole bridge table with
+the line of every theorem; the note's version is at
+[`notes/formal-proof-plan.md:501-520`](../notes/formal-proof-plan.md).
 
 ### What `#print axioms` audits, and why 56 of 58 name only three axioms
 
@@ -639,13 +702,13 @@ system rather than proofs of it.
 
 | property | what it would mean in EYG | status | where it lives |
 | --- | --- | --- | --- |
-| **Progress of the pass** — the elaborator never gets stuck | `elaborate` returns `Ok` or a non-empty report, never silence and never a crash | **proved here** (half: one-outcome-per-hole) | [`Theorems.lean`](../formal/lean/Theorems.lean) `t3_solveWalk_one_outcome`, `solveStep_sizes`, `t2_missing_shape`; rules at [`notes/metatheory-class-dictionaries.md:166`](../notes/metatheory-class-dictionaries.md) |
-| **Preservation for elaboration** — rewriting does not break the type | the rewritten tree still type-checks | **proved only as a conditional replay**; the real guarantee is elaborate-then-re-check | `t7_selection_uses_fits_not_names`; the implementation's own last case re-runs inference; pinned by `accepted_programs_still_type_check_test` in [`packages/gleam_analysis/test/eyg/analysis/class_/elaborate_test.gleam`](../packages/gleam_analysis/test/eyg/analysis/class_/elaborate_test.gleam); rules at `metatheory-class-dictionaries.md:182` |
+| **Progress of the pass (half: one outcome per hole)** — the elaborator never gets stuck | `elaborate` returns `Ok` or a non-empty report, never silence and never a crash | **proved here** (half: one-outcome-per-hole) | [`Theorems.lean`](../formal/lean/Theorems.lean) `t3_solveWalk_one_outcome`, `solveStep_sizes`, `t2_missing_shape`; rules at [`notes/metatheory-class-dictionaries.md:166`](../notes/metatheory-class-dictionaries.md) |
+| **Preservation for elaboration (only in half)** — rewriting does not break the type | the rewritten tree still type-checks | **half proved here, half checked** | the proved half is `t7_selection_uses_fits_not_names` :2283: a successful selection carries evidence that the class row unified with the hole's type. The other half is not a theorem. "Replay" means the implementation's last case runs inference *again* on the rewritten tree and returns `Unresolved` if it errors (`class_/elaborate.gleam:190-193`; the doc comment says "require the rewritten program to type-check", `:156-157`). That re-run is pinned by `accepted_programs_still_type_check_test` in [`packages/gleam_analysis/test/eyg/analysis/class_/elaborate_test.gleam`](../packages/gleam_analysis/test/eyg/analysis/class_/elaborate_test.gleam); rules at `metatheory-class-dictionaries.md:182` |
 | **Determinism** — selection is a function | the same program and table always select the same dictionaries at the same positions | **proved here** | `t3_chooseF_deterministic`, `t3_elaborate_deterministic`, `rewrite_pos`, `nodes_length_pos/lambda/apply/let_`; pinned by `elaboration_is_deterministic_for_generated_programs_test`; `metatheory-class-dictionaries.md:217` |
 | **Coherence / instance uniqueness** — one dictionary per (class, head) in a scope | a hole cannot have two candidate instances; exact entry hides the blanket one | **proved here, one scope only** | `t2_shadowed`, `t2_published_name_shadowed`, `t2_ambiguous_shape`, `t2_choose_success_singleton`; pinned by `an_exact_instance_hides_the_blanket_one_test`; `metatheory-class-dictionaries.md:235`. Cross-module ownership is **open** |
 | **Hygiene** — no capture, no invented names | the rewrite adds no binder, no gensym label, no free variable | **proved here** | `rewrite_shape`, `rewrite_unchanged`, `rewrite_new_labels`, `no_gensym`, `rewrite_no_new_reference`, `replaceNode_snd`; pinned by `nothing_is_invented_for_generated_programs_test`; `metatheory-class-dictionaries.md:292` |
-| **Termination of the pass** | every recursive mirrored function finishes on every input | **proved here for the pass' own recursion** (fuel never binds it); the base unifier's termination is **inherited, not proved** | `visitedCount_le`, `visitedCount_eq`, `rewrite_needs_no_fuel`, `solveWalkF_eq_solveWalk`, `solve_needs_no_fuel`; `metatheory-class-dictionaries.md:318` |
-| **Non-vacuity: selection is by fit, not by name** | the candidate list really is the rule's candidate set; a name collision cannot pick a wrong dictionary | **proved in half** (the observable half); the `↔` bridges are **open** | `candidates_eq`, `t0_allCandidates_names`, `t0_allCandidates_origin`, `t0_notAMember_shape`, `instance_name_not_injective`, `t7_selection_uses_fits_not_names`; pinned by `a_colliding_instance_name_is_refused_by_the_row_check_test`; `metatheory-class-dictionaries.md:327` |
+| **Termination of the pass** | every recursive mirrored function finishes on every input | **proved here for the pass' own recursion** (the fuel never binds it); the base unifier's termination is **inherited from the Gleam code, not proved** — see "What the base system is" | `visitedCount_le`, `visitedCount_eq`, `rewrite_needs_no_fuel`, `solveWalkF_eq_solveWalk`, `solve_needs_no_fuel`; `metatheory-class-dictionaries.md:318` |
+| **Non-vacuity: selection is by fit, not by name (observable half only)** | the candidate list really is the rule's candidate set; a name collision cannot pick a wrong dictionary | **proved in half** (the observable half); the `↔` bridges are **open** | `candidates_eq`, `t0_allCandidates_names`, `t0_allCandidates_origin`, `t0_notAMember_shape`, `instance_name_not_injective`, `t7_selection_uses_fits_not_names`; pinned by `a_colliding_instance_name_is_refused_by_the_row_check_test`; `metatheory-class-dictionaries.md:327` |
 | **Type safety of EYG itself** (progress + preservation of the *base* language) | a well-typed EYG program runs and stays well typed | **open — not proved anywhere in this repository**, machine-checked or otherwise; every theorem above is conditional on it | stated at [`notes/metatheory-class-dictionaries.md:344`](../notes/metatheory-class-dictionaries.md) ("The base system's own progress and preservation … are not proved here") |
 | **Determinism of evaluation** — a program has one value | the same IR yields the same value in every implementation | **checked, not proved** | `spec/evaluation/core_suite.json`, `builtins_suite.json`, `effects_suite.json`, run by the runtimes; "Builtins must behave the same way for all implementations" ([`spec/README.md:96`](../spec/README.md)) |
 | **Termination of evaluation** | every program halts | **deliberately not promised** — a design choice, not a gap | [`spec/README.md:109`](../spec/README.md) `fix` means "no guarantees about memory usage of a general EYG program"; `:112` "a program without `fix` is total an guaranteed to terminate" — that conditional is itself **unproved** |

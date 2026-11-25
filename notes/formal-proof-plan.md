@@ -439,9 +439,12 @@ structure FirstPass where
 ```lean
 /-- The second inference pass, as far as `elaborate` uses it: `j.all_errors
     second == []` on the rewritten tree. Data, not an axiom: an argument. -/
-structure Check where
-  errorsOf : Expr -> Bool
+structure Check : Type where
+  errorsOf : Expr -> List (Expr × Reason)
 ```
+
+(The file keeps the error list rather than collapsing it to a `Bool`, so a theorem can say
+*which* node failed and why; the `== []` test is what `elaborate`'s last case does with it.)
 
 so `elaborate classes src refs exts first chk` is a total Lean function, and
 "the base pass produces such a pair" is a hypothesis of the theorems that need one,
@@ -489,7 +492,7 @@ Gleam's `Result`: `def Res (a : Type) := a + List Failure`, `Sum.inl` = `Ok`,
 `Sum.inr` = `Error`. In the file that role is played by `Sum a Failure` and
 `Sum (Expr × List Selection) (List Failure)` directly, mirroring Gleam's own
 `Result` rather than a fresh alias. `chk : Check` is the second inference pass as
-data (`structure Check where errorsOf : Expr -> Bool`, mirroring
+data (`structure Check : Type where errorsOf : Expr -> List (Expr × Reason)`, mirroring
 `j.all_errors second == []` in `elaborate.elaborate`'s last case), and `first :
 FirstPass` is the first pass as data — both are arguments, never `axiom`s or
 `variable`s, which is what keeps the base system conditional rather than assumed.
