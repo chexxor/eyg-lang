@@ -989,6 +989,24 @@ Read this list before quoting any theorem as "EYG is proved sound". What is not 
 7. **Laws, deferred constraints, sub-constraints inside a dictionary**, canonicity,
    idempotence, compositionality.
 
+These seven are not gaps of the same kind, and it matters which is which if you are deciding
+what to work on next:
+
+- **blocked by a missing layer** — items 1 and 3, and canonicity from item 7. The `↔` bridges
+  cannot even be *stated* until the inductive judgements exist: "the sequent relations do not
+  exist… the inductive `Prop`s of 'The sequent relations' — were not written"
+  ([`notes/formal-proof-plan.md:809-813`](../notes/formal-proof-plan.md)). Base-system progress,
+  preservation and canonicity all need that same floor.
+- **not attempted at all** — items 5 and 6. No Lean definition of the parser exists, and no
+  theorem bounds the unifier's fuel. Neither is a failed proof; they were never started.
+- **settled by design, not by proof** — items 4 and 7's class laws. There is no proposition
+  layer, so a class law is not expressible; the module-ownership rule that cross-module
+  coherence would state is not implemented, so there is nothing to prove.
+
+"Open" in this guide means *no proof exists in this repository*. It does not mean a proof is
+expected, plausible, or planned; for two of these the thing being proved is not even a
+well-formed statement yet.
+
 Where a row says *checked*: in this repository that means a named Gleam test or a JSON suite
 that the runtime executes. A test that passes is evidence, not a proof, and this guide does not
 use one word for the other.
