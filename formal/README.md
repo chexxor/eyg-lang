@@ -16,7 +16,7 @@ re-asserts all of it.
 
 | path | what it is |
 | --- | --- |
-| [`lean/Theorems.lean`](./lean/Theorems.lean) | the whole development: 2366 lines, one `Mirrors <file>#<fn>` citation per mirrored definition, 58 theorems, one `#print axioms` line per theorem |
+| [`lean/Theorems.lean`](./lean/Theorems.lean) | the whole development: 2366 lines, 58 theorems, one `#print axioms` line per theorem, and 70 `Mirrors <file>#<fn>` citations — one per *mirrored Gleam function*, not one per Lean declaration (106 declarations; the guide gives the census) |
 | [`lean/check.sh`](./lean/check.sh) | the gate. Re-runs the counts, the discipline patterns, `lake build`, `lean` and the axiom audit; fails loudly with the line that disagreed |
 | [`lean/lakefile.lean`](./lean/lakefile.lean), [`lean/lean-toolchain`](./lean/lean-toolchain), [`lean/lake-manifest.json`](./lean/lake-manifest.json) | the build. `leanprover/lean4:v4.36.0`, no dependencies (no mathlib) |
 | [`PURPOSE`](./PURPOSE) | the one-line statement of what the directory is for |

@@ -197,6 +197,22 @@ the type names the parser imports. The one expression constructor the parser nev
 can build 20 of the 21 node kinds, while the theorems, which quantify over `Expr`, speak about
 all 21.
 
+### Which node kinds can the pass touch?
+The 21 constructors of `Expression(m)` ([`ir/tree.gleam:17-43`](../packages/gleam_ir/src/eyg/ir/tree.gleam))
+sort into two groups, and the distinction is what the hygiene theorems are about.
+
+| group | node kinds | how the mirror represents it | can `rewrite` change it? |
+| --- | --- | --- | --- |
+| the five the walk reaches | `Variable`, `Lambda`, `Apply`, `Let`, `Reference` | `var`, `lambda`, `apply`, `let_`, `reference` ([`Theorems.lean:352-358`](../formal/lean/Theorems.lean)) | yes — a `Variable` at a hole position is replaced, a `Reference` is built from a published dictionary |
+| the other sixteen | `Binary`, `Integer`, `String`, `Tail`, `Cons`, `Vacant`, `Empty`, `Extend`, `Select`, `Overwrite`, `Tag`, `Case`, `NoCases`, `Perform`, `Handle`, `Builtin` | `other : Nat -> Expr`, one opaque value per kind (obligation 8) | no — `nodes` and `rewrite` reach them only through their `_` branch, so they are leaves |
+
+A `Select` or `Overwrite` node, for instance, is real IR that a program can contain, but the
+class pass never looks inside it. "The theorems cover all 21 node kinds" therefore means
+"they cover all 21 as *shapes*, and they say the sixteen un-inspected ones are untouched" —
+not that the pass understands them. That is also why `rewrite_shape` and `rewrite_unchanged`
+are stated over `Expr` rather than over a smaller type: the claim is that no node outside the
+five can be created, removed or renamed.
+
 Three things follow, and they are the reason the sugar/core question is worth its own section.
 
 **1. A class hole is not sugar.** `total(monoid, steps)` is core IR — an application. The
@@ -304,8 +320,12 @@ the mirror a parameter the real pass does not have. Thesis 6 is the proof that t
 without changing the answer: `visitedCount_le` :2112 and `visitedCount_eq` :2135 show the fuelled
 walk visits at most as many nodes as there are, and all of them once the fuel reaches that
 number; `rewrite_needs_no_fuel` :2205 and `solve_needs_no_fuel` :2260 then show that with enough
-fuel the fuelled functions are *equal* to the plain ones. What is not proved is that the Gleam
-unifier halts; the file proves only that the fuel it invents is harmless.
+fuel the fuelled functions are *equal* to the plain ones. So a fuel bound that suffices for
+every input **is** proved, for every function the mirror contains: `fuel ≥ (nodes e).length`
+for the rewrite, `fuel = holes.length` for the solver. What is not proved is a bound for the
+base unifier, which the mirror does not contain at all (obligation 3): its halting is inherited
+from the Gleam code. The file proves that the fuel it invents is harmless; it cannot prove that
+the recursion it did not copy terminates.
 
 ## Where the evaluation semantics is, and why this file has none
 
@@ -475,9 +495,12 @@ theorem rewrite_pos (e : Expr) (picks : List (Nat × Selection)) (pos : Nat) :
 What each line is doing:
 
 - `induction e generalizing pos` — six cases, one per constructor of the mirror's `Expr`
-  (`:352-357`). The Gleam `rewrite` has four arms (`ir.Lambda`, `ir.Apply`, `ir.Let` and a
-  `_` catch-all, `class_/elaborate.gleam:725-740`); the mirror splits the catch-all into the
-  three node kinds the pass can actually touch, which is what makes the equation provable.
+  (`:352-358`): `var`, `reference`, `other`, `lambda`, `apply`, `let_`. The 21 node kinds of
+  `ir/tree.gleam` collapse into those six (see "Which node kinds can the pass touch?" below),
+  so the induction is over six shapes, not twenty-one. The Gleam `rewrite` has four arms
+  (`ir.Lambda`, `ir.Apply`, `ir.Let` and a `_` catch-all, `class_/elaborate.gleam:725-740`);
+  the mirror names the two leaf kinds the pass *can* rewrite (`var`, `reference`) apart from
+  the opaque `other`, which is what makes the equation provable case by case.
   `generalizing pos` is needed because `pos` is an
   argument that changes in the recursive calls; without it the induction hypothesis would be
   locked to one value of `pos` and could not be applied to `pos + 1`.
@@ -601,6 +624,13 @@ means determinism here and progress there. `formal/README.md` prints the whole b
 the line of every theorem; the note's version is at
 [`notes/formal-proof-plan.md:501-520`](../notes/formal-proof-plan.md).
 
+Two rules survive the collision. **Read the words in the name, not the number**: `t2_shadowed`
+is about shadowing (coherence), `rewrite_pos` is about positions (determinism), and the number
+only tells you which section of the plan the theorem was written for. **Expect a name and a
+block to disagree.** The four blocks are grouped by subject, not by thesis: `t2_shadowed` sits
+in Group A because it is about the candidate list, and the fuel theorems sit in Group C because
+they are about the walk. When the number, the words and the block disagree, the words win.
+
 ### What `#print axioms` audits, and why 56 of 58 name one, two or three of Lean's axioms
 
 `#print axioms <name>` is a Lean command that prints which axioms that theorem's proof depends
@@ -648,6 +678,15 @@ What the audit does **not** say, and this is the sentence a reader must not skip
 nothing about whether the Lean definitions match the Gleam functions. A theorem about a mirror
 that misreads the pass prints exactly the same axiom line as a theorem about a faithful one.
 The audit proves that nothing is hidden. It cannot prove that anything is faithful.
+
+One more thing it cannot catch, worth saying while we are here: a theorem whose hypotheses can
+never be satisfied prints the same axiom line as a theorem with real content. `#print axioms`
+says nothing about inhabitation. Nothing in the Lean file constructs a `FirstPass` and a `Check`
+that make a selection happen — the file proves equations *for any* such data. Where non-vacuity
+is evidenced is outside the Lean file: the Gleam test suite
+([`packages/gleam_analysis/test/eyg/analysis/class_/elaborate_test.gleam`](../packages/gleam_analysis/test/eyg/analysis/class_/elaborate_test.gleam))
+and the worked example at the end of this guide, both of which run the real pass on programs
+where a hole is genuinely filled.
 
 ## The theorems, in words
 
@@ -814,11 +853,11 @@ read the row title as the claim and the name as the address in the file.
 | **Determinism** — selection is a function | the same program and table always select the same dictionaries at the same positions | **proved here** | `t3_chooseF_deterministic`, `t3_elaborate_deterministic`, `rewrite_pos`, `nodes_length_pos/lambda/apply/let_`; pinned by `elaboration_is_deterministic_for_generated_programs_test`; `metatheory-class-dictionaries.md:217` |
 | **Coherence / instance uniqueness** — one dictionary per (class, head) in a scope | a hole cannot have two candidate instances; exact entry hides the blanket one | **proved here, one scope only** | `t2_shadowed`, `t2_published_name_shadowed`, `t2_ambiguous_shape`, `t2_choose_success_singleton`; pinned by `an_exact_instance_hides_the_blanket_one_test`; `metatheory-class-dictionaries.md:235`. Cross-module ownership is **open** |
 | **Hygiene** — no capture, no invented names | the rewrite adds no binder, no gensym label, no free variable | **proved here** | `rewrite_shape`, `rewrite_unchanged`, `rewrite_new_labels`, `no_gensym`, `rewrite_no_new_reference`, `replaceNode_snd`; pinned by `nothing_is_invented_for_generated_programs_test`; `metatheory-class-dictionaries.md:292` |
-| **Termination of the pass** | every recursive mirrored function finishes on every input | **proved here for the pass' own recursion** (the fuel never binds it); the base unifier's termination is **inherited from the Gleam code, not proved** — see "What the base system is" | `visitedCount_le`, `visitedCount_eq`, `rewrite_needs_no_fuel`, `solveWalkF_eq_solveWalk`, `solve_needs_no_fuel`; `metatheory-class-dictionaries.md:318`. Precision: what is proved is that a big-enough fuel gives *the same answer as no fuel*; what is not proved is any fuel number that suffices for every input (obligation 3) |
+| **Termination of the pass** | every recursive mirrored function finishes on every input | **proved here for the pass' own recursion**; the base unifier's termination is **inherited from the Gleam code, not proved** — see "What the base system is" | `visitedCount_le`, `visitedCount_eq`, `rewrite_needs_no_fuel`, `solveWalkF_eq_solveWalk`, `solve_needs_no_fuel`; `metatheory-class-dictionaries.md:318`. Precision: a fuel that suffices for *every* input is proved for the mirrored functions (`fuel ≥ (nodes e).length`, `fuel = holes.length`), and at that fuel the fuelled function is *equal* to the unfuelled one. No bound is proved for the base unifier — it is not mirrored (obligation 3) |
 | **Non-vacuity: selection is by fit, not by name (observable half only)** | the candidate list really is the rule's candidate set; a name collision cannot pick a wrong dictionary | **proved in half** (the observable half); the `↔` bridges are **open** | `candidates_eq`, `t0_allCandidates_names`, `t0_allCandidates_origin`, `t0_notAMember_shape`, `instance_name_not_injective`, `t7_selection_uses_fits_not_names`; pinned by `a_colliding_instance_name_is_refused_by_the_row_check_test`; `metatheory-class-dictionaries.md:327` |
 | **Type safety of EYG itself** (progress + preservation of the *base* language) | a well-typed EYG program runs and stays well typed | **open — not proved anywhere in this repository**, machine-checked or otherwise; every theorem above is conditional on it | stated at [`notes/metatheory-class-dictionaries.md:344`](../notes/metatheory-class-dictionaries.md) ("The base system's own progress and preservation … are not proved here") |
 | **Determinism of evaluation** — a program has one value | the same IR yields the same value in every implementation | **checked, not proved** | `spec/evaluation/core_suite.json`, `builtins_suite.json`, `effects_suite.json`, run by the runtimes; "Builtins must behave the same way for all implementations" ([`spec/README.md:96`](../spec/README.md)) |
-| **Termination of evaluation** | every program halts | **deliberately not promised** — a design choice, not a gap | [`spec/README.md:109`](../spec/README.md) `fix` means "no guarantees about memory usage of a general EYG program"; `:112` "a program without `fix` is total an guaranteed to terminate" — that conditional is itself **unproved** |
+| **Termination of evaluation** | every program halts | **deliberately not promised** — a design choice, not a gap | [`spec/README.md:109`](../spec/README.md) `fix` means "no guarantees about memory usage of a general EYG program"; `:112` claims "a program without `fix` is total an guaranteed to terminate" (the spec's own typo, quoted as written) — that conditional is itself **unproved**, and nothing in `spec/`, `formal/` or the tests tests it |
 | **Canonicity** — a well-typed closed value has the shape its type promises | a value of a record row really is an `Extend` chain | **open** | nothing in `formal/`, `spec/` or the tests states it |
 | **Class laws** — an instance satisfies the class's equations | `append` is associative for every `monoid` value | **outside the system by design** | "the row constrains the shape and the types of an instance, never its equations. There is no proposition layer" ([`notes/metatheory-class-dictionaries.md:346-350`](../notes/metatheory-class-dictionaries.md)); the two-tier plan lives in [`notes/classes-as-records.md`](../notes/classes-as-records.md) |
 | **Completeness of the elaborator** — if a dictionary exists, the pass finds it | every solvable hole is solved | **open, and false by design** | the pass reports `Undetermined` instead of deferring, resolves one level deep, and reads a flat scope: limits listed at [`class_/elaborate.gleam:27-61`](../packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam); pinned by `a_constraint_inside_a_generic_function_is_undetermined_test` |
@@ -862,10 +901,19 @@ an in-scope instance is just a binding.
 
 **1. The class, as data.** `class` is not syntax, so the class is a JSON table (the format is
 documented at [`class_table.gleam:9-27`](../packages/gleam_cli/src/eyg/cli/internal/class_table.gleam),
-and the same monoid is spelled out pretty-printed at `:29-40`):
+and the same monoid is spelled out pretty-printed at `:29-40`). These are the two files the
+example uses, written out so the commands below can be run as they are:
 
-```json
+```sh
+cat > /tmp/monoid_table.json <<'EOF'
 [{"label": "monoid", "parameter": 1, "tail": 2, "fields": [["empty", ["var", 1]], ["append", ["fun", ["var", 1], "empty", ["fun", ["var", 1], "empty", ["var", 1]]]]]}]
+EOF
+
+cat > /tmp/hole.eyg <<'EOF'
+let monoid_int = {empty: 0, append: (a, b) -> { a }}
+let sum_pair = (d, x, y) -> { d.append(x, y) }
+sum_pair(monoid, 1, 2)
+EOF
 ```
 
 `parameter: 1` and `tail: 2` are the two quantified variables of the row: the class's parameter
@@ -889,9 +937,16 @@ the in-scope dictionary. (The `append` here is a placeholder body: the pass chec
 `v0.1.0` answers `eyg elaborate /tmp/hole.eyg` with `error: no such file: /tmp/elaborate`,
 because `elaborate` is not one of its commands. The pass is reachable from a branch-built CLI:
 
-```
-eyg parse /tmp/hole.eyg > /tmp/parse_hole.json      # 604 bytes
-eyg parse /tmp/by_hand.eyg > /tmp/parse_byhand.json  # 608 bytes  (same program, monoid_int at the call)
+```sh
+cat > /tmp/by_hand.eyg <<'EOF'
+let monoid_int = {empty: 0, append: (a, b) -> { a }}
+let sum_pair = (d, x, y) -> { d.append(x, y) }
+sum_pair(monoid_int, 1, 2)
+EOF
+
+# parse the holed program and the same program with the dictionary written by hand
+eyg parse /tmp/hole.eyg > /tmp/parse_hole.json        # 604 bytes
+eyg parse /tmp/by_hand.eyg > /tmp/parse_byhand.json   # 608 bytes
 ```
 
 The two parses differ in exactly one place — byte 158, where the hole version has `"l":"monoid"`
@@ -1032,11 +1087,11 @@ Gleam source, never a checked fact. The obligations:
    only ever used as a dictionary key and inside `candidate_id` - so an opaque `Nat`
    stands for one. Its rendering in `candidate_id` is `Nat`'s, not `cid#to_string`.
 3. Termination of the base unifier is inherited from the Gleam code, not proved. The
-   mirror bounds every recursive function with an explicit fuel argument and reports
-   exhaustion as `outOfFuel`. No fuel bound that suffices for every input is proved
-   here; what is proved is monotonicity in the fuel, that the fuelled `rewrite`
-   agrees with the plain one, and that written-out unifications finish inside a
-   written-out bound.
+   mirror bounds every recursive mirrored function with an explicit fuel argument and
+   reports exhaustion as `outOfFuel`. Bounds that suffice for every input are proved
+   for the mirrored functions (`rewrite_needs_no_fuel`, `solve_needs_no_fuel`); no
+   bound is proved for the base unifier, which is not mirrored. Monotonicity in the
+   fuel is proved, so more fuel can never change the answer.
 4. The binding store is an association list with distinct keys. `dictInsert` removes
    the old entry for a key and appends the new one, so `dictSize = List.length`
    matches `dict.size`; the order of keys is never observed by the pass.

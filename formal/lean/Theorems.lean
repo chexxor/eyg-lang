@@ -18,11 +18,11 @@ Gleam source, never a checked fact. The obligations:
    only ever used as a dictionary key and inside `candidate_id` - so an opaque `Nat`
    stands for one. Its rendering in `candidate_id` is `Nat`'s, not `cid#to_string`.
 3. Termination of the base unifier is inherited from the Gleam code, not proved. The
-   mirror bounds every recursive function with an explicit fuel argument and reports
-   exhaustion as `outOfFuel`. No fuel bound that suffices for every input is proved
-   here; what is proved is monotonicity in the fuel, that the fuelled `rewrite`
-   agrees with the plain one, and that written-out unifications finish inside a
-   written-out bound.
+   mirror bounds every recursive mirrored function with an explicit fuel argument and
+   reports exhaustion as `outOfFuel`. Bounds that suffice for every input are proved
+   for the mirrored functions (`rewrite_needs_no_fuel`, `solve_needs_no_fuel`); no
+   bound is proved for the base unifier, which is not mirrored. Monotonicity in the
+   fuel is proved, so more fuel can never change the answer.
 4. The binding store is an association list with distinct keys. `dictInsert` removes
    the old entry for a key and appends the new one, so `dictSize = List.length`
    matches `dict.size`; the order of keys is never observed by the pass.
