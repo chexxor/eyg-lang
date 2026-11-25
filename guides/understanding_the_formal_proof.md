@@ -335,7 +335,7 @@ at:
 | `Refs` | `List (Nat × Poly)` (`:799`) — published dictionaries keyed by a `Nat` standing in for a content id (obligation 2) |
 | `External` | `name : String`, `reference : Ref` (`:734`) — a dictionary the caller has to supply |
 | `Selection` | `className`, `inst`, `head`, `origin : Origin` (`:740`), where `Origin` is `inScope` or `published : Ref -> Origin` (`:722`) — one hole's chosen dictionary |
-| `Failure` | nine constructors: `missing`, `ambiguous`, `undetermined`, `classMismatch`, `notAMember`, `classIllFormed`, `unresolved`, `malformed`, `stuck` (`:750`); `stuck` is mirror-only and reports fuel exhaustion |
+| `Failure` | nine constructors: `missing`, `ambiguous`, `undetermined`, `classMismatch`, `notAMember`, `classIllFormed`, `unresolved`, `malformed`, `stuck` (`:750`); `stuck` is mirror-only and reports fuel exhaustion. It is not a contradiction with "the pass never gets stuck": thesis 6 (`rewrite_needs_no_fuel` :2205, `solve_needs_no_fuel` :2260) proves that at the fuel which reaches every node the fuelled function is *equal* to the unfuelled one, and the unfuelled one has no `stuck` branch — so `stuck` cannot occur at that fuel |
 | `Reason` | six constructors (`:366-373`), the subset of `error.gleam`'s the pass can produce (obligation 1): `missingVariableName : String -> Reason`, `missingReference : Ref -> Reason`, `typeMismatch : Ty -> Ty -> Reason`, `missingRow : String -> Reason`, `recursive : Reason`, `sameTail : Ty -> Ty -> Reason` |
 
 That is why the theorems are *conditional*: they say things like "if the first pass gave
