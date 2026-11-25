@@ -563,17 +563,17 @@ structural equality Gleam uses.
 
 There are 70 lines containing `Mirrors ` and 3 containing `Measures ` — 73 citation lines — and
 106 top-level declarations: 76 `def`, 16 `inductive`, 7 `structure`, 7 `abbrev`. A citation line
-is therefore *not* one per definition: one marker can introduce a whole group, and a helper can
-be introduced by a comment that names the Gleam function in words instead of with the marker. The
-12 declarations with no marker in the comment above them are `Reason` :366 and `URes` :379 (result
-types of cited functions), `chooseStore1` :880, `chooseResolved` :884 and `chooseHead` :887 (all
-four `choose` pieces are introduced by the group comment at :865-871, which quotes
+is therefore *not* one per definition: one marker can introduce a whole group, and a helper can be
+introduced by a comment that names the Gleam function in words instead of with the marker. Twelve
+declarations have no marker in the comment above them, and each is checkable by opening the file
+at the line given and reading upward: `Reason` :366 and `URes` :379 (result types of cited
+functions), `chooseStore1` :880, `chooseResolved` :884 and `chooseHead` :887 (all four `choose`
+pieces are introduced by the group comment at :865-871, which quotes
 `class_/elaborate.gleam:275-293`), `rewriteF` :980 (the fuelled twin of a cited function,
 obligation 3), `abbrev Hole` :1039 (a pairing of what the cited `hole` at :1028 returns), and
-`wantedNames` … `allCandidates` :1267-1283 (introduced by the Group A header at :1252). Each is
-checkable by opening the file at that line and reading upward. The rule the file follows is one
-citation per *mirrored Gleam function*; a helper that only exists to make a theorem expressible is
-either cited with `Measures` or says so in words.
+`wantedNames` … `allCandidates` :1267-1283 (introduced by the Group A header at :1252). The
+rule the file follows is one citation per *mirrored Gleam function*; a helper that only exists to
+make a theorem expressible is either cited with `Measures` or says so in words.
 
 A citation has two forms, and they commit to different things:
 
