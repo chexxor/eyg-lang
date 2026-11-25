@@ -169,7 +169,7 @@ tail — `class_table.gleam:13` "It desugars to `Record(RowExtend(f1, t1, …))`
 `canonical.open_rows` builds", and the sugar's own handler is documented at `:301`. A
 theorem about selection is stated *after* that expansion: the Lean mirror takes a `Class`,
 which is the expanded row. So a bug in the JSON sugar is not covered by the theorems about
-selection, and this is one of the two gaps named in "What is not proved" below.
+selection, and this is one of the two gaps named in "What this proof does not check" below.
 
 **3. Sugar that *would* matter is not built yet.** The pass' own limits list says a hole in
 a generic function whose caller picks the type is reported `Undetermined` rather than
@@ -215,7 +215,7 @@ The practical consequence for a reader: when a theorem says "for every expressio
 every IR expression — including expressions no EYG parser can currently produce. That makes
 the theorems *stronger* than the surface language (they cover trees a hand-written parser
 could build) and *weaker* in exactly one way (a parser bug is outside their reach). Both
-halves are stated in the guide's "What is not proved".
+halves are stated in "What this proof does not check".
 
 ## What the base system is
 
@@ -489,6 +489,129 @@ nothing about whether the Lean definitions match the Gleam functions. A theorem 
 that misreads the pass prints exactly the same axiom line as a theorem about a faithful one.
 The audit proves that nothing is hidden. It cannot prove that anything is faithful.
 
+## The theorems, in words
+
+All 58 of them, in the order the file states them, in four tables that follow the file's own
+section headers — the same 16 + 13 + 8 + 21 split counted in "How the 58 theorems group". Each
+row gives the line the theorem is stated at, what the statement says in plain language, and what
+the proof is actually used for. The Lean statement is the authority; where a paraphrase could
+mislead, the row says so.
+
+Three things to know before reading the tables, all measured at this revision:
+
+- **16 of the 58 carry a thesis prefix**: `grep -cE '^theorem t[0-9]_' Theorems.lean` prints 16,
+  and per prefix `t0_` 5, `t1_` 2, `t2_` 5, `t3_` 3, `t7_` 1, `t5_` 0, `t6_` 0. The other 42 are
+  the lemmas those proofs call. Note the zeros: theorems for thesis 5 (hygiene) and thesis 6
+  (termination) exist, they are simply not named `t5_`/`t6_` — they are the `rewrite_*`,
+  `nodes_*`, `visitedCount_*` and `*_no_fuel` rows in the last table.
+- **Three theorems end `:= rfl`** — `grep -n ':= rfl' Theorems.lean` prints exactly three lines
+  (`:1290`, `:1704`, `:1709`). `rfl` means "true because of how the function is written", which
+  is a different kind of fact from "true after an induction", and it matters: those three are
+  statements about the *shape of the mirror*, not results about the pass. The rows say so.
+- Notation used below: `chooseF` is the mirrored selection function, and it returns either
+  `.inl (store, selection)` (success) or `.inr (Failure.something …)` (a report). "The row
+  unified" means `unifyWithBindingsF … = .ok s2` — the class's record row and the hole's own
+  type were unified without error. "The fit succeeded" means `fitsF … = .ok` — the candidate's
+  dictionary type satisfies that row.
+
+### The list lemmas (16, block `:1113`)
+
+None of these mention classes. They are the facts about lists, membership and deduplication that
+the candidate rules are stated with, and they are here because the mirror spells those rules out
+with `elemB`, `filterSome` and a fold instead of borrowing a library notion.
+
+| theorem | what it says | what it is used for |
+| --- | --- | --- |
+| `memB_iff_mem` :1119 | `elemB l x = true ↔ x ∈ l` — the boolean membership test the mirror copies from Gleam agrees exactly with ordinary list membership | the bridge between "a branch took this way" and "this element is in that list"; the other three `elemB` rows are its one-directional forms |
+| `elemB_pos` :1123 | if `x ∈ l` then `elemB l x = true` | turning a membership fact into a fact about a test |
+| `elemB_not` :1127 | if `x` is not in `l` then `elemB l x` is not `true` | the contrapositive direction |
+| `elemB_neg` :1131 | if `x` is not in `l` then `elemB l x = false` (needs `LawfulBEq`, i.e. that `==` behaves as equality) | rewrites a negative test to `false`, not merely to "not true" |
+| `filterSome_eq_filterMap` :1139 | the mirror's `filterSome` is Lean's `List.filterMap` | lets the proofs use the library's lemmas about `filterMap` on a mirrored function |
+| `mem_filterSome` :1152 | `b` is in the filtered list exactly when some `x` in the input produced it (`f x = some b`) | says what "dropped, because it was not a candidate" means: nothing survives that was not produced |
+| `foldl_uniqueFrom` :1161 | dedup written as a left fold ("append it if not already seen") equals the file's recursive `uniqueFrom` | the two spellings of dedup are the same function; one of only two theorems whose axiom line is empty |
+| `unique_eq_uniqueFrom` :1169 | `unique l = uniqueFrom [] l` | the same, started from an empty accumulator; the second empty axiom line |
+| `nodup_append_single` :1172 | a duplicate-free list with one new element appended is still duplicate-free | the inductive step of "dedup produces no duplicates" |
+| `nodup_uniqueFrom` :1182 | `uniqueFrom acc l` has no duplicates whenever `acc` has none | dedup actually dedups |
+| `mem_uniqueFrom` :1195 | `x ∈ uniqueFrom acc l ↔ x ∈ acc ∨ x ∈ l` | dedup loses nothing |
+| `uniqueFrom_append` :1217 | if `l` is duplicate-free and shares no element with `acc`, `uniqueFrom acc l = acc ++ l` | when nothing must be removed, dedup is concatenation — used where candidate lists are already known distinct |
+| `uniqueFrom_eq_self` :1236 | dedup of a duplicate-free list, from the empty accumulator, is that list | the same fact in a form a proof can rewrite with |
+| `nodup_unique` :1241 | `unique l` is duplicate-free, for every `l` | the general statement coherence and one-outcome-per-hole call |
+| `unique_eq_self` :1245 | `unique l = l` whenever `l` is duplicate-free | an already-unique list is untouched by dedup |
+| `unique_idem` :1249 | `unique (unique l) = unique l` | dedup twice is dedup once |
+
+### Group A — the candidate list: names, origins, specificity (13, block `:1252`)
+
+This block is thesis 0 ("the candidate list the mirror builds is the candidate list the rule
+describes") and thesis 1 ("the two-tier specificity rule has exactly two outcomes").
+
+| theorem | what it says | what it is used for |
+| --- | --- | --- |
+| `nameEq_iff` :1259 | `nameEq a b = true ↔ a = b` — the mirror's name comparison is plain string equality | every name test in the candidate code can be read as equality of strings |
+| `not_mem_of_not_elemB` :1261 | if the *negated* membership test says "absent", the element really is absent | handles the `!elemB …` spelling the mirror copies from Gleam |
+| `candidates_eq` :1286 | the mirror's `candidates cls head scope exts` **is** "if any exact `<class>_<head>` entry is present keep only those, else keep all" — proved `:= rfl` | thesis 0's rule written as a function. `rfl` says the equality holds by how the function is defined: it pins the mirror to the rule's shape; it is not a derivation about the pass |
+| `mem_scopeCandidates` :1292 | anything in the in-scope candidate list has a name the rule asked for, origin "in scope", and a binding in the scope list | first half of "every candidate comes from a real place" |
+| `mem_tableCandidates` :1307 | anything in the published candidate list has a wanted name, appears in the external instance table under exactly that name, carries origin `published ref`, and its name is **not** taken in the scope | second half, plus: the published list is what the scope does not already provide |
+| `t0_allCandidates_names` :1324 | every candidate's name is one of the two names the rule looks for — `<class>_<head>` or `<class>_any` | thesis 0, observable half: no third kind of name can enter the list |
+| `t0_candidate_names` :1337 | the same, after the exact/blanket choice has been made | ditto, for the list `choose` actually consumes |
+| `t0_allCandidates_origin` :1348 | every candidate came from a binding in scope, or from an entry of the external table with the reference that entry carries | thesis 0: candidates are not invented |
+| `t0_candidate_origin` :1364 | ditto, for the filtered list | ditto |
+| `t1_exact_hides_blanket` :1378 | if the candidate list contains the exact instance `<class>_<head>`, then **every** member of that list is that instance | thesis 1, and coherence's mechanism: an exact entry cannot compete with the blanket one, so the "two candidates" situation is unreachable in the mirror |
+| `t1_blanket_only` :1395 | if it does not contain the exact instance, every member is the blanket `<class>_any` | the complementary half: the two-tier rule has no third outcome |
+| `t2_shadowed` :1405 | a candidate whose origin is `published r` cannot also be bound in the scope | the two sources are disjoint, so one dictionary is never counted twice |
+| `t2_published_name_shadowed` :1430 | the same, for the filtered candidate list | ditto at the level `choose` sees |
+
+### Group B — what `choose` can return (8, block `:1443`)
+
+These are the "report shapes": each possible outcome of the selection function is tied to a
+fact about the candidate list and the unification that produced it.
+
+| theorem | what it says | what it is used for |
+| --- | --- | --- |
+| `t2_ambiguous_shape` :1457 | if the answer is `Ambiguous(class, head, ids)` then the row unified, the candidate list has at least two entries, and the reported `ids` are exactly those entries' candidate ids | an "ambiguous" report is not a guess: it names the real candidate set, and it is about multiplicity only — the types were fine |
+| `t2_missing_shape` :1511 | if the answer is `Missing(class, head)` then the row unified and the candidate list is empty | "no instance for this head" means the row was fine and nothing was found |
+| `t0_notAMember_shape` :1564 | if the answer is `NotAMember(name, reason)` then for some head the candidate list is exactly one candidate, its name is the one reported, and `fitsF` on it returned `.no reason` | ties the report to a failed **fit** against a single candidate — the theorem behind "the row check, not the name, is what decides" |
+| `t2_choose_success_singleton` :1618 | if the answer is a selection, then the candidate list for the head it selected is a one-element list, and the selection's class name, instance name and origin are that candidate's | every success names one real candidate, with its provenance |
+| `solveStep_sizes` :1671 | processing one hole yields either exactly one selection or exactly one failure — the two lengths sum to 1 | a hole has exactly one outcome; nothing is silently dropped or double-counted |
+| `t3_solveWalk_one_outcome` :1685 | over a list of holes, selections + failures = the number of holes | thesis 3's progress half: the solver accounts for every hole it was given |
+| `t3_chooseF_deterministic` :1701 | `chooseF … = chooseF …`, proved `:= rfl` | **read honestly**: in Lean a function is a function, so equal arguments give equal results and this needs no argument at all. What it records is the *shape* — selection is a total pure function with no oracle and no hidden state. The bite of determinism is in `rewrite_pos` and the counting rows below, which say *where* a choice lands |
+| `t3_elaborate_deterministic` :1706 | `elaborate … = elaborate …`, `:= rfl` | ditto, at the top of the pass |
+
+### Group C — the rewrite pass, the fuel, and the naming index (21, block `:1711`)
+
+Thesis 5 (hygiene), thesis 6 (termination of the pass' own recursion) and thesis 7 (the naming
+index), plus the bookkeeping theorems that make determinism say something.
+
+| theorem | what it says | what it is used for |
+| --- | --- | --- |
+| `findFirst_some_mem` :1781 | if `findFirst l p = some x` then `x ∈ l` | the search cannot invent an element |
+| `findFirst_some` :1797 | and that element satisfies the predicate | what the search returns is what it was looking for |
+| `replaceNode_snd` :1818 | replacing one node leaves the position counter as it was given | position bookkeeping is independent of what was written into the node |
+| `rewrite_shape` :1831 | `shapeOf (rewrite e picks pos).1 = shapeOf e` — the tree's shape is unchanged | thesis 5: the rewrite replaces nodes in place; it never grows, shrinks or reorders a tree |
+| `nodes_length_pos` :1854 | `(nodes e).length ≥ 1` | every node counts, so the position arithmetic means something |
+| `rewrite_pos` :1865 | the counter after a rewrite is `pos + (nodes e).length` | thesis 3's real content: positions are exactly pre-order node indices, so the same selections land at the same positions every run |
+| `nodes_length_lambda` :1880 | a lambda counts 1 plus its body | the counting equations the two rows above are proved by induction on |
+| `nodes_length_apply` :1884 | an application counts 1 plus both sides | ditto |
+| `nodes_length_let_` :1889 | a `let` counts 1 plus both halves | ditto |
+| `rewrite_unchanged` :1896 | if no selection's position lies inside the tree's range, the tree comes back unchanged | a selection only touches the node it is addressed to |
+| `rewrite_new_labels` :1971 | every label in the rewritten tree was already in the original, or is the instance name of a selection | thesis 5: the only names a rewrite can introduce are the chosen dictionary names |
+| `no_gensym` :2030 | every label the rewrite could call "fresh" is a selection's instance name | the pass never generates a symbol — the gensym case is the one the pass' own limits list refuses to do ([`class_/elaborate.gleam:27-31`](../packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam)) |
+| `rewrite_no_new_reference` :2048 | every published reference in the rewritten tree was already there, or comes from a selection's origin | the rewrite cannot conjure a module reference |
+| `visitedCount_le` :2112 | the fuelled walk visits at most `(nodes e).length` nodes | thesis 6: the fuelled function cannot run away |
+| `visitedCount_eq` :2135 | with fuel ≥ the number of nodes, it visits all of them | enough fuel means "no limit at all" |
+| `rewriteF_pos` :2171 | the fuelled rewrite's counter is `pos + visitedCount fuel e` | fuelled and unfuelled bookkeeping agree |
+| `rewrite_needs_no_fuel` :2205 | with fuel ≥ `(nodes e).length`, `rewriteF` is exactly `rewrite` | the fuel is a device for making the proof terminate, not a restriction on the pass |
+| `solveWalkF_eq_solveWalk` :2240 | with fuel ≥ the number of holes, the fuelled solver is exactly the plain one | ditto, for hole solving |
+| `solve_needs_no_fuel` :2260 | `solve` equals `solveF` run with fuel equal to the number of holes | the solver's bound is its own input size, so the fuel never binds |
+| `instance_name_not_injective` :2275 | two *different* heads can produce the same instance name, by witness: `instanceName "showable" (recordHead ["x", "y"]) = instanceName "showable" (recordHead ["x_y"])` | thesis 7's warning half: a name is not a key. A record head with fields `x, y` collides with one whose field is literally spelled `x_y` |
+| `t7_selection_uses_fits_not_names` :2283 | if `chooseF` succeeded then there is a store `s2` with `unifyWithBindingsF … = .ok s2` — the class row unified with the hole's type | thesis 7's guarantee half: a selection is evidence of a successful **fit**, so a colliding name cannot by itself pick a dictionary. Read it next to the row above |
+
+Read as a whole: the file proves that the mirror's candidate list is the rule's list in every
+name, origin and multiplicity it can observe; that every outcome of selection is a report with a
+reason rooted in the candidate list and the row check; that the rewrite is a shape-preserving,
+name-preserving, position-determining substitution; and that the fuel used to make all of this
+provable does not change what the pass computes. Two `:= rfl` rows and 42 supporting lemmas are
+part of that picture, not accidents in it.
+
 ## What a language has to satisfy, and what EYG satisfies
 
 The question "what properties must a language like EYG satisfy?" has no single right answer,
@@ -543,7 +666,8 @@ Read this list before quoting any theorem as "EYG is proved sound". What is not 
    by construction (`FirstPass` and `Check` are arguments).
 2. **The mirror's faithfulness.** The correspondence between the Lean definitions and the
    Gleam functions is a cited reading, never a checked fact — see the file's own
-   "Faithfulness obligations (NOT machine-checked)" header and "What is not checked" below.
+   "Faithfulness obligations (NOT machine-checked)" header, quoted in "What this proof does not
+   check" below.
 3. **The `↔` bridges of thesis 0.** `candidates_already_unique`, `choose_iff_select` and
    `elab_iff` do not exist in the file; only the observable half of "the mirror is the rules"
    is proved.
@@ -559,6 +683,254 @@ Where a row says *checked*: in this repository that means a named Gleam test or 
 that the runtime executes. A test that passes is evidence, not a proof, and this guide does not
 use one word for the other.
 
+## A worked example, run end to end
+
+Everything in this section was run in this repository at this revision, and the commands are
+reproducible. The example is the smallest one that shows the pass doing its job: one class, one
+instance the program already has in scope, one hole. No hub and no network are involved, because
+an in-scope instance is just a binding.
+
+**1. The class, as data.** `class` is not syntax, so the class is a JSON table (the format is
+documented at [`class_table.gleam:9-27`](../packages/gleam_cli/src/eyg/cli/internal/class_table.gleam),
+and the same monoid is spelled out pretty-printed at `:29-40`):
+
+```json
+[{"label": "monoid", "parameter": 1, "tail": 2, "fields": [["empty", ["var", 1]], ["append", ["fun", ["var", 1], "empty", ["fun", ["var", 1], "empty", ["var", 1]]]]]}]
+```
+
+`parameter: 1` and `tail: 2` are the two quantified variables of the row: the class's parameter
+`a` and the row's open tail. `fields` is the sugar described earlier — it expands to
+`Record(RowExtend("empty", Var(1), RowExtend("append", (a, a) -> a, Var(2))))`.
+
+**2. The program with a hole.** The dictionary exists as an ordinary binding named by the
+convention `<class>_<head>`; the call site names the class instead of the dictionary:
+
+```eyg
+let monoid_int = {empty: 0, append: (a, b) -> { a }}
+let sum_pair = (d, x, y) -> { d.append(x, y) }
+sum_pair(monoid, 1, 2)
+```
+
+`monoid` is an unbound identifier — a hole, exactly as the layer map describes. `monoid_int` is
+the in-scope dictionary. (The `append` here is a placeholder body: the pass checks a dictionary's
+*shape and types*, never its equations, so a wrong body is not what this example is about.)
+
+**3. What the parser alone produces.** The installed CLI has no `elaborate` command — `eyg`
+`v0.1.0` answers `eyg elaborate /tmp/hole.eyg` with `error: no such file: /tmp/elaborate`,
+because `elaborate` is not one of its commands. The pass is reachable from a branch-built CLI:
+
+```
+eyg parse /tmp/hole.eyg > /tmp/parse_hole.json      # 604 bytes
+eyg parse /tmp/by_hand.eyg > /tmp/parse_byhand.json  # 608 bytes  (same program, monoid_int at the call)
+```
+
+The two parses differ in exactly one place — byte 158, where the hole version has `"l":"monoid"`
+and the hand-written version has `"l":"monoid_int"` (the four extra bytes are those four
+characters). Counting the two names in each file: `"monoid"` 1 → 0, `"monoid_int"` 1 → 2. That is
+the whole distance between "a hole" and "a dictionary", at the IR level.
+
+**4. Run the pass.** `--table` takes the JSON above; the command is documented in
+[`cli/elaborate.gleam:1-24`](../packages/gleam_cli/src/eyg/cli/elaborate.gleam):
+
+```
+cd packages/gleam_cli && gleam run --target javascript --module eyg_cli -- \
+  elaborate --table /tmp/monoid_table.json /tmp/hole.eyg
+```
+
+stdout is exactly two lines. Line 1, verbatim (24 characters):
+
+```
+monoid int -> monoid_int
+```
+
+Line 2 is the rewritten program as one line of IR JSON, 608 bytes — too wide to print whole
+here. Its first 133 characters, so you can recognise it:
+
+```
+{"0":"l","l":"monoid_int","t":{"0":"l","l":"sum_pair","t":{"0":"a","a":{"0":"i","v":2},"f":{"0":"a","a":{"0":"i","v":1},"f":{"0":"a",
+```
+
+and the byte that matters is byte 158, `"l":"monoid"` in the input's parse and `"l":"monoid_int"`
+in the output's.
+
+The report line is one per hole, spelled `<class> <head> -> <instance>`
+([`cli/elaborate.gleam:11-13`](../packages/gleam_cli/src/eyg/cli/elaborate.gleam), built by
+`selection_line` at `:135-145`). With nothing after `monoid_int` because the origin is `InScope`:
+a `Published` selection would print the reference too (`:141-144`). The head is `int` because the
+head is read out of the *inferred type of the class parameter* — `canonical.head_of` at
+[`class_/canonical.gleam:88`](../packages/gleam_analysis/src/eyg/analysis/class_/canonical.gleam),
+called at [`class_/elaborate.gleam:292`](../packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam)
+— and `IntegerHead` is spelled `int` (`head_name`, `elaborate.gleam:606-614`), so the name the
+rule asks for is `monoid <> "_" <> "int"` (`instance_name`, `:602-604`).
+
+**5. What happened inside the hole.** The pass' own doc comment names the steps
+([`class_/elaborate.gleam:258-261`](../packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam)):
+"check the class entry, pin the class parameter to the type the program uses at this hole, and
+pick the in-scope binding for that head". In this run:
+
+| step | in the code (`fn choose`, `:262-328`) | in this example |
+| --- | --- | --- |
+| make a fresh monotype for the class parameter | `binding.mono(level, bindings)` :275 | a new meta takes the place of `a` (the table's `parameter: 1`) |
+| instantiate the class's record row at it | `instantiate(class.dictionary, class.parameter, parameter, …)` :276-283 | the row is `{empty: a, append: (a, a) -> a, … open tail}` with `a` now that meta |
+| unify that row with the type inference gave the hole | `unify.unify_with_bindings(row, type_, …)` :284 | succeeds; the failure branch is `ClassMismatch` :285-286 |
+| resolve the parameter meta; if it is still a variable, refuse | `binding.resolve` :288, `t.Var(_) -> Error(Undetermined(…))` :289-290 | it resolved — `d.append(x, y)` with `x`, `y` integers forced it |
+| read the **head** out of the resolved type | `canonical.head_of(parameter, bindings)` :292, `head_name` :293 | `IntegerHead`, spelled `int` |
+| ask for the candidate names that head implies | `candidates(class.label, head, scope, externals)` :294 | `monoid_int` first; `monoid_any` only if it is absent |
+| check the one candidate actually fits the row | `fits(only, row, …)` :297 | succeeds, so the selection is made; a `.no` here is what `t0_notAMember_shape` describes |
+
+That is the "pinned class parameter" step: nothing in the program says `int`. The pass invents a
+meta for the class parameter, lets inference's own typing of `d.append(x, y)` pin it, and reads
+the head off the result — which is why `monoid_int` is the name the rule asks for here.
+
+**The head is not written anywhere in the program.** Change only the two argument values, in the
+same file, and add the matching dictionary:
+
+```eyg
+let monoid_int = {empty: 0, append: (a, b) -> { a }}
+let monoid_string = {empty: "", append: (a, b) -> { a }}
+let sum_pair = (d, x, y) -> { d.append(x, y) }
+sum_pair(monoid, "a", "b")
+```
+
+Measured, same revision, same table:
+
+```
+monoid string -> monoid_string
+```
+
+(30 characters, where the `int` run's line was 24). Delete `monoid_string` and the same program
+fails instead, with exit 1 and no rewrite printed:
+
+```
+error: missing dictionary 'monoid_string'
+hint: define 'monoid_string' in scope, or 'monoid_any' for one that fits every type
+```
+
+That wording comes from `debug.gleam:103` (the `error:` line) and `:166-171` (the `hint:` line, in
+`pub fn hint`, `:153`)
+([`type_/binding/debug.gleam`](../packages/gleam_analysis/src/eyg/analysis/type_/binding/debug.gleam));
+"no rewrite on failure, exit 1" is the command's stated behaviour
+([`cli/elaborate.gleam:15-17`](../packages/gleam_cli/src/eyg/cli/elaborate.gleam)). Two things to
+take from it: the head — hence the name asked for — is a fact about the *types* inference found,
+not about the text; and a `Missing` report names the dictionary the naming rule wanted, including
+the blanket `monoid_any` fallback, which is exactly the shape `t2_missing_shape` :1511 pins (the
+row unified, the candidate list empty).
+
+**6. Compare it to the program a person would have written.**
+
+```
+cmp /tmp/elab_ir.json /tmp/parse_byhand.json   # identical, 608 bytes
+```
+
+The tree the pass produced is byte-for-byte the tree the parser produces for the hand-written
+program. And against the *unfixed* parse, the only difference is at that same byte 158. So the
+pass changed one node, in place, and it was the node the hole was.
+
+**7. Which theorem covers which thing you just saw.**
+
+| what you saw | the theorem that says it must happen |
+| --- | --- |
+| the name asked for was `monoid_int`, and only the two names `monoid_int` / `monoid_any` were ever candidates | `candidates_eq` :1286, `t0_allCandidates_names` :1324 |
+| the in-scope `monoid_int` won, and nothing competed with it | `t1_exact_hides_blanket` :1378, `t2_shadowed` :1405 |
+| the chosen candidate came from a real binding, and the selection carries its origin | `mem_scopeCandidates` :1292, `t2_choose_success_singleton` :1618 |
+| one hole, one line of report, no failure | `solveStep_sizes` :1671, `t3_solveWalk_one_outcome` :1685 |
+| only one node changed, and the tree shape is the same | `rewrite_shape` :1831, `rewrite_unchanged` :1896, `rewrite_pos` :1865 |
+| the only new label is the dictionary's own name; no fresh symbol was minted | `rewrite_new_labels` :1971, `no_gensym` :2030 |
+| the choice was earned by a type fit, not by name-matching | `t7_selection_uses_fits_not_names` :2283, `t0_notAMember_shape` :1564 |
+| running it again on the same input gives the same bytes | `t3_elaborate_deterministic` :1706 (the `:= rfl` half), `rewrite_pos` :1865 (the positional half) |
+
+What the example does **not** show: that the program is *correct*. `append` here ignores its
+second argument, and no theorem cares — laws are outside the system by design
+([`notes/metatheory-class-dictionaries.md:346-350`](../notes/metatheory-class-dictionaries.md)).
+It also does not show the parser's role, or the `fields`/`tail` expansion: both sit before the
+proved layer, as the next section spells out.
+
+## What this proof does not check
+
+The file itself says this, in a header that is deliberately impossible to miss. Quoted verbatim,
+[`formal/lean/Theorems.lean:10-52`](../formal/lean/Theorems.lean):
+
+```lean
+## Faithfulness obligations (NOT machine-checked)
+
+The correspondence between this file and the Gleam code is a cited reading of the
+Gleam source, never a checked fact. The obligations:
+
+1. `Reason` here has exactly the six cases the pass builds or matches
+   (`error.gleam` has more); a reason outside that set is out of scope.
+2. `Cid` is mirrored by `Nat`. A content identifier is opaque to the pass - it is
+   only ever used as a dictionary key and inside `candidate_id` - so an opaque `Nat`
+   stands for one. Its rendering in `candidate_id` is `Nat`'s, not `cid#to_string`.
+3. Termination of the base unifier is inherited from the Gleam code, not proved. The
+   mirror bounds every recursive function with an explicit fuel argument and reports
+   exhaustion as `outOfFuel`. No fuel bound that suffices for every input is proved
+   here; what is proved is monotonicity in the fuel, that the fuelled `rewrite`
+   agrees with the plain one, and that written-out unifications finish inside a
+   written-out bound.
+4. The binding store is an association list with distinct keys. `dictInsert` removes
+   the old entry for a key and appends the new one, so `dictSize = List.length`
+   matches `dict.size`; the order of keys is never observed by the pass.
+5. `Mono` and `Poly` are the same Lean type `Ty`: a monotype is a `Ty` in which every
+   `var` flag is `false`, which is what `canonical.gleam#to_poly` produces. Gleam
+   `Result` is mirrored by `Sum` (`inl` = `Ok`, `inr` = `Error`), and
+   `Result(x, Nil)` by `Option`.
+6. Where the Gleam code diverges - `panic as "bad row"`, `panic as "bad effect"`,
+   `panic as "missing row binding"`, and the `let assert Ok = dict.get(...)` of
+   `binding.gleam#resolve` and `unify.gleam#do_occurs_and_levels` - the mirror is
+   total and takes a written-out default branch. The mirror agrees with the Gleam
+   code wherever the Gleam code does not diverge.
+7. Gleam `Int` indices and levels are mirrored by `Nat`; the pass never makes one
+   negative.
+8. `Expr` stands for `ir/tree.gleam#Expression` with one constructor `other` for
+   every node kind the pass does not inspect; `nodes` and `rewrite` reach those only
+   through their `_` branch.
+9. The base inference pass (`inference/levels_j/contextual.gleam`) is not mirrored.
+   Its two results come in as the data `FirstPass` and `Check`, so `elaborate` below
+   is a pure function of data.
+10. `unify.gleam#do_unify` matches `Ok(binding.Unbound(level))`, where `level` is a
+    pattern name that shadows the function's own `level`. The mirror reproduces that
+    shadowing - it passes the binding's level to `do_occurs_and_levels`, not the
+    caller's - and says so at the definition.
+11. `FirstPass.tree` is `nodes(analysis.tree)` already flattened, and
+    `FirstPass.original` is `nodes(analysis.original)`; the pass only ever walks
+    those two lists.
+```
+
+Read them as what each one *permits*, because each is a place where the Lean object is not the
+Gleam object:
+
+| obligation | what a reader must not conclude |
+| --- | --- |
+| 1 | that a report the real pass can produce is covered, unless it is one of the six the mirror models |
+| 2 | that anything about how a content identifier *prints* is proved — a `Nat` stands in for one |
+| 3 | that the unifier terminates. It is inherited from the Gleam code; what is proved is that the fuel does not distort the answer |
+| 4 | that key order in the binding store is irrelevant *to Gleam*; it is unobserved *by the pass*, which is what the mirror needs |
+| 5 | that `Mono` and `Poly` are distinct objects in the mirror — they are one type, with a flag |
+| 6 | that the mirror reproduces a `panic`. It takes a written-out branch instead; the two agree only where Gleam does not diverge |
+| 7 | that negative indices were considered — they were ruled out by assumption |
+| 8 | that the theorems cover what the pass does with node kinds it does not inspect — they cover them only as opaque leaves |
+| 9 | that inference is proved anywhere. It enters as data, so every theorem is conditional on it |
+| 10 | that a subtle shadowing in `do_unify` was fixed in the mirror — it was reproduced, and marked |
+| 11 | that the pass re-derives node lists — it walks two lists someone else flattened |
+
+Four more things are outside the file's claim, and they are not obligations so much as scope:
+
+1. **No parser theorem.** Nothing says this source text means this IR. The worked example ran the
+   parser and the pass side by side; that is a demonstration, not a proof. See "Surface language
+   versus IR".
+2. **No theorem about the class table's own sugar.** `fields`/`tail` is expanded by
+   `decode_table` ([`class_table.gleam:74`](../packages/gleam_cli/src/eyg/cli/internal/class_table.gleam))
+   before the mirror's `Class` ever appears.
+3. **No laws, no propositions.** A theorem can tell you a dictionary has the right shape and
+   types; nothing in EYG can tell you `append` is associative.
+4. **No claim about the Gleam code's correctness.** The gate checks that 58 Lean theorems are
+   proved with no `sorry` and no postulates. It does not check, and cannot check, that the Lean
+   file describes `class_/elaborate.gleam`. That correspondence is carried by the `Mirrors
+   <file>#<fn>` comments and the blob shas, and by a human reading both sides.
+
+The seven-item open list in "The open list, in one place" is the same territory as a checklist;
+this section is the version with the file's own words in it.
+
 ## Where to read next
 
 1. This page, for the map and the vocabulary.
@@ -569,5 +941,5 @@ use one word for the other.
 4. [`notes/formal-proof-plan.md`](../notes/formal-proof-plan.md) — the measured plan: why
    Lean, the encoding conventions, the exact Lean statement of each thesis, and "What the
    file does not check".
-5. [`formal/lean/Theorems.lean`](../formal/lean/Theorems.lean) — the file itself, read
-   against the theorem table below.
+5. [`formal/lean/Theorems.lean`](../formal/lean/Theorems.lean) — the file itself, read against
+   ["The theorems, in words"](#the-theorems-in-words) and the worked example.
