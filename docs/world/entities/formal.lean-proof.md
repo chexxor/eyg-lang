@@ -15,7 +15,7 @@ superseded_by: null
 
 `formal/lean/Theorems.lean` is a Lean 4 mirror of the class-dictionary pass
 (`packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam`) with machine-checked
-proofs of the theses listed in [notes/formal-proof-plan.md](notes/formal-proof-plan.md).
+proofs of the theses listed in [notes/formal-proof-plan.md](../../../notes/formal-proof-plan.md).
 Measured 2026-11-24 on `modula` with the toolchain pinned in `formal/lean/lean-toolchain`
 (Lean 4.36.0, installed under `~/.local`, host glibc 2.44): `lake build` exits 0, the file
 holds 58 `theorem`s, each followed by one `#print axioms`, and `formal/lean/check.sh`
@@ -42,10 +42,10 @@ the proofs.
 - Not a checked mirror of the Gleam pass. The doc comments and blob shas in
   `formal/lean/Theorems.lean` make the correspondence auditable by a human reading both
   files; that is a cited obligation, listed as "Faithfulness obligations" in
-  [notes/formal-proof-plan.md](notes/formal-proof-plan.md), and nothing here machine-checks it.
+  [notes/formal-proof-plan.md](../../../notes/formal-proof-plan.md), and nothing here machine-checks it.
 - Not a proof about the base inference pass. `FirstPass` and `Check` are arguments the
   theorems are given, and the base system's own progress and preservation stay unproved
-  here, exactly as [notes/metatheory-class-dictionaries.md](notes/metatheory-class-dictionaries.md)
+  here, exactly as [notes/metatheory-class-dictionaries.md](../../../notes/metatheory-class-dictionaries.md)
   states.
 - Not evidence about the EYG suites. A green `entry.eyg` or a green Gleam test run says
   nothing about any thesis in this file; the two gates are independent.
