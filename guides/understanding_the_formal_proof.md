@@ -572,11 +572,18 @@ is therefore *not* one per definition, and the arithmetic closes like this (both
 the re-check section at the end of this guide):
 
 ```sh
-grep -B4 -E '^(def|inductive|structure|abbrev) ' formal/lean/Theorems.lean \
-  | grep -c 'Mirrors \|Measures '     # 66 declarations have a marker within four lines above
+awk '{L[NR]=$0}
+     /^(def|inductive|structure|abbrev) /{ d++; c=0
+       for (i=NR-1; i>=NR-4 && i>=1; i--) if (L[i] ~ /Mirrors |Measures /) { c=1; break }
+       if (c) cited++; else uncited++ }
+     END{print d, cited, uncited}' formal/lean/Theorems.lean     # 106 68 38
 ```
 
-So 66 declarations are cited directly and 40 are not. Of the 40, the largest share sit in a group
+So 68 declarations are cited directly and 38 are not. (A `grep -B4 … | grep -c` gives 66: that
+counts *marker lines* that sit within four lines above some declaration — 73 marker lines in all,
+66 of them attached to a declaration, 7 attached to a theorem or a group header instead — and a
+marker line can serve two declarations, so it is not a count of declarations. Use the `awk` above.)
+Of the 38, the largest share sit in a group
 whose header names the Gleam function in prose instead of with a marker — the six `choose` pieces
 under the comment at :865-871, the five Group A helpers under the header at :1252, the
 `Shape`/`freshLabels`/`visitedCount` measuring block after :1729. The remainder are result types of
@@ -1280,7 +1287,7 @@ grep -c '^theorem ' formal/lean/Theorems.lean # 58
 grep -c 'Mirrors ' formal/lean/Theorems.lean  # 70
 grep -c 'Measures ' formal/lean/Theorems.lean # 3
 grep -cE '^def |^inductive |^structure |^abbrev ' formal/lean/Theorems.lean   # 76 + 16 + 7 + 7 = 106
-grep -B4 -E '^(def|inductive|structure|abbrev) ' formal/lean/Theorems.lean | grep -c 'Mirrors \|Measures '  # 66 declarations cited directly
+awk '{L[NR]=$0} /^(def|inductive|structure|abbrev) /{d++;c=0; for(i=NR-1;i>=NR-4&&i>=1;i--) if(L[i]~/(Mirrors|Measures) /){c=1;break} if(c)cited++; else uncited++} END{print d,cited,uncited}' formal/lean/Theorems.lean   # 106 68 38
 grep -cE '^theorem t[0-9]_' formal/lean/Theorems.lean                         # 16
 awk '/^theorem /{ if (NR<1252) a++; else if (NR<1443) b++; else if (NR<1711) c++; else d++ } END{print a,b,c,d,a+b+c+d}' formal/lean/Theorems.lean   # 16 13 8 21 58
 grep -nE '^theorem (candidates_eq|t2_missing_shape|rewrite_pos)\b' formal/lean/Theorems.lean   # 1286, 1511, 1865
