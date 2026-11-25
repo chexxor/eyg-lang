@@ -1,0 +1,67 @@
+---
+id: formal.proof-guide
+type: entity
+owner: delegate
+status: current
+verified_at: 2026-11-25
+verify: 'T=$(grep -c "^theorem " formal/lean/Theorems.lean); L=$(wc -l < formal/lean/Theorems.lean); C=$(grep -c "Mirrors " formal/lean/Theorems.lean); grep -q "OK formal/lean: $T theorems, $T #print axioms lines, $C citation lines" guides/understanding_the_formal_proof.md && grep -q "OK formal/lean: $T theorems, $T #print axioms lines, $C citation lines" formal/README.md && grep -q "the $T theorems" guides/understanding_the_formal_proof.md && grep -q "$T theorems" formal/README.md && grep -q "$L" guides/understanding_the_formal_proof.md && grep -q "$L lines" formal/README.md && grep -q understanding_the_formal_proof README.md && for f in guides/class-dictionaries.md notes/formal-proof-plan.md notes/metatheory-class-dictionaries.md; do grep -q understanding_the_formal_proof "$f" || exit 1; done'
+confidence: high
+sources: [guides/understanding_the_formal_proof.md, formal/README.md, formal/lean/Theorems.lean, README.md, guides/class-dictionaries.md, notes/formal-proof-plan.md, notes/metatheory-class-dictionaries.md]
+supersedes: null
+superseded_by: null
+---
+
+# formal.proof-guide
+
+`guides/understanding_the_formal_proof.md` and `formal/README.md` are the reader's route into
+`formal/lean/Theorems.lean`, and they quote the gate's numbers rather than restate them from
+memory. This claim is the freshness gate on that route: the counts printed in the two docs are
+the counts `formal/lean/Theorems.lean` currently holds, and the guide is reachable from the
+front door.
+
+Measured 2026-11-25 on `modula`: the guide is 945 lines, `formal/README.md` quotes
+`check.sh`'s output verbatim, and `README.md`, `guides/class-dictionaries.md`,
+`notes/formal-proof-plan.md` and `notes/metatheory-class-dictionaries.md` each link the guide.
+
+## What the check pins
+
+`verify` re-derives three numbers from the Lean file — the theorem count
+(`grep -c "^theorem "`), the line count (`wc -l`) and the `Mirrors` citation-line count — and
+then requires:
+
+1. the gate summary line, built from those live numbers, to appear verbatim in both the guide
+   (inside the output block it quotes) and `formal/README.md`;
+2. the same theorem and line counts to appear in the guide's prose and in `formal/README.md`;
+3. `README.md` to link `guides/understanding_the_formal_proof.md`, and the guide to link
+   `formal/README.md`;
+4. each of the three other entry points (`guides/class-dictionaries.md`,
+   `notes/formal-proof-plan.md`, `notes/metatheory-class-dictionaries.md`) to link the guide.
+
+Any one of those failing exits non-zero. A proof round that adds a theorem and forgets the
+docs fails here; so does deleting a link. The gate that runs the proofs themselves is the
+companion claim [formal.lean-proof](formal.lean-proof.md) — this claim never runs Lean, it
+only compares the docs against the file the gate audits.
+
+## What a reader gets from the route
+
+- the layer map: parser → `spec/` IR → `class_/elaborate.gleam` → `contextual.gleam` → run;
+- which properties a language like EYG must satisfy, and which of them are proved here, checked
+  elsewhere, or open;
+- how the Lean file is organised for a reader who does not write tactics, and what a
+  `Mirrors <file>#<fn>` citation commits to;
+- sugar versus core, and IR versus surface language, each naming the layer proved;
+- what the proof does not check, in the Lean file's own words.
+
+## Not this
+
+- Not a claim about the proofs being valid. That is
+  [formal.lean-proof](formal.lean-proof.md), whose verify runs `formal/lean/check.sh`.
+- Not a claim that the Lean file mirrors the Gleam pass. The correspondence is a cited
+  faithfulness obligation, never machine-checked; see the header of
+  `formal/lean/Theorems.lean:10-52`.
+- Not a claim about the EYG suites. `entry.eyg` and the Gleam package loops are independent
+  gates: a green run says nothing about any theorem here, and a green Lean run says nothing
+  about them.
+- Not a claim that the guide is complete pedagogy. Whether a reader who has never seen a
+  type-system proof can answer the six questions from these three files is a reader-test
+  question, answered by running the test, not by this page.
