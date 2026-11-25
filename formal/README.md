@@ -27,8 +27,10 @@ Everything proved here is proved **at the IR layer**, about a Lean function that
 Gleam pass. The pass is `elaborate : Expr → List Class → FirstPass → Check → Refs → List
 External → Nat → Sum (Expr × List Selection) (List Failure)`
 ([`Theorems.lean:1098`](./lean/Theorems.lean)); `Expr` mirrors `ir/tree.gleam#Expression`
-with one catch-all `other` constructor for the node kinds the pass does not inspect
-(obligation 8). The two inference results are *data*, not judgements: `FirstPass` is a
+with one catch-all `other : Nat -> Expr` constructor standing for the node kinds the pass does
+not inspect (obligation 8). That is not a one-to-one map: the sixteen un-inspected kinds are an
+uninterpreted integer, so `other 999` is a legal Lean tree that the Gleam IR cannot build, and the
+quantifier "for every `Expr`" ranges over those trees too. The two inference results are *data*, not judgements: `FirstPass` is a
 structure holding the flattened node list of the analysed tree, the flattened node list of the
 original tree, the binding store and the current level
 ([`Theorems.lean:1014`](./lean/Theorems.lean)), and `Check` is a structure holding one

@@ -201,7 +201,11 @@ Do not read that as "27 node kinds". Twenty of those names are constructors of
 `Expression(m)`, which has **21** of them ([`packages/gleam_ir/src/eyg/ir/tree.gleam:17-43`](../packages/gleam_ir/src/eyg/ir/tree.gleam)).
 The other seven belong to the reference machinery: `Content`, `Package`, `Version`, `Pinned`
 and `Relative` are constructors of `Reference` (`:53-58`), and `Expression` and `Release` are
-the type names the parser imports. The one expression constructor the parser never emits is
+the type names the parser imports. One name is in the list twice in different senses: `Reference`
+is both an expression constructor (`:43`) and the type whose constructors are `Content`, `Package`,
+`Version`, `Pinned` and `Relative`. A grep of `ir.[A-Z]…` cannot tell a constructor from a type
+name, which is why the 20-of-21 count needs the constructor list at `ir/tree.gleam:17-43` rather
+than the grep alone. The one expression constructor the parser never emits is
 `Binary` (`:22`, a bit array — this grammar has no spelling for a bit literal). So the parser
 can build 20 of the 21 node kinds, while the theorems, which quantify over `Expr`, speak about
 all 21.
@@ -325,14 +329,14 @@ at:
 | `Expr` | `var`, `lambda`, `apply`, `let_`, `reference`, `other : Nat -> Expr` ([`Theorems.lean:352-358`](../formal/lean/Theorems.lean)) |
 | `Ty`, `Mono`, `Poly` | one type `Ty` carrying a `var` flag; `Mono` and `Poly` are abbreviations for it (`:170-171`, obligation 5) |
 | `Class` | `label : String`, `parameter : Nat`, `dictionary : Poly` (`:616`) — a declared class, already expanded |
-| `Head` | nine constructors, `intHead` … `openHead` (`:308`) — the head of the pinned type |
+| `Head` | nine constructors (`:308-317`) — the head of the pinned type: `intHead`, `stringHead`, `binaryHead`, `listHead`, `funHead`, `promiseHead`, `recordHead : List String -> Head`, `unionHead : List String -> Head`, `openHead` |
 | `FirstPass` | the four fields above (`:1014`) |
 | `Check` | one field, `errorsOf : Expr -> List (Expr × Reason)` (`:1023`) |
 | `Refs` | `List (Nat × Poly)` (`:799`) — published dictionaries keyed by a `Nat` standing in for a content id (obligation 2) |
 | `External` | `name : String`, `reference : Ref` (`:734`) — a dictionary the caller has to supply |
 | `Selection` | `className`, `inst`, `head`, `origin : Origin` (`:740`), where `Origin` is `inScope` or `published : Ref -> Origin` (`:722`) — one hole's chosen dictionary |
 | `Failure` | nine constructors: `missing`, `ambiguous`, `undetermined`, `classMismatch`, `notAMember`, `classIllFormed`, `unresolved`, `malformed`, `stuck` (`:750`); `stuck` is mirror-only and reports fuel exhaustion |
-| `Reason` | six constructors, the subset of `error.gleam`'s the pass can produce (`:366`, obligation 1) |
+| `Reason` | six constructors (`:366-373`), the subset of `error.gleam`'s the pass can produce (obligation 1): `missingVariableName : String -> Reason`, `missingReference : Ref -> Reason`, `typeMismatch : Ty -> Ty -> Reason`, `missingRow : String -> Reason`, `recursive : Reason`, `sameTail : Ty -> Ty -> Reason` |
 
 That is why the theorems are *conditional*: they say things like "if the first pass gave
 these types, and the second pass finds no errors, then …". The base type system is a
@@ -563,10 +567,22 @@ structural equality Gleam uses.
 
 There are 70 lines containing `Mirrors ` and 3 containing `Measures ` — 73 citation lines — and
 106 top-level declarations: 76 `def`, 16 `inductive`, 7 `structure`, 7 `abbrev`. A citation line
-is therefore *not* one per definition: one marker can introduce a whole group, and a helper can be
-introduced by a comment that names the Gleam function in words instead of with the marker. Twelve
-declarations have no marker in the comment above them, and each is checkable by opening the file
-at the line given and reading upward: `Reason` :366 and `URes` :379 (result types of cited
+is therefore *not* one per definition, and the arithmetic closes like this (both commands are in
+the re-check section at the end of this guide):
+
+```sh
+grep -B4 -E '^(def|inductive|structure|abbrev) ' formal/lean/Theorems.lean \
+  | grep -c 'Mirrors \|Measures '     # 66 declarations have a marker within four lines above
+```
+
+So 66 declarations are cited directly and 40 are not. Of the 40, the largest share sit in a group
+whose header names the Gleam function in prose instead of with a marker — the six `choose` pieces
+under the comment at :865-871, the five Group A helpers under the header at :1252, the
+`Shape`/`freshLabels`/`visitedCount` measuring block after :1729. The remainder are result types of
+a cited function (`Reason` :366, `URes` :379, `OccStep` :393, `RowRes` :431, `EffRes` :473,
+`Step` :518, `FitRes` :822, `Walk` :1057) or helpers written only so a theorem can be stated at
+all. Each of the twelve the file calls out by name is checkable by opening the file at the line
+given and reading upward: `Reason` :366 and `URes` :379 (result types of cited
 functions), `chooseStore1` :880, `chooseResolved` :884 and `chooseHead` :887 (all four `choose`
 pieces are introduced by the group comment at :865-871, which quotes
 `class_/elaborate.gleam:275-293`), `rewriteF` :980 (the fuelled twin of a cited function,
@@ -678,6 +694,13 @@ Termination=6, Naming=7. The two systems cross at 2 and 4: what the note calls T
 means determinism here and progress there. `formal/README.md` prints the whole bridge table with
 the line of every theorem; the note's version is at
 [`notes/formal-proof-plan.md:501-520`](../notes/formal-proof-plan.md).
+
+One consequence to hold in mind before reading any name: a prefix is a plan section, not a
+property. Inside the file `t3_` covers two different claims — `t3_chooseF_deterministic` (:1701)
+and `t3_elaborate_deterministic` (:1706) are determinism, while `t3_solveWalk_one_outcome` (:1685)
+is the pass-progress half — and `t2_missing_shape` (:1511), a coherence claim by name, supplies the
+other half of that progress result. So two theorems can share a prefix and serve different rows of
+the catalogue, and one theorem can serve two rows.
 
 Two rules survive the collision. **Read the words in the name, not the number**: `t2_shadowed`
 is about shadowing (coherence), `rewrite_pos` is about positions (determinism), and the number
@@ -881,11 +904,17 @@ with type classes is usually asked for, then the ones EYG deliberately does not 
 For each: what it means here, and whether it is proved in `formal/lean/Theorems.lean`, checked
 somewhere else in this repository, or open.
 
-Two vocabulary items first, because almost everything else is built from them.
+Three vocabulary items first, because almost everything else is built from them.
 
 - **Progress**: a well-typed program never gets stuck — one more step is always available.
 - **Preservation** (a.k.a. *subject reduction*): a step of evaluation cannot change the type —
   if `e : τ` and `e → e'`, then `e' : τ`.
+- **Canonicity**: every value of a type is a *canonical* one — for a record row, an actual
+  `Extend` chain of fields rather than an unresolved variable or a row tail. It is the third leg
+  of type safety: progress and preservation say a well-typed program keeps running and stays
+  well typed; canonicity says what it computes is in the shape the type promised. It is named in
+  this guide's open list and is not stated anywhere in the Lean file, because stating it needs
+  the judgement layer described above.
 
 Together they are the classic **type safety** sandwich: a well-typed program can run forever
 (progress) and stays well typed while it runs (preservation), so a type error can never appear
@@ -1248,6 +1277,7 @@ grep -c '^theorem ' formal/lean/Theorems.lean # 58
 grep -c 'Mirrors ' formal/lean/Theorems.lean  # 70
 grep -c 'Measures ' formal/lean/Theorems.lean # 3
 grep -cE '^def |^inductive |^structure |^abbrev ' formal/lean/Theorems.lean   # 76 + 16 + 7 + 7 = 106
+grep -B4 -E '^(def|inductive|structure|abbrev) ' formal/lean/Theorems.lean | grep -c 'Mirrors \|Measures '  # 66 declarations cited directly
 grep -cE '^theorem t[0-9]_' formal/lean/Theorems.lean                         # 16
 awk '/^theorem /{ if (NR<1252) a++; else if (NR<1443) b++; else if (NR<1711) c++; else d++ } END{print a,b,c,d,a+b+c+d}' formal/lean/Theorems.lean   # 16 13 8 21 58
 grep -nE '^theorem (candidates_eq|t2_missing_shape|rewrite_pos)\b' formal/lean/Theorems.lean   # 1286, 1511, 1865
