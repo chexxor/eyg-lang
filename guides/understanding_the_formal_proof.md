@@ -32,8 +32,8 @@ facts behind them live in
 live in [`notes/metatheory-class-dictionaries.md`](../notes/metatheory-class-dictionaries.md).
 This page is the map and the vocabulary that make those three readable in that order.
 
-Every number and every `file:line` on this page was produced by a command run against this
-revision — HEAD `0321f1c` on branch `modula`, 2026-11-25. `formal/README.md` re-runs the gate
+Every number and every `file:line` on this page was produced by a command run against the
+repository on branch `modula`, 2026-11-25. `formal/README.md` re-runs the gate
 that keeps the proof-side numbers honest; the counts this page derives by grep are collected in
 ["Re-checking every number on this page"](#re-checking-every-number-on-this-page) at the end, so
 a claim here can be re-measured in a minute instead of trusted. Where something is not proved,
@@ -488,7 +488,7 @@ the file:
 ```
 grep -oE '\b(by|simp|induction|omega|cases|intro|exact|rw|refine|have|constructor|apply|rcases|match|by_cases)\b' \
   Theorems.lean | sort | uniq -c | sort -rn
-# 211 simp, 135 by, 122 exact, 78 rw, 71 match, 70 cases, 56 have, 36 omega, 35 intro,
+# 211 simp, 136 by, 122 exact, 78 rw, 71 match, 70 cases, 57 have, 36 omega, 35 intro,
 # 25 apply, 19 rcases, 18 induction, 13 by_cases, 3 constructor, 1 refine
 ```
 
@@ -947,20 +947,20 @@ silent" half of progress — because the same lemma is used in two different pro
 
 | property | what it would mean in EYG | status | where it lives |
 | --- | --- | --- | --- |
-| **Progress of the pass (half: one outcome per hole)** — the elaborator never gets stuck | `elaborate` returns `Ok` or a non-empty report, never silence and never a crash | **proved here** (half: one-outcome-per-hole) | [`Theorems.lean`](../formal/lean/Theorems.lean) `t3_solveWalk_one_outcome`, `solveStep_sizes`, `t2_missing_shape`; rules at [`notes/metatheory-class-dictionaries.md:166`](../notes/metatheory-class-dictionaries.md) |
-| **Preservation for elaboration (only in half)** — rewriting does not break the type | the rewritten tree still type-checks | **half proved here, half checked** | the proved half is `t7_selection_uses_fits_not_names` :2283 — the name carries thesis 7's prefix, but the fact it supplies is the preservation half: a successful selection carries evidence that the class row unified with the hole's type. The other half is not a theorem. "Replay" means the implementation's last case runs inference *again* on the rewritten tree and returns `Unresolved` if it errors (`class_/elaborate.gleam:190-193`; the doc comment says "require the rewritten program to type-check", `:156-157`). That re-run is pinned by `accepted_programs_still_type_check_test` in [`packages/gleam_analysis/test/eyg/analysis/class_/elaborate_test.gleam`](../packages/gleam_analysis/test/eyg/analysis/class_/elaborate_test.gleam); rules at `metatheory-class-dictionaries.md:182` |
-| **Determinism** — selection is a function | the same program and table always select the same dictionaries at the same positions | **proved here** | `t3_chooseF_deterministic`, `t3_elaborate_deterministic`, `rewrite_pos`, `nodes_length_pos/lambda/apply/let_`; pinned by `elaboration_is_deterministic_for_generated_programs_test`; `metatheory-class-dictionaries.md:217` |
-| **Coherence / instance uniqueness** — one dictionary per (class, head) in a scope | a hole cannot have two candidate instances; exact entry hides the blanket one | **proved here, one scope only** | `t2_shadowed`, `t2_published_name_shadowed`, `t2_ambiguous_shape`, `t2_choose_success_singleton`; pinned by `an_exact_instance_hides_the_blanket_one_test`; `metatheory-class-dictionaries.md:235`. Cross-module ownership is **open** |
-| **Hygiene** — no capture, no invented names | the rewrite adds no binder, no gensym label, no free variable | **proved here** | `rewrite_shape`, `rewrite_unchanged`, `rewrite_new_labels`, `no_gensym`, `rewrite_no_new_reference`, `replaceNode_snd`; pinned by `nothing_is_invented_for_generated_programs_test`; `metatheory-class-dictionaries.md:292` |
-| **Termination of the pass** | every recursive mirrored function finishes on every input | **proved here for the pass' own recursion**; the base unifier's termination is **inherited from the Gleam code, not proved** — see "What the base system is" | `visitedCount_le`, `visitedCount_eq`, `rewrite_needs_no_fuel`, `solveWalkF_eq_solveWalk`, `solve_needs_no_fuel`; `metatheory-class-dictionaries.md:318`. Precision, in two sentences that do not contradict each other: **the walk functions that are mirrored** (`rewrite`, the hole solver) are proved to have a fuel that suffices for *every* input — `fuel ≥ (nodes e).length` (`rewrite_needs_no_fuel` :2205) and `fuel = holes.length` (`solve_needs_no_fuel` :2260) — and at that fuel the fuelled function is *equal* to the unfuelled one. **The unifier is mirrored too** (`unify.gleam#do_unify` :594, `#unify_with_bindings` :603), but
+| **Progress of the pass (half: one outcome per hole)** — the elaborator never gets stuck | `elaborate` returns `Ok` or a non-empty report, never silence and never a crash | **proved here** (half: one-outcome-per-hole) | [`Theorems.lean`](../formal/lean/Theorems.lean) `t3_solveWalk_one_outcome`, `solveStep_sizes`, `t2_missing_shape`; rules at [`notes/metatheory-class-dictionaries.md:171`](../notes/metatheory-class-dictionaries.md) |
+| **Preservation for elaboration (only in half)** — rewriting does not break the type | the rewritten tree still type-checks | **half proved here, half checked** | the proved half is `t7_selection_uses_fits_not_names` :2283 — the name carries thesis 7's prefix, but the fact it supplies is the preservation half: a successful selection carries evidence that the class row unified with the hole's type. The other half is not a theorem. "Replay" means the implementation's last case runs inference *again* on the rewritten tree and returns `Unresolved` if it errors (`class_/elaborate.gleam:190-193`; the doc comment says "require the rewritten program to type-check", `:156-157`). That re-run is pinned by `accepted_programs_still_type_check_test` in [`packages/gleam_analysis/test/eyg/analysis/class_/elaborate_test.gleam`](../packages/gleam_analysis/test/eyg/analysis/class_/elaborate_test.gleam); rules at `metatheory-class-dictionaries.md:187` |
+| **Determinism** — selection is a function | the same program and table always select the same dictionaries at the same positions | **proved here** | `t3_chooseF_deterministic`, `t3_elaborate_deterministic`, `rewrite_pos`, `nodes_length_pos/lambda/apply/let_`; pinned by `elaboration_is_deterministic_for_generated_programs_test`; `metatheory-class-dictionaries.md:222` |
+| **Coherence / instance uniqueness** — one dictionary per (class, head) in a scope | a hole cannot have two candidate instances; exact entry hides the blanket one | **proved here, one scope only** | `t2_shadowed`, `t2_published_name_shadowed`, `t2_ambiguous_shape`, `t2_choose_success_singleton`; pinned by `an_exact_instance_hides_the_blanket_one_test`; `metatheory-class-dictionaries.md:240`. Cross-module ownership is **open** |
+| **Hygiene** — no capture, no invented names | the rewrite adds no binder, no gensym label, no free variable | **proved here** | `rewrite_shape`, `rewrite_unchanged`, `rewrite_new_labels`, `no_gensym`, `rewrite_no_new_reference`, `replaceNode_snd`; pinned by `nothing_is_invented_for_generated_programs_test`; `metatheory-class-dictionaries.md:297` |
+| **Termination of the pass** | every recursive mirrored function finishes on every input | **proved here for the pass' own recursion**; the base unifier's termination is **inherited from the Gleam code, not proved** — see "What the base system is" | `visitedCount_le`, `visitedCount_eq`, `rewrite_needs_no_fuel`, `solveWalkF_eq_solveWalk`, `solve_needs_no_fuel`; `metatheory-class-dictionaries.md:323`. Precision, in two sentences that do not contradict each other: **the walk functions that are mirrored** (`rewrite`, the hole solver) are proved to have a fuel that suffices for *every* input — `fuel ≥ (nodes e).length` (`rewrite_needs_no_fuel` :2205) and `fuel = holes.length` (`solve_needs_no_fuel` :2260) — and at that fuel the fuelled function is *equal* to the unfuelled one. **The unifier is mirrored too** (`unify.gleam#do_unify` :594, `#unify_with_bindings` :603), but
 its fuel is an argument the theorems never bound, so no sufficing bound for it is proved
 (obligation 3). |
-| **Non-vacuity: selection is by fit, not by name (observable half only)** | the candidate list really is the rule's candidate set; a name collision cannot pick a wrong dictionary | **proved in half** (the observable half); the `↔` bridges are **open** | `candidates_eq`, `t0_allCandidates_names`, `t0_allCandidates_origin`, `t0_notAMember_shape`, `instance_name_not_injective`, `t7_selection_uses_fits_not_names`; pinned by `a_colliding_instance_name_is_refused_by_the_row_check_test`; `metatheory-class-dictionaries.md:327` |
-| **Type safety of EYG itself** (progress + preservation of the *base* language) | a well-typed EYG program runs and stays well typed | **open — not proved anywhere in this repository**, machine-checked or otherwise; every theorem above is conditional on it | stated at [`notes/metatheory-class-dictionaries.md:344`](../notes/metatheory-class-dictionaries.md) ("The base system's own progress and preservation … are not proved here") |
+| **Non-vacuity: selection is by fit, not by name (observable half only)** | the candidate list really is the rule's candidate set; a name collision cannot pick a wrong dictionary | **proved in half** (the observable half); the `↔` bridges are **open** | `candidates_eq`, `t0_allCandidates_names`, `t0_allCandidates_origin`, `t0_notAMember_shape`, `instance_name_not_injective`, `t7_selection_uses_fits_not_names`; pinned by `a_colliding_instance_name_is_refused_by_the_row_check_test`; `metatheory-class-dictionaries.md:332` |
+| **Type safety of EYG itself** (progress + preservation of the *base* language) | a well-typed EYG program runs and stays well typed | **open — not proved anywhere in this repository**, machine-checked or otherwise; every theorem above is conditional on it | stated at [`notes/metatheory-class-dictionaries.md:381-383`](../notes/metatheory-class-dictionaries.md) ("The base system's own progress and preservation … are not proved anywhere in this repository, machine-checked or otherwise") |
 | **Determinism of evaluation** — a program has one value | the same IR yields the same value in every implementation | **checked, not proved** | `spec/evaluation/core_suite.json`, `builtins_suite.json`, `effects_suite.json`, run by the runtimes; "Builtins must behave the same way for all implementations" ([`spec/README.md:96`](../spec/README.md)) |
 | **Termination of evaluation** | every program halts | **deliberately not promised** — a design choice, not a gap | [`spec/README.md:109`](../spec/README.md) `fix` means "no guarantees about memory usage of a general EYG program"; `:112` claims "a program without `fix` is total an guaranteed to terminate" (the spec's own typo, quoted as written) — that conditional is itself **unproved**, and nothing in `spec/`, `formal/` or the tests tests it |
 | **Canonicity** — a well-typed closed value has the shape its type promises | a value of a record row really is an `Extend` chain | **open** | nothing in `formal/`, `spec/` or the tests states it |
-| **Class laws** — an instance satisfies the class's equations | `append` is associative for every `monoid` value | **outside the system by design** | "the row constrains the shape and the types of an instance, never its equations. There is no proposition layer" ([`notes/metatheory-class-dictionaries.md:346-350`](../notes/metatheory-class-dictionaries.md)); the two-tier plan lives in [`notes/classes-as-records.md`](../notes/classes-as-records.md) |
+| **Class laws** — an instance satisfies the class's equations | `append` is associative for every `monoid` value | **outside the system by design** | "the row constrains the shape and the types of an instance, never its equations. There is no proposition layer" ([`notes/metatheory-class-dictionaries.md:352-353`](../notes/metatheory-class-dictionaries.md)); the two-tier plan lives in [`notes/classes-as-records.md`](../notes/classes-as-records.md) |
 | **Completeness of the elaborator** — if a dictionary exists, the pass finds it | every solvable hole is solved | **open, and false by design** | the pass reports `Undetermined` instead of deferring, resolves one level deep, and reads a flat scope: limits listed at [`class_/elaborate.gleam:27-61`](../packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam); pinned by `a_constraint_inside_a_generic_function_is_undetermined_test` |
 | **Idempotence of the rewrite** — running the pass twice changes nothing after the first pass | `elaborate (elaborate e) = elaborate e` | **open** | no theorem in `Theorems.lean` states it; nothing in the tests asserts it |
 | **Preservation of meaning across parsing** (surface → IR) | the tree the parser returns is the tree the text means | **open** | no parser theorem exists; `spec/ir_suite.json` pins encoding/decoding/hashing of IR, and `packages/gleam_parser` tests pin output shape — both checked, not proved |
@@ -1104,7 +1104,7 @@ a `Published` selection would print the reference too (`:141-144`). The head is 
 head is read out of the *inferred type of the class parameter* — `canonical.head_of` at
 [`class_/canonical.gleam:88`](../packages/gleam_analysis/src/eyg/analysis/class_/canonical.gleam),
 called at [`class_/elaborate.gleam:292`](../packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam)
-— and `IntegerHead` is spelled `int` (`head_name`, `elaborate.gleam:606-614`), so the name the
+— and `IntegerHead` is spelled `int` (`head_name`, `class_/elaborate.gleam:606-614`), so the name the
 rule asks for is `monoid <> "_" <> "int"` (`instance_name`, `:602-604`).
 
 **5. What happened inside the hole.** The pass' own doc comment names the steps
@@ -1150,7 +1150,7 @@ error: missing dictionary 'monoid_string'
 hint: define 'monoid_string' in scope, or 'monoid_any' for one that fits every type
 ```
 
-That wording comes from `debug.gleam:103` (the `error:` line) and `:166-171` (the `hint:` line, in
+That wording comes from `type_/binding/debug.gleam:103` (the `error:` line) and `:166-171` (the `hint:` line, in
 `pub fn hint`, `:153`)
 ([`type_/binding/debug.gleam`](../packages/gleam_analysis/src/eyg/analysis/type_/binding/debug.gleam));
 "no rewrite on failure, exit 1" is the command's stated behaviour
@@ -1185,7 +1185,7 @@ pass changed one node, in place, and it was the node the hole was.
 
 What the example does **not** show: that the program is *correct*. `append` here ignores its
 second argument, and no theorem cares — laws are outside the system by design
-([`notes/metatheory-class-dictionaries.md:346-350`](../notes/metatheory-class-dictionaries.md)).
+([`notes/metatheory-class-dictionaries.md:352-353`](../notes/metatheory-class-dictionaries.md)).
 It also does not show the parser's role, or the `fields`/`tail` expansion: both sit before the
 proved layer, as the next section spells out.
 
@@ -1313,6 +1313,10 @@ grep -n ':= rfl' formal/lean/Theorems.lean    # 1290, 1704, 1709
 
 # claims about other files
 grep -rin 'class' packages/gleam_parser/src | wc -l                            # 0
+grep -n '^## [1-7]\. ' notes/metatheory-class-dictionaries.md | cut -d: -f1   # 171 187 222 240 297 323 332 — the line the catalogue's seven `metatheory-class-dictionaries.md:NNN` citations point at
+grep -n "The base system's own progress and preservation" notes/metatheory-class-dictionaries.md  # 381 — the start of the guide's 381-383 citation
+grep -n 'the row constrains the shape' notes/metatheory-class-dictionaries.md                      # 352 — the start of the guide's 352-353 citation
+grep -oE 'metatheory-class-dictionaries\.md:[0-9]+' guides/understanding_the_formal_proof.md | cut -d: -f2 | sort -u | tr '\n' ' '   # 171 187 222 240 297 323 332 352 381 — every line the guide cites in that note; this set must equal the nine line numbers the three greps above produce
 grep -rin 'class' packages/gleam_ir/src | wc -l                                # 0
 grep -n 'pub type Expression' packages/gleam_ir/src/eyg/ir/tree.gleam          # 16; constructors 17-43
 grep -rn 'elaborate\.elaborate' --include='*.gleam' packages/*/src | grep -v '/build/'   # one hit, cli/elaborate.gleam:72

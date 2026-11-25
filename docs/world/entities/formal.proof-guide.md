@@ -4,7 +4,7 @@ type: entity
 owner: delegate
 status: current
 verified_at: 2026-11-25
-verify: 'T=$(grep -c "^theorem " formal/lean/Theorems.lean); L=$(wc -l < formal/lean/Theorems.lean); C=$(grep -c "Mirrors " formal/lean/Theorems.lean); F=$(grep -oE "^theorem (t[0-9]_|memB|elemB|filterSome|mem_filterSome|mem_uniqueFrom|foldl_uniqueFrom|unique|nodup|findFirst|replaceNode|rewrite|nodes_|visitedCount|solveWalkF|solve_needs|solveStep|no_gensym|candidates_eq|mem_scopeCandidates|mem_tableCandidates|nameEq_iff|not_mem_of_not_elemB|instance_name_not_injective)[a-zA-Z0-9_]*" formal/lean/Theorems.lean | sed "s/^theorem //" | sort); [ "$(printf "%s\n" "$F" | wc -l)" = "$T" ] && [ -z "$(printf "%s\n" "$F" | uniq -d)" ] && grep -q "OK formal/lean: $T theorems, $T #print axioms lines, $C citation lines" guides/understanding_the_formal_proof.md && grep -q "OK formal/lean: $T theorems, $T #print axioms lines, $C citation lines" formal/README.md && grep -q "the $T theorems" guides/understanding_the_formal_proof.md && grep -q "$T theorems" formal/README.md && grep -q "$L" guides/understanding_the_formal_proof.md && grep -q "$L lines" formal/README.md && grep -q understanding_the_formal_proof README.md && for f in guides/class-dictionaries.md notes/formal-proof-plan.md notes/metatheory-class-dictionaries.md; do grep -q understanding_the_formal_proof "$f" || exit 1; done'
+verify: 'T=$(grep -c "^theorem " formal/lean/Theorems.lean); L=$(wc -l < formal/lean/Theorems.lean); C=$(grep -c "Mirrors " formal/lean/Theorems.lean); F=$(grep -oE "^theorem (t[0-9]_|memB|elemB|filterSome|mem_filterSome|mem_uniqueFrom|foldl_uniqueFrom|unique|nodup|findFirst|replaceNode|rewrite|nodes_|visitedCount|solveWalkF|solve_needs|solveStep|no_gensym|candidates_eq|mem_scopeCandidates|mem_tableCandidates|nameEq_iff|not_mem_of_not_elemB|instance_name_not_injective)[a-zA-Z0-9_]*" formal/lean/Theorems.lean | sed "s/^theorem //" | sort); [ "$(printf "%s\n" "$F" | wc -l)" = "$T" ] && [ -z "$(printf "%s\n" "$F" | uniq -d)" ] && grep -q "OK formal/lean: $T theorems, $T #print axioms lines, $C citation lines" guides/understanding_the_formal_proof.md && grep -q "OK formal/lean: $T theorems, $T #print axioms lines, $C citation lines" formal/README.md && grep -q "the $T theorems" guides/understanding_the_formal_proof.md && grep -q "$T theorems" formal/README.md && grep -q "$L" guides/understanding_the_formal_proof.md && grep -q "$L lines" formal/README.md && grep -q understanding_the_formal_proof README.md && for f in guides/class-dictionaries.md notes/formal-proof-plan.md notes/metatheory-class-dictionaries.md; do grep -q understanding_the_formal_proof "$f" || exit 1; done && N=$(grep -oE "metatheory-class-dictionaries\\.md:[0-9]+" guides/understanding_the_formal_proof.md | cut -d: -f2 | sort -u | tr "\n" " ") && M=$( ( grep -n "^## [1-7]\\. " notes/metatheory-class-dictionaries.md | cut -d: -f1; grep -n "The base system.s own progress and preservation" notes/metatheory-class-dictionaries.md | cut -d: -f1; grep -n "the row constrains the shape" notes/metatheory-class-dictionaries.md | cut -d: -f1 ) | sort -u | tr "\n" " " ) && [ "$N" = "$M" ]'
 confidence: high
 sources: [guides/understanding_the_formal_proof.md, formal/README.md, formal/lean/Theorems.lean, README.md, guides/class-dictionaries.md, notes/formal-proof-plan.md, notes/metatheory-class-dictionaries.md]
 supersedes: null
@@ -37,7 +37,13 @@ then requires:
    `formal/README.md`;
 4. the guide's name-family table to be true: the four `grep -cE` families (thesis-prefixed,
    list lemmas, rewrite/hygiene/fuel facts, anchor-named) cover every theorem exactly once,
-   so their union has `T` lines and no duplicates.
+   so their union has `T` lines and no duplicates;
+5. every `notes/metatheory-class-dictionaries.md:NNN` citation in the guide to point at a line
+   that still holds what is cited: the set of line numbers the guide cites in that note must
+   equal the set re-derived live from the note — the seven `## 1.`–`## 7.` section headings, plus
+   the line containing "The base system's own progress and preservation" and the line containing
+   "the row constrains the shape". Move a heading in the note or edit one of those two sentences
+   and this claim goes red until the guide's line numbers are updated in the same commit.
 
 The guide also carries its own dated provenance line and a "Re-checking every number on this
 page" section listing the commands; this claim's verify automates the three that a doc edit is
