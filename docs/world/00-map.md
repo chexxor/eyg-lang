@@ -23,15 +23,15 @@ the command that re-checks each one. Task state and session narrative do not bel
 
 | id | one line | owner | verified_at |
 | --- | --- | --- | --- |
-| cli.effect-surface | The effects available to a program run by the CLI: filesystem, `Fetch`, `Env`, `Now`, `Random`, `Sleep`, `Exit`, the ... | human | 2026-11-23 |
-| formal.lean-proof | `formal/lean/Theorems.lean` is a Lean 4 mirror of the class-dictionary pass ... | delegate | 2026-11-24 |
+| cli.effect-surface | The effects available to a program run by the CLI: filesystem, `Fetch`, `Env`, `Now`, `Random`, `Sleep`, `Exit`, the ... | human | 2026-11-25 |
+| formal.lean-proof | `formal/lean/Theorems.lean` is a Lean 4 mirror of the class-dictionary pass ... | delegate | 2026-11-25 |
 | formal.proof-guide | `guides/understanding_the_formal_proof.md` and `formal/README.md` are the reader's route into ... | delegate | 2026-11-25 |
-| invariant.cli.test-suite | `eyg script entry.eyg` from the repository root runs every suite in `eyg_packages/`. | human | 2026-11-23 |
-| invariant.cli.effect-surface | Everything an EYG program can do to the outside world is one of the constructors of ... | human | 2026-11-23 |
-| invariant.world-model.project-local | The world model package is declared project-locally in `.pi/settings.json`, so a session opened in this repository ... | human | 2026-11-23 |
-| ADR-000-world-model | ## Context Sessions start in this repository with no memory of the last one. | human | 2026-11-23 |
-| capability-records | Proposal under consideration: should an EYG program name the effects it needs as a *record value*, the way early ... | delegate | 2026-11-23 |
-| record-merge | Proposal: build one record from two, the second record's fields winning. | delegate | 2026-11-23 |
+| invariant.cli.test-suite | `eyg script entry.eyg` from the repository root runs every suite in `eyg_packages/`. | human | 2026-11-25 |
+| invariant.cli.effect-surface | Everything an EYG program can do to the outside world is one of the constructors of ... | human | 2026-11-25 |
+| invariant.world-model.project-local | The world model package is declared project-locally in `.pi/settings.json`, so a session opened in this repository ... | human | 2026-11-25 |
+| ADR-000-world-model | ## Context Sessions start in this repository with no memory of the last one. | human | 2026-11-25 |
+| capability-records | Proposal under consideration: should an EYG program name the effects it needs as a *record value*, the way early ... | delegate | 2026-11-25 |
+| record-merge | Proposal: build one record from two, the second record's fields winning. | delegate | 2026-11-25 |
 
 ## Where to look for a claim
 
