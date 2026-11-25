@@ -247,6 +247,76 @@ not proved: every recursive mirrored function is bounded by an explicit `fuel` a
 reports exhaustion as `outOfFuel`. What is proved about fuel is subtler, and it is the
 content of thesis 6 — see "The theorems, in words".
 
+## What a language has to satisfy, and what EYG satisfies
+
+The question "what properties must a language like EYG satisfy?" has no single right answer,
+because a language design *chooses* which properties it promises. What exists is a standard
+catalogue, and this section walks it in the order a PLT reader would: the two halves of type
+safety, then the properties an *elaboration* algorithm needs, then the properties a language
+with type classes is usually asked for, then the ones EYG deliberately does not promise.
+For each: what it means here, and whether it is proved in `formal/lean/Theorems.lean`, checked
+somewhere else in this repository, or open.
+
+Two vocabulary items first, because almost everything else is built from them.
+
+- **Progress**: a well-typed program never gets stuck — one more step is always available.
+- **Preservation** (a.k.a. *subject reduction*): a step of evaluation cannot change the type —
+  if `e : τ` and `e → e'`, then `e' : τ`.
+
+Together they are the classic **type safety** sandwich: a well-typed program can run forever
+(progress) and stays well typed while it runs (preservation), so a type error can never appear
+as a runtime crash. Note the shape: safety is a theorem about *the language*, and it is proved
+by induction on the typing derivation. Everything in `formal/lean/Theorems.lean` is one floor
+below that — theorems about a *pass over the IR*, which is why they are conditional on the base
+system rather than proofs of it.
+
+### The catalogue
+
+| property | what it would mean in EYG | status | where it lives |
+| --- | --- | --- | --- |
+| **Progress of the pass** — the elaborator never gets stuck | `elaborate` returns `Ok` or a non-empty report, never silence and never a crash | **proved here** (half: one-outcome-per-hole) | [`Theorems.lean`](../formal/lean/Theorems.lean) `t3_solveWalk_one_outcome`, `solveStep_sizes`, `t2_missing_shape`; rules at [`notes/metatheory-class-dictionaries.md:166`](../notes/metatheory-class-dictionaries.md) |
+| **Preservation for elaboration** — rewriting does not break the type | the rewritten tree still type-checks | **proved only as a conditional replay**; the real guarantee is elaborate-then-re-check | `t7_selection_uses_fits_not_names`; the implementation's own last case re-runs inference; pinned by `accepted_programs_still_type_check_test` in [`packages/gleam_analysis/test/eyg/analysis/class_/elaborate_test.gleam`](../packages/gleam_analysis/test/eyg/analysis/class_/elaborate_test.gleam); rules at `metatheory-class-dictionaries.md:182` |
+| **Determinism** — selection is a function | the same program and table always select the same dictionaries at the same positions | **proved here** | `t3_chooseF_deterministic`, `t3_elaborate_deterministic`, `rewrite_pos`, `nodes_length_pos/lambda/apply/let_`; pinned by `elaboration_is_deterministic_for_generated_programs_test`; `metatheory-class-dictionaries.md:217` |
+| **Coherence / instance uniqueness** — one dictionary per (class, head) in a scope | a hole cannot have two candidate instances; exact entry hides the blanket one | **proved here, one scope only** | `t2_shadowed`, `t2_published_name_shadowed`, `t2_ambiguous_shape`, `t2_choose_success_singleton`; pinned by `an_exact_instance_hides_the_blanket_one_test`; `metatheory-class-dictionaries.md:235`. Cross-module ownership is **open** |
+| **Hygiene** — no capture, no invented names | the rewrite adds no binder, no gensym label, no free variable | **proved here** | `rewrite_shape`, `rewrite_unchanged`, `rewrite_new_labels`, `no_gensym`, `rewrite_no_new_reference`, `replaceNode_snd`; pinned by `nothing_is_invented_for_generated_programs_test`; `metatheory-class-dictionaries.md:292` |
+| **Termination of the pass** | every recursive mirrored function finishes on every input | **proved here for the pass' own recursion** (fuel never binds it); the base unifier's termination is **inherited, not proved** | `visitedCount_le`, `visitedCount_eq`, `rewrite_needs_no_fuel`, `solveWalkF_eq_solveWalk`, `solve_needs_no_fuel`; `metatheory-class-dictionaries.md:318` |
+| **Non-vacuity: selection is by fit, not by name** | the candidate list really is the rule's candidate set; a name collision cannot pick a wrong dictionary | **proved in half** (the observable half); the `↔` bridges are **open** | `candidates_eq`, `t0_allCandidates_names`, `t0_allCandidates_origin`, `t0_notAMember_shape`, `instance_name_not_injective`, `t7_selection_uses_fits_not_names`; pinned by `a_colliding_instance_name_is_refused_by_the_row_check_test`; `metatheory-class-dictionaries.md:327` |
+| **Type safety of EYG itself** (progress + preservation of the *base* language) | a well-typed EYG program runs and stays well typed | **open — not proved anywhere in this repository**, machine-checked or otherwise; every theorem above is conditional on it | stated at [`notes/metatheory-class-dictionaries.md:344`](../notes/metatheory-class-dictionaries.md) ("The base system's own progress and preservation … are not proved here") |
+| **Determinism of evaluation** — a program has one value | the same IR yields the same value in every implementation | **checked, not proved** | `spec/evaluation/core_suite.json`, `builtins_suite.json`, `effects_suite.json`, run by the runtimes; "Builtins must behave the same way for all implementations" ([`spec/README.md:96`](../spec/README.md)) |
+| **Termination of evaluation** | every program halts | **deliberately not promised** — a design choice, not a gap | [`spec/README.md:109`](../spec/README.md) `fix` means "no guarantees about memory usage of a general EYG program"; `:112` "a program without `fix` is total an guaranteed to terminate" — that conditional is itself **unproved** |
+| **Canonicity** — a well-typed closed value has the shape its type promises | a value of a record row really is an `Extend` chain | **open** | nothing in `formal/`, `spec/` or the tests states it |
+| **Class laws** — an instance satisfies the class's equations | `append` is associative for every `monoid` value | **outside the system by design** | "the row constrains the shape and the types of an instance, never its equations. There is no proposition layer" ([`notes/metatheory-class-dictionaries.md:346-350`](../notes/metatheory-class-dictionaries.md)); the two-tier plan lives in [`notes/classes-as-records.md`](../notes/classes-as-records.md) |
+| **Completeness of the elaborator** — if a dictionary exists, the pass finds it | every solvable hole is solved | **open, and false by design** | the pass reports `Undetermined` instead of deferring, resolves one level deep, and reads a flat scope: limits listed at [`class_/elaborate.gleam:27-61`](../packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam); pinned by `a_constraint_inside_a_generic_function_is_undetermined_test` |
+| **Idempotence of the rewrite** — running the pass twice changes nothing after the first pass | `elaborate (elaborate e) = elaborate e` | **open** | no theorem in `Theorems.lean` states it; nothing in the tests asserts it |
+| **Preservation of meaning across parsing** (surface → IR) | the tree the parser returns is the tree the text means | **open** | no parser theorem exists; `spec/ir_suite.json` pins encoding/decoding/hashing of IR, and `packages/gleam_parser` tests pin output shape — both checked, not proved |
+| **Preservation of meaning across the class-table sugar** | the `fields`/`tail` JSON expands to the row the class means | **open** | `class_table.gleam:13` and `:301`; the mirror starts from an already-expanded `Class`, so this sugar sits before the proved layer |
+| **Compositionality / contextual equivalence** | replacing a subterm by an equal one preserves the program's meaning | **open** | not stated in `formal/`, `spec/` or the tests |
+
+### The open list, in one place
+
+Read this list before quoting any theorem as "EYG is proved sound". What is not proved:
+
+1. **The base system.** EYG's inference, rows and effects have no progress or preservation
+   proof in this repository at all. Everything in the Lean file is conditional on that base,
+   by construction (`FirstPass` and `Check` are arguments).
+2. **The mirror's faithfulness.** The correspondence between the Lean definitions and the
+   Gleam functions is a cited reading, never a checked fact — see the file's own
+   "Faithfulness obligations (NOT machine-checked)" header and "What is not checked" below.
+3. **The `↔` bridges of thesis 0.** `candidates_already_unique`, `choose_iff_select` and
+   `elab_iff` do not exist in the file; only the observable half of "the mirror is the rules"
+   is proved.
+4. **Cross-module coherence.** Which module *may* provide a canonical instance is not
+   implemented, so it cannot be proved; two published entries under one name are reported
+   `Ambiguous`, and no program in the current language can print that report.
+5. **The surface language.** No theorem connects source text to IR.
+6. **Termination of the base unifier**, and of evaluation in general.
+7. **Laws, deferred constraints, sub-constraints inside a dictionary**, canonicity,
+   idempotence, compositionality.
+
+Where a row says *checked*: in this repository that means a named Gleam test or a JSON suite
+that the runtime executes. A test that passes is evidence, not a proof, and this guide does not
+use one word for the other.
+
 ## Where to read next
 
 1. This page, for the map and the vocabulary.
