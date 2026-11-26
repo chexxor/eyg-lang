@@ -49,7 +49,9 @@ here conditional on a base system rather than assuming one.
 | list and membership lemmas | [`:1134`](./lean/Theorems.lean) | 16 | Lean-only bridges from the boolean `List.any`/`filter_map` style of the mirror to `∈`, plus `unique` idempotence and `List.Nodup`. No Gleam counterpart |
 | Group A — the candidate list | [`:1273`](./lean/Theorems.lean) | 13 | thesis 0 (the candidate list is the rule's candidate set; selection is by fit, not by name), thesis 1 (an exact instance hides the blanket one), and the two thesis-2 lemmas that sit in this block: `t2_shadowed` [`:1426`](./lean/Theorems.lean) and `t2_published_name_shadowed` [`:1451`](./lean/Theorems.lean) |
 | The judgement layer | [`:1463`](./lean/Theorems.lean) | 0 | six `inductive … -> Prop` sequent relations — `WellFormed` `:1492`, `Pin` `:1503`, `Index` `:1516`, `Fits` `:1535`, `Select` `:1547`, `Elab` `:1563` — a constructor for every rule in the metatheory note, two for `(Index)` (`exact` and `blanket`) |
-| The bridges | [`:1576`](./lean/Theorems.lean) | 11 | each relation agrees with the function that computes it: `wellFormed_iff` `:1587`, `pin_iff` `:1609`, `fits_iff` `:1622`, `index_iff_candidates` `:1649`, `candidates_already_unique` `:1669`, `choose_iff_select` `:1681`, `elab_iff` `:1772`, plus the helpers those proofs call (`nodup_allCandidates` `:1640`, `nodup_filter` `:1646`, `recheck_inl_inv` `:1745`, `elab_rule_forward` `:1759`). Six are `↔`, one per relation; none is proved by `rfl` |
+| The bridges | [`:1576`](./lean/Theorems.lean) | 11 | each relation agrees with the function that computes it: `wellFormed_iff` `:1587`, `pin_iff` `:1609`, `fits_iff` `:1622`, `index_iff_candidates` `:1649`, `candidates_already_unique` `:1669`, `choose_iff_select` `:1681`, `elab_iff` `:1772`, plus the helpers those proofs call (`nodup_allCandidates` `:1640`, `nodup_filter` `:1646`, `recheck_inl_inv` `:1745`, `elab_rule_forward` `:1759`). Six are `↔`, one per relation, and none of those six is proved by
+     `rfl`; `candidates_already_unique` `:1669` is an equality between two function calls, so it *is*
+     proved by computation, and its job is to stop `unique` hiding a second match |
 | Progress and preservation as judgements | [`:1798`](./lean/Theorems.lean) | 4 | the halves the mirror can reach: `finish_ne_nil` `:1805`, `elaborate_ne_nil` `:1810`, `elab_progress` `:1836`, `elab_preservation_check` `:1853` |
 | Non-vacuity witnesses | [`:1859`](./lean/Theorems.lean) | 8 | a literal input for which each relation provably fails (and one for which it holds) |
 | The guide's two programs | [`:1920`](./lean/Theorems.lean) | 4 | the worked examples from `guides/class-dictionaries.md` as `Expr` literals, machine-checked |
@@ -70,7 +72,7 @@ is a report-shape theorem (thesis 2) and also the "never silent" half of progres
 | --- | --- | --- | --- |
 | the candidate list is the rule's candidate set | Theorem 0, "the mirror is the rules" | thesis 0, observable half only | `candidates_eq` [`:1307`](./lean/Theorems.lean), `t0_allCandidates_names` [`:1345`](./lean/Theorems.lean), `t0_candidate_names` [`:1358`](./lean/Theorems.lean), `t0_allCandidates_origin` [`:1369`](./lean/Theorems.lean), `t0_candidate_origin` [`:1385`](./lean/Theorems.lean), `t0_notAMember_shape` [`:2143`](./lean/Theorems.lean) |
 | an exact instance hides the blanket one | (no heading of its own) | thesis 1 | `t1_exact_hides_blanket` [`:1399`](./lean/Theorems.lean), `t1_blanket_only` [`:1416`](./lean/Theorems.lean) |
-| the pass never gets stuck | Theorem 1, Progress | thesis 3, lemma half | `solveStep_sizes` [`:2250`](./lean/Theorems.lean), `t3_solveWalk_one_outcome` [`:2264`](./lean/Theorems.lean), `t2_missing_shape` [`:2090`](./lean/Theorems.lean) |
+| the pass never gets stuck — where "stuck" means the mirror-only `Failure.stuck`, a report that the fuel ran out, not a program that stops making progress; see the guide's `Failure` row | Theorem 1, Progress | thesis 3, lemma half | `solveStep_sizes` [`:2250`](./lean/Theorems.lean), `t3_solveWalk_one_outcome` [`:2264`](./lean/Theorems.lean), `t2_missing_shape` [`:2090`](./lean/Theorems.lean) |
 | the rewrite does not break the type | Theorem 2, Preservation | thesis 7, replay half | `t7_selection_uses_fits_not_names` [`:2946`](./lean/Theorems.lean) — the other half is item 2 of "What is not proved": inference on the rewritten tree is not mirrored |
 | selection is a function | Theorem 3, Determinism | thesis 3 | `t3_chooseF_deterministic` [`:2280`](./lean/Theorems.lean), `t3_elaborate_deterministic` [`:2285`](./lean/Theorems.lean), `rewrite_pos` [`:2528`](./lean/Theorems.lean), `nodes_length_pos` [`:2517`](./lean/Theorems.lean), `nodes_length_lambda` [`:2543`](./lean/Theorems.lean), `nodes_length_apply` [`:2547`](./lean/Theorems.lean), `nodes_length_let_` [`:2552`](./lean/Theorems.lean) |
 | one dictionary per (class, head) in a scope | Theorem 4, Coherence | thesis 2 | `t2_shadowed` [`:1426`](./lean/Theorems.lean), `t2_published_name_shadowed` [`:1451`](./lean/Theorems.lean), `t2_ambiguous_shape` [`:2036`](./lean/Theorems.lean), `t2_missing_shape` [`:2090`](./lean/Theorems.lean), `t2_choose_success_singleton` [`:2197`](./lean/Theorems.lean) |
@@ -83,7 +85,8 @@ Every theorem is stated in words, one row each, in
 
 Nothing in `formal/` postulates anything: the file contains no `sorry`, no `axiom`, no
 `variable`, no `native_decide`, no `trust`, and of the 88 printed axiom sets 2 depend on no
-axioms at all while 86 list only Lean's own `propext`, `Classical.choice`, `Quot.sound`. See
+axioms at all while the other 86 name one, two or three of Lean's own three axioms: 47 name all
+of `propext`, `Classical.choice` and `Quot.sound`, 23 name two, 16 name exactly one. See
 the gate output below.
 
 ## What is not proved
@@ -140,8 +143,8 @@ file's own words quoted, is
    the order the file groups them: string/list helpers `:105`, types/rows/binding store `:168`,
    `binding.gleam` `:223`, `canonical.gleam` `:326`, `ir/tree.gleam` `:359`,
    `type_/binding/error.gleam` `:382`, `type_/binding/unify.gleam` `:396`,
-   `class_/elaborate.gleam` `:634`, the tree `nodes`/`rewrite` :945, the pass `holes`/`solve`/
-   `elaborate` :1119.
+   `class_/elaborate.gleam` `:634`, the tree header `nodes`/`rewrite` at :945, the pass header
+   `holes`/`solve`/`elaborate` at :1018 (its `elaborate` mirror is the `def` at :1119, cited above).
 5. [`:1134`](./lean/Theorems.lean) — the 16 list lemmas the theses lean on.
 6. [`:1273`](./lean/Theorems.lean) — Group A, theses 0 and 1 plus the two thesis-2 name
    lemmas `t2_shadowed` and `t2_published_name_shadowed`.
@@ -238,7 +241,7 @@ Rocq, Agda and Isabelle, is in
   [`guides/understanding_the_formal_proof.md`](../guides/understanding_the_formal_proof.md) and
   in this README point at. `sh formal/lean/check_citations.sh` re-derives them - it greps each
   `name` :NNNN in the two documents and checks it against the line where that name is declared.
-  At this revision it prints `OK citations: 137 name citations checked, 0 stale`, and the
+  At this revision it prints `OK citations: 244 name citations checked, 0 stale`, and the
   `formal.proof-guide` claim runs it.
 - Do not add `sorry`, `axiom`, `variable`, `native_decide` or `trust`. The gate greps for them.
 - The metatheory the file is a mirror *of* is in

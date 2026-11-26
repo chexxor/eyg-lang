@@ -29,7 +29,8 @@ their six `Rules …:NNN (RuleName)` citations are present, and `README.md`,
 
 `verify` re-derives five numbers from the Lean file, and then runs
 `formal/lean/check_citations.sh`, which re-derives every `name` :NNNN citation the two documents
-quote (137 of them at this revision) against the line where that name is actually declared — the theorem count
+quote (244 of them at this revision) against the line where that name is actually declared, or at a
+section header that names it. It also re-derives five numbers from the Lean file: the theorem count
 (`grep -c "^theorem "`), the line count (`wc -l`), the `Mirrors` citation-line count, the count
 of `Rules notes/metatheory-class-dictionaries.md:` citation lines, and the count of
 `inductive (WellFormed|Pin|Index|Select|Fits|Elab) :` declarations — and then requires:

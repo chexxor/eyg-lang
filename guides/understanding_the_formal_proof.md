@@ -613,7 +613,7 @@ marker line can serve two declarations, so it is not a count of declarations. Us
 Of the 58, the largest share sit in a group
 whose header names the Gleam function in prose instead of with a marker — the six `choose` pieces
 under the comment at :886-892, the five Group A helpers under the header at :1273, the
-`Shape`/`freshLabels`/`visitedCount` measuring block at :2279-2333. The remainder are result types of
+`Shape`/`shapeOf`/`labelsOf`/`refsOf`/`freshLabels`/`inRange`/`visitedCount` measuring block at :2301-:2345, inside the Group C block that starts at :2290. The remainder are result types of
 a cited function (`Reason` :387, `URes` :400, `OccStep` :414, `RowRes` :452, `EffRes` :494,
 `Step` :539, `FitRes` :843, `Walk` :1078) or helpers written only so a theorem can be stated at
 all. Each of the twelve the file calls out by name is checkable by opening the file at the line
@@ -710,7 +710,7 @@ theorem, so use this table to find a theorem, never to group theses. Each count 
 | the list lemmas of block `:1134` | `memB_*` 1, `elemB_*` 3, `filterSome*` 1, `mem_filterSome` 1, `mem_uniqueFrom` 1, `unique*` 5, `nodup*` 3, `foldl_uniqueFrom` 1 | 16 |
 | rewrite, hygiene, fuel and IR-tree facts | `findFirst` 2, `replaceNode` 2, `rewrite` 8, `nodes_` 5, `visitedCount` 2, `solveWalkF` 1, `solve_needs` 1, `solveStep` 1 (`grep -cE '^theorem (findFirst\|replaceNode\|rewrite\|nodes_\|visitedCount\|solveWalkF\|solve_needs\|solveStep)'` prints 22) plus `no_gensym` 1 | 23 |
 | named for the claim they anchor | `candidates_eq` :1307, `mem_scopeCandidates` :1313, `mem_tableCandidates` :1328, `nameEq_iff` :1280, `not_mem_of_not_elemB` :1282, `instance_name_not_injective` :2938 | 6 |
-| the judgement floor | bridges 11 (`wellFormed_iff`, `pin_iff`, `fits_iff`, `index_iff_candidates`, `candidates_already_unique`, `choose_iff_select`, `recheck_inl_inv`, `elab_rule_forward`, `elab_iff`, `nodup_allCandidates`, `nodup_filter`), progress/preservation 4, `witness_*` 8 including `candidates_of_empty_scope`, `guide_*` 4 | 27 |
+| the judgement floor | bridges 11 (`wellFormed_iff`, `pin_iff`, `fits_iff`, `index_iff_candidates`, `candidates_already_unique`, `choose_iff_select`, `recheck_inl_inv`, `elab_rule_forward`, `elab_iff`, `nodup_allCandidates`, `nodup_filter`), progress/preservation 4, `candidates_of_empty_scope` 1 and `witness_*` 7, `guide_*` 4 | 27 |
 
 16 + 16 + 23 + 6 + 27 = 88, and nothing is counted twice and nothing is left out - run this:
 
@@ -1441,11 +1441,11 @@ grep -c 'Rules notes/metatheory-class-dictionaries.md:' formal/lean/Theorems.lea
 grep -cE '^inductive (WellFormed|Pin|Index|Select|Fits|Elab) :' formal/lean/Theorems.lean  # 6 — the judgement relations
 grep -cE '^def |^inductive |^structure |^abbrev ' formal/lean/Theorems.lean   # 90 + 22 + 7 + 7 = 126
 grep -cE '^theorem t[0-9]_' formal/lean/Theorems.lean                         # 16
-awk '/^theorem /{ if (NR<1134) a++; else if (NR<1273) b++; else if (NR<1463) c++; else if (NR<1576) d++; else if (NR<1798) e++; else if (NR<1859) f++; else if (NR<1920) g++; else if (NR<2022) h++; else if (NR<2290) i++; else j++ } END{print a+0,b+0,c+0,d+0,e+0,f+0,g+0,h+0,i+0,j+0,a+b+c+d+e+f+g+h+i+j}' formal/lean/Theorems.lean   # 0 16 13 0 10 4 8 4 8 24 87
+awk '/^theorem /{ if (NR<1134) a++; else if (NR<1273) b++; else if (NR<1463) c++; else if (NR<1576) d++; else if (NR<1798) e++; else if (NR<1859) f++; else if (NR<1920) g++; else if (NR<2022) h++; else if (NR<2290) i++; else j++ } END{print a+0,b+0,c+0,d+0,e+0,f+0,g+0,h+0,i+0,j+0,a+b+c+d+e+f+g+h+i+j}' formal/lean/Theorems.lean   # 0 16 13 0 11 4 8 4 8 24 88
 grep -nE '^theorem (wellFormed_iff|pin_iff|fits_iff|index_iff_candidates|candidates_already_unique|choose_iff_select|elab_iff)\b' formal/lean/Theorems.lean   # 1587, 1609, 1622, 1649, 1669, 1681, 1772
 grep -nE '^theorem (candidates_eq|t2_missing_shape|rewrite_pos)\b' formal/lean/Theorems.lean   # 1307, 2090, 2528
 grep -n ':= rfl' formal/lean/Theorems.lean    # 1311, 1795, 2283, 2288 — four lines, three of them theorems
-sh formal/lean/check_citations.sh               # 137 `name` :NNNN citations in this page and formal/README.md, 0 stale
+sh formal/lean/check_citations.sh               # 244 `name` :NNNN citations in this page and formal/README.md, 0 stale
 
 # claims about other files
 grep -rin 'class' packages/gleam_parser/src | wc -l                            # 0
