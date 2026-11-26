@@ -29,7 +29,7 @@ their six `Rules …:NNN (RuleName)` citations are present, and `README.md`,
 
 `verify` re-derives five numbers from the Lean file, and then runs
 `formal/lean/check_citations.sh`, which re-derives every `name` :NNNN citation quoted in the
-guide, in `formal/README.md` and in `notes/formal-proof-plan.md` (265 of them at this revision)
+guide, in `formal/README.md` and in `notes/formal-proof-plan.md` (266 of them at this revision)
 against the line where that name is actually declared, or at a section header that names it. It
 folds a citation wrapped across two lines before scanning, so a wrapped citation cannot hide. It also re-derives five numbers from the Lean file: the theorem count
 (`grep -c "^theorem "`), the line count (`wc -l`), the `Mirrors` citation-line count, the count

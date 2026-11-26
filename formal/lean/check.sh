@@ -98,7 +98,7 @@ for name in WellFormed Pin Index Specificity Select Fits Elab; do
     || fail "no Rules citation names the rule (${name})"
 done
 say "rules named by a citation (WellFormed Pin Index Specificity Select Fits Elab)" 7
-say "relation constructors with a rule citation" 6
+say "relations with a rule citation (one citation line each; Index's two constructors share one)" 6
 
 forbidden=$(grep -cE '(^|[^[:alnum:]_])(sorry|axiom|variable|native_decide|trust)[^[:alnum:]_]' Theorems.lean || true)
 [ "${forbidden:-0}" = "0" ] || fail "$forbidden lines match sorry/axiom/variable/native_decide/trust"

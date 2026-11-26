@@ -268,7 +268,7 @@ This is the question most worth being precise about, and EYG answers it unusuall
 because the project says out loud which layer is the language
 ([`spec/README.md:8-9`](../spec/README.md)):
 
-> The intermediate representaion of EYG is the stable interface for the language.
+> The intermediate representaion [sic] of EYG is the stable interface for the language.
 > There is "no syntax" for the EYG language.
 
 In most languages the surface text is the public interface and the AST is an implementation
@@ -496,11 +496,14 @@ The relations above cite rules by line number. Here they are, copied verbatim fr
 the source: the note is what the relations were written against, `check.sh` re-reads these
 exact lines on every run, and this claim's gate compares the numbers the two documents
 cite against the numbers the note currently has. Each block names the note line its label
-sits on — the same number the Lean `Rules …` citation carries. So a reader can check a
-`Rules notes/metatheory-class-dictionaries.md:129 (Select)` citation without leaving this
-page, and if the note's rules move, the gate fails before the proof does.
+sits on — the same number the Lean `Rules …` citation carries, plus the range of note lines the
+block was cut from. So a reader who wants to check a `Rules
+notes/metatheory-class-dictionaries.md:129 (Select)` citation can compare this copy against the
+note line by line. What the page cannot do is prove the copy is current; that is the gate's job.
+`sh formal/lean/check.sh` re-reads those exact note lines, so if the rules move it fails before
+the proof does.
 
-**`(WellFormed)` — a table entry is only usable if its parameter is pinned to its row** — label at `notes/metatheory-class-dictionaries.md:88`
+**`(WellFormed)` — a table entry is only usable if its parameter is pinned to its row** — label at `notes/metatheory-class-dictionaries.md:88`; the block spans note lines 87-89
 
 ```
    a occurs inside r          a differs from every row-tail index of r
@@ -508,7 +511,7 @@ page, and if the note's rules move, the gate fails before the proof does.
    class c(a) { r } is instantiated at a hole; otherwise IllFormedClass(c, problem)
 ```
 
-**`(Pin)` — instantiate the class row at the hole and unify, which pins the parameter** — label at `notes/metatheory-class-dictionaries.md:104`
+**`(Pin)` — instantiate the class row at the hole and unify, which pins the parameter** — label at `notes/metatheory-class-dictionaries.md:104`; the block spans note lines 101-107
 
 ```
    Γ ; θ ⊢ c ⇓ α ; θ₀ ; Error(MissingVariable(c))      class c(a) { r } ∈ C
@@ -520,7 +523,7 @@ page, and if the note's rules move, the gate fails before the proof does.
    the class is being used at τ
 ```
 
-**`(Index)`, `(Specificity)` and `(Select)` — which instances are visible, which one wins, what selection means** — labels at `notes/metatheory-class-dictionaries.md:120`, `notes/metatheory-class-dictionaries.md:124` and `notes/metatheory-class-dictionaries.md:129`
+**`(Index)`, `(Specificity)` and `(Select)` — which instances are visible, which one wins, what selection means** — labels at `notes/metatheory-class-dictionaries.md:120`, `notes/metatheory-class-dictionaries.md:124` and `notes/metatheory-class-dictionaries.md:129`; the block spans note lines 118-130
 
 ```
    τ = h            h a head constructor          k = instance_name(c, h)
@@ -538,7 +541,7 @@ page, and if the note's rules move, the gate fails before the proof does.
    candidates = [i₁ … iₙ], n > 1   -> Ambiguous(c, h, [i₁ … iₙ])
 ```
 
-**`(Fits)` — the chosen dictionary's own type really does fit the row** — label at `notes/metatheory-class-dictionaries.md:153`
+**`(Fits)` — the chosen dictionary's own type really does fit the row** — label at `notes/metatheory-class-dictionaries.md:153`; the block spans note lines 151-154
 
 ```
    (i, σ) ∈ Γ, first such                                   (the same (Var) lookup)
@@ -547,7 +550,7 @@ page, and if the note's rules move, the gate fails before the proof does.
    fits(i, r*, Γ) = Ok
 ```
 
-**`(Elab)` — the whole pass: select, rewrite, re-check** — label at `notes/metatheory-class-dictionaries.md:160`
+**`(Elab)` — the whole pass: select, rewrite, re-check** — label at `notes/metatheory-class-dictionaries.md:160`; the block spans note lines 158-161
 
 ```
    C ; Γ ; θ ⊢ c ▹ i @ h        e' = e[hole at pre-order position p := Var i]
@@ -899,8 +902,10 @@ Four things to know before reading the tables, all measured at this revision:
   `choose_iff_select` and `elab_iff` each carry a real proof, because a derivation and a
   function are not the same definition and cannot be equated by computation.
   `candidates_already_unique`, the seventh theorem in the block, is the odd one out: it is an
-  equality between two function calls, so it *is* proved by computation, and it is there to stop
-  `unique` from hiding a second match rather than to bridge a relation.
+  equality between two function calls, and its proof is `rw [candidates_eq]` followed by
+  `unique_eq_self` applied to `nodup_filter` and `nodup_allCandidates` — a duplicate-free
+  argument, not a computation Lean performs in one step. It is there to stop `unique` from hiding
+  a second match, not to bridge a relation.
 - Notation used below: `chooseF` is the mirrored selection function, and it returns either
   `.inl (store, selection)` (success) or `.inr (Failure.something …)` (a report). "The row
   unified" means `unifyWithBindingsF … = .ok s2` — the class's record row and the hole's own
@@ -968,6 +973,12 @@ it only says which sequents are derivable. The next block is where they meet the
 | `Fits : fuel -> level -> Candidate -> Ty -> Scope -> Refs -> Store -> Prop` | :1535 | `rule` | `(Fits)`, note :153 |
 | `Select : fuel -> level -> Classes -> Scope -> Externs -> Refs -> Candidate -> Ty -> Store -> Prop` | :1547 | `rule` | `(Select)`, note :129 |
 | `Elab : fuel -> Classes -> FirstPass -> Refs -> Externs -> Check -> src -> out -> List Selection -> Prop` | :1563 | `rule` | `(Elab)`, note :160 |
+
+The relation's argument order is not the function's. `elaborate` (`:1119`) takes
+`src, classes, first, chk, refs, exts, unifyFuel`; `Elab` puts `fuel` first because an
+`Elab` derivation is indexed by the run it came from, and moves `chk` after `refs`/`exts`
+because the re-check premise `chk.errorsOf out = []` is the last thing the rule needs. The same
+seven values, two orderings: `elab_iff` is what relates them.
 
 `fuel` and `level` are explicit arguments because the mirror threads them: the relations are
 indexed by the same numbers the functions take, so a derivation can be compared with the run
@@ -1236,6 +1247,13 @@ Everything in this section was run in this repository at this revision, and the 
 reproducible. The example is the smallest one that shows the pass doing its job: one class, one
 instance the program already has in scope, one hole. No hub and no network are involved, because
 an in-scope instance is just a binding.
+
+Two documents are prerequisites for this section, and neither is on the three-file reading path
+above: [`guides/class-dictionaries.md`](../class-dictionaries.md) for the class table as data and
+the two instance kinds (Example 1 at `class-dictionaries.md:103`, the published-instance case at
+`:201`), and
+[`class_/error.gleam`](../packages/gleam_analysis/src/eyg/analysis/class_/error.gleam) for the
+`Failure`/`Reason` vocabulary the reports below print.
 
 **1. The class, as data.** `class` is not syntax, so the class is a JSON table (the format is
 documented at [`class_table.gleam:9-27`](../packages/gleam_cli/src/eyg/cli/internal/class_table.gleam),
@@ -1534,7 +1552,7 @@ awk '/^theorem /{ if (NR<1134) a++; else if (NR<1273) b++; else if (NR<1463) c++
 grep -nE '^theorem (wellFormed_iff|pin_iff|fits_iff|index_iff_candidates|candidates_already_unique|choose_iff_select|elab_iff)\b' formal/lean/Theorems.lean   # 1587, 1609, 1622, 1649, 1669, 1681, 1772
 grep -nE '^theorem (candidates_eq|t2_missing_shape|rewrite_pos)\b' formal/lean/Theorems.lean   # 1307, 2090, 2528
 grep -n ':= rfl' formal/lean/Theorems.lean    # 1311, 1795, 2283, 2288 — four lines, three of them theorems
-sh formal/lean/check_citations.sh               # 265 `name` :NNNN citations in this page, formal/README.md and notes/formal-proof-plan.md, 0 stale
+sh formal/lean/check_citations.sh               # 266 `name` :NNNN citations in this page, formal/README.md and notes/formal-proof-plan.md, 0 stale
 
 # claims about other files
 grep -rin 'class' packages/gleam_parser/src | wc -l                            # 0
@@ -1547,6 +1565,7 @@ grep -n "The base system's own progress and preservation" notes/metatheory-class
 grep -n 'the row constrains the shape' notes/metatheory-class-dictionaries.md                      # 352 — the start of the guide's 352-353 citation
 grep -oE 'metatheory-class-dictionaries\.md:[0-9]+' guides/understanding_the_formal_proof.md | cut -d: -f2 | sort -u | tr '\n' ' '   # 104 120 124 129 133 153 160 171 187 222 240 297 323 332 352 381 88 92 — every line the guide cites in that note (the sort is lexical, which is why 88 and 92 land last); this set must equal the eighteen numbers the six greps above produce
 grep -rin 'class' packages/gleam_ir/src | wc -l                                # 0
+grep -o 'ir\.[A-Z][A-Za-z]*' packages/gleam_parser/src/eyg/parser/parser.gleam | sort -u | wc -l   # 27 names in the sugar grep; 20 are Expression constructors, 7 are not
 grep -n 'pub type Expression' packages/gleam_ir/src/eyg/ir/tree.gleam          # 16; the 21 constructors sit on 17-43
 grep -rn 'elaborate\.elaborate' --include='*.gleam' packages/*/src | grep -v '/build/'   # one hit, cli/elaborate.gleam:72
 ```

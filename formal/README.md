@@ -50,8 +50,9 @@ here conditional on a base system rather than assuming one.
 | Group A — the candidate list | [`:1273`](./lean/Theorems.lean) | 13 | thesis 0 (the candidate list is the rule's candidate set; selection is by fit, not by name), thesis 1 (an exact instance hides the blanket one), and the two thesis-2 lemmas that sit in this block: `t2_shadowed` [`:1426`](./lean/Theorems.lean) and `t2_published_name_shadowed` [`:1451`](./lean/Theorems.lean) |
 | The judgement layer | [`:1463`](./lean/Theorems.lean) | 0 | six `inductive … -> Prop` sequent relations — `WellFormed` `:1492`, `Pin` `:1503`, `Index` `:1516`, `Fits` `:1535`, `Select` `:1547`, `Elab` `:1563` — a constructor for every rule in the metatheory note, two for `(Index)` (`exact` and `blanket`) |
 | The bridges | [`:1576`](./lean/Theorems.lean) | 11 | each relation agrees with the function that computes it: `wellFormed_iff` `:1587`, `pin_iff` `:1609`, `fits_iff` `:1622`, `index_iff_candidates` `:1649`, `candidates_already_unique` `:1669`, `choose_iff_select` `:1681`, `elab_iff` `:1772`, plus the helpers those proofs call (`nodup_allCandidates` `:1640`, `nodup_filter` `:1646`, `recheck_inl_inv` `:1745`, `elab_rule_forward` `:1759`). Six are `↔`, one per relation, and none of those six is proved by
-     `rfl`; `candidates_already_unique` `:1669` is an equality between two function calls, so it *is*
-     proved by computation, and its job is to stop `unique` hiding a second match |
+     `rfl`; `candidates_already_unique` `:1669` is an equality between two function calls, proved by
+     `rw [candidates_eq]` and a duplicate-free argument rather than by `rfl`, and its job is to stop
+     `unique` hiding a second match |
 | Progress and preservation as judgements | [`:1798`](./lean/Theorems.lean) | 4 | the halves the mirror can reach: `finish_ne_nil` `:1805`, `elaborate_ne_nil` `:1810`, `elab_progress` `:1836`, `elab_preservation_check` `:1853` |
 | Non-vacuity witnesses | [`:1859`](./lean/Theorems.lean) | 8 | a literal input for which each relation provably fails (and one for which it holds) |
 | The guide's two programs | [`:1920`](./lean/Theorems.lean) | 4 | Example 1 and the published-instance run from `guides/class-dictionaries.md`, as `Expr` literals, machine-checked |
@@ -174,7 +175,7 @@ environment; with `ELAN_HOME` set only as a shell variable they fall back to `~/
 download a second copy of the toolchain, and the gate fails on its own `~/.elan` check. The
 script installs nothing and writes only `.lake/` build output under `formal/lean/`.
 
-Measured on this host at this revision (exit 0; two warm runs timed 5.8 s and 6.9 s of `real`
+Measured 2026-11-26 on `modula`, on this host at this revision (exit 0; two warm runs timed 5.8 s and 6.9 s of `real`
 time with a populated `LEAN_CACHE_DIR`, 150–240 s after that cache is cleared; 0 bytes on
 stderr):
 
@@ -193,7 +194,7 @@ grep -c 'Mirrors ' Theorems.lean           70
 grep -c 'Rules notes/metatheory-class-dictionaries.md:' Theorems.lean 6
 rule citation line numbers re-derived against the live note 88,104,120,124,129,153,160,171,187
 rules named by a citation (WellFormed Pin Index Specificity Select Fits Elab) 7
-relation constructors with a rule citation 6
+relations with a rule citation (one citation line each; Index's two constructors share one) 6
 forbidden patterns (sorry axiom variable native_decide trust) 0
 TODO comment lines                         0
 lake build exit                            0
@@ -248,8 +249,12 @@ Rocq, Agda and Isabelle, is in
   where that name is declared (a citation that points at a section header naming the name is
   allowed, because the reading order cites headers). It folds a citation wrapped across two lines
   first, since a line-based grep would otherwise never see it. At this revision it prints
-  `OK citations: 265 name citations checked, 0 stale`, and the `formal.proof-guide` claim runs it.
-- Do not add `sorry`, `axiom`, `variable`, `native_decide` or `trust`. The gate greps for them.
+  `OK citations: 266 name citations checked, 0 stale`, and the `formal.proof-guide` claim runs it.
+- Do not add `sorry`, `axiom`, `variable`, `native_decide` or `trust`. The gate greps for them,
+  over the whole file **including comments** — the pattern is
+  `(^|[^[:alnum:]_])(sorry|axiom|variable|native_decide|trust)[^[:alnum:]_]`, so a comment that
+  says "a variable" fails it too. That is deliberate: the audit block below prints the marker
+  names by describing them, and the file follows its own rule.
 - The metatheory the file is a mirror *of* is in
   [`notes/metatheory-class-dictionaries.md`](../notes/metatheory-class-dictionaries.md); the
   implementation is [`class_/elaborate.gleam`](../packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam).
