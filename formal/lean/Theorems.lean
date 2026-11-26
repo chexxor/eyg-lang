@@ -74,19 +74,19 @@ What is proved and what is not, with the kind of gap labelled:
 
 ## What this file claims, and the check that keeps that claim honest
 
-The file states 87 theorems, and it ends with exactly one `#print axioms` line per
+The file states 88 theorems, and it ends with exactly one `#print axioms` line per
 theorem, so the two counts are equal and a dropped theorem cannot make them agree
 again:
 
-    grep -c '^theorem ' Theorems.lean        # -> 87
-    grep -c '^#print axioms' Theorems.lean   # -> 87
+    grep -c '^theorem ' Theorems.lean        # -> 88
+    grep -c '^#print axioms' Theorems.lean   # -> 88
 
-Elaborating the file prints those 87 lines and exits 0:
+Elaborating the file prints those 88 lines and exits 0:
 
     ELAN_HOME=$HOME/.local/share/elan ~/.local/share/elan/bin/lean Theorems.lean
 
-Measured at this revision, of those 87 printed lines: 2 say `does not depend on any
-axioms`, the other 85 list some subset of Lean's three built-in logical axioms
+Measured at this revision, of those 88 printed lines: 2 say `does not depend on any
+axioms`, the other 86 list some subset of Lean's three built-in logical axioms
 (`propext`, `Quot.sound`, `Classical.choice`), and none of them names Lean's
 unproved-goal marker - the count of lines naming it is 0.  So nothing here is
 postulated and nothing is left unproved: the only axioms any proof leans on are the
@@ -1601,6 +1601,24 @@ theorem wellFormed_iff (c : Class) : WellFormed c ↔ wellFormed c = Sum.inl () 
         | false => exact WellFormed.rule hd (by simp [ha]) (by simp [hb])
     | _ => exact absurd h (by simp [wellFormed, hd])
 
+-- (Pin) has no Gleam function of its own: it is the four `let` lines of
+-- `class_/elaborate.gleam#choose`, and the mirror names those lines `chooseRow`,
+-- `chooseStore1` and `chooseResolved`. So the bridge for `Pin` says a derivation
+-- exists exactly when that pinned row unifies and reads back this `τ`. It is not
+-- `rfl`: the left side is a derivation, the right side is three computed values.
+theorem pin_iff {fuel : Nat} {lvl : Nat} {Γ : List (String × Poly)} {θ θ' : Store}
+    {c : Class} {α τ : Ty} :
+    Pin fuel lvl Γ θ c α θ' τ ↔
+      (WellFormed c ∧
+        unifyWithBindingsF fuel (chooseRow c lvl θ) α lvl (chooseStore1 c lvl θ) = URes.ok θ' ∧
+        isVarTy τ = false ∧ τ = chooseResolved fuel lvl θ θ') := by
+  constructor
+  · intro h
+    cases h with
+    | rule hWell hUnify hNotVar hResolved => exact ⟨hWell, hUnify, hNotVar, hResolved⟩
+  · intro h
+    exact Pin.rule h.1 h.2.1 h.2.2.1 h.2.2.2
+
 theorem fits_iff {cand : Candidate} {row : Ty} {Γ : List (String × Poly)} {refs : Refs}
     {θ : Store} {fuel : Nat} {lvl : Nat} :
     Fits fuel lvl cand row Γ refs θ ↔ fitsF fuel cand row lvl Γ θ refs = FitRes.ok := by
@@ -3013,6 +3031,7 @@ theorem t7_selection_uses_fits_not_names {fuel : Nat} {c : Class} {t : Mono}
 #print axioms instance_name_not_injective
 #print axioms t7_selection_uses_fits_not_names
 #print axioms wellFormed_iff
+#print axioms pin_iff
 #print axioms fits_iff
 #print axioms nodup_filter
 #print axioms nodup_allCandidates

@@ -2,7 +2,7 @@
 id: formal.ir-mirror
 type: entity
 owner: delegate
-status: suspect
+status: current
 verified_at: 2026-11-26
 verify: 'B=$(git hash-object packages/gleam_ir/src/eyg/ir/tree.gleam); grep -q "blob $B)" formal/lean/Theorems.lean && grep -q "inductive Expr : Type" formal/lean/Theorems.lean && grep -q "inductive Ref : Type" formal/lean/Theorems.lean && [ "$(grep -cE "^theorem (nodes_eq_children|replaceNode_written|rewrite_shape|rewrite_nodes_length|rewrite_pos) " formal/lean/Theorems.lean)" = 5 ] && grep -q "pub type Expression" packages/gleam_ir/src/eyg/ir/tree.gleam && test -f spec/ir_suite.json'
 confidence: high
@@ -25,13 +25,13 @@ Measured 2026-11-26 on branch `modula`, Lean 4.36.0, `sh formal/lean/check.sh` e
 
 | claim | theorem | stated at |
 | --- | --- | --- |
-| the pre-order flattening the pass indexes into **is** `e :: flat_map children nodes` | `nodes_eq_children` | `formal/lean/Theorems.lean:2488` |
-| every expression has ≥ 1 node, and lambdas/applications/lets count 1 + their children | `nodes_length_pos`, `nodes_length_lambda`, `nodes_length_apply`, `nodes_length_let_` | `:2499`, `:2525`, `:2529`, `:2534` |
-| a rewrite changes only an `Expr.var` node, and what it writes is an `Expr.var` or an `Expr.reference` — the two kinds the Gleam pass emits | `replaceNode_written` | `:2396` |
-| a rewrite preserves the tree's shape | `rewrite_shape` | `:2419` |
-| a rewrite preserves `(nodes e).length`, at every starting position | `rewrite_nodes_length` | `:2443` |
-| a rewrite's counter is `pos + (nodes e).length`, so a selection's index addresses the same node next run | `rewrite_pos` | `:2510` |
-| the rewrite invents no binder, no gensym label, no module reference | `rewrite_new_labels`, `no_gensym`, `rewrite_no_new_reference` | `:2616`, `:2675`, `:2693` |
+| the pre-order flattening the pass indexes into **is** `e :: flat_map children nodes` | `nodes_eq_children` | `formal/lean/Theorems.lean:2506` |
+| every expression has ≥ 1 node, and lambdas/applications/lets count 1 + their children | `nodes_length_pos`, `nodes_length_lambda`, `nodes_length_apply`, `nodes_length_let_` | `:2517`, `:2543`, `:2547`, `:2552` |
+| a rewrite changes only an `Expr.var` node, and what it writes is an `Expr.var` or an `Expr.reference` — the two kinds the Gleam pass emits | `replaceNode_written` | `:2414` |
+| a rewrite preserves the tree's shape | `rewrite_shape` | `:2437` |
+| a rewrite preserves `(nodes e).length`, at every starting position | `rewrite_nodes_length` | `:2461` |
+| a rewrite's counter is `pos + (nodes e).length`, so a selection's index addresses the same node next run | `rewrite_pos` | `:2528` |
+| the rewrite invents no binder, no gensym label, no module reference | `rewrite_new_labels`, `no_gensym`, `rewrite_no_new_reference` | `:2634`, `:2693`, `:2711` |
 
 Those are theorems about the mirror's `Expr`. Whether the mirror is the Gleam IR is a cited
 obligation, not a checked fact — obligation 8 in the file's own header

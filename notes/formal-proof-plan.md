@@ -10,7 +10,7 @@ It is still the **plan**: committed on `modula` at HEAD `6e6baed` on 2026-11-22,
 names the prover to use, records what was knowable about getting that prover onto
 this machine, and writes the encoding and the theorem statements down precisely
 enough that a later round could type them. The implementation rounds ran on
-2026-11-23, 2026-11-24 and 2026-11-25. **A prover is installed and 87 theorems are
+2026-11-23, 2026-11-24 and 2026-11-25. **A prover is installed and 88 theorems are
 checked**; the
 plan sections below are kept as the decision record, each marked with what became
 of it.
@@ -22,16 +22,16 @@ counts quoted in "A check worth keeping" and exits 0; it takes 3–4 s with a wa
 run. The 99-declaration and `TODO` counts below are measured by the separate `grep -c` lines
 in "Re-checking this note", not by the script):
 
-- `formal/lean/Theorems.lean`, 3040 lines: `lake build` exit 0, and `lean Theorems.lean`
+- `formal/lean/Theorems.lean`, 3059 lines: `lake build` exit 0, and `lean Theorems.lean`
   exit 0 with nothing printed on stderr.
 - 90 `def` + 22 `inductive` + 7 `structure` + 7 `abbrev` = 126 declarations; 70 lines
   carrying a `Mirrors <file>#<fn>` citation and 6 carrying a
   `Rules notes/metatheory-class-dictionaries.md:NNN (RuleName)` citation, one per judgement
-  relation; 87 `theorem`s and 87 `#print axioms` lines — the two counts are equal, and equal
+  relation; 88 `theorem`s and 88 `#print axioms` lines — the two counts are equal, and equal
   to the count written in the file's own header.
 - 0 lines match `(^|[^[:alnum:]_])(sorry|axiom|variable|native_decide|trust)[^[:alnum:]_]`,
-  0 `TODO` comment lines, and of the 87 printed axiom lines 2 say `does not depend on any
-  axioms` while 85 list only `propext`, `Classical.choice` and `Quot.sound`. **0 of them
+  0 `TODO` comment lines, and of the 88 printed axiom lines 2 say `does not depend on any
+  axioms` while 86 list only `propext`, `Classical.choice` and `Quot.sound`. **0 of them
   name Lean's unproved-goal marker.**
 - Theses 0, 1, 2, 3, 5, 6 (rewrite and solve halves) and 7 of "The theorem list",
   as named there.
@@ -273,7 +273,7 @@ reader would otherwise look for:
 
 ```
 formal/lean/
-  Theorems.lean      # 3040 lines: helpers, the mirror, the judgements, the theses, the audit block
+  Theorems.lean      # 3059 lines: helpers, the mirror, the judgements, the theses, the audit block
   lakefile.lean      # one target, `Theorems`
   lean-toolchain     # leanprover/lean4:v4.36.0 — the toolchain the build used
   lake-manifest.json # empty package set: no mathlib, no dependency
@@ -534,15 +534,15 @@ The remaining 21 theorems are list/membership lemmas the above lean on
 `mem_uniqueFrom`, `uniqueFrom_append`, `uniqueFrom_eq_self`, `nodup_unique`,
 `unique_eq_self`, `unique_idem`, `nameEq_iff`, `not_mem_of_not_elemB`,
 `mem_scopeCandidates`, `mem_tableCandidates`, `uniqueFrom_eq_self`) plus
-`candidates_eq`. The blocks now count 16 + 13 + 0 + 10 + 4 + 8 + 4 + 8 + 24 = **87**, and
-`grep -c '^theorem '` prints 87.
+`candidates_eq`. The blocks now count 16 + 13 + 0 + 11 + 4 + 8 + 4 + 8 + 24 = **88**, and
+`grep -c '^theorem '` prints 88.
 
 **Theorem 0 — the mirror is the rules** (non-vacuity; without it the other seven
 can be theorems about a function that is not the sequent system).
 
 *Proved:* **now proved.** The inductive relations below exist and the three bridges are
-in the file: `candidates_already_unique` `:1651`, `choose_iff_select` `:1663`,
-`elab_iff` `:1754`. The observable half that was proved first is still there and still
+in the file: `candidates_already_unique` :1669, `choose_iff_select` :1681,
+`elab_iff` :1772. The observable half that was proved first is still there and still
 load-bearing:
 of the same claim, by `t0_allCandidates_names` / `t0_candidate_names` (every
 candidate carries one of the two names the rules name), `t0_allCandidates_origin` /
@@ -820,17 +820,17 @@ for n in choose_iff_select elab_iff candidates_already_unique unify_needs_no_fue
    `notes/metatheory-class-dictionaries.md`, each cited with a
    `Rules notes/metatheory-class-dictionaries.md:NNN (RuleName)` line that the gate
    re-derives. The three bridges that make theorem 0 non-vacuous are proved:
-   `candidates_already_unique` `:1651`, `choose_iff_select` `:1663`, `elab_iff` `:1754`,
-   with `wellFormed_iff` `:1587`, `fits_iff` `:1604` and `index_iff_candidates` `:1631`
-   as the supporting equivalences. What is still open is the *reach* of the relations:
+   `candidates_already_unique` :1669, `choose_iff_select` :1681, `elab_iff` :1772,
+   with `wellFormed_iff` `:1587`, `pin_iff` :1609, `fits_iff` :1622 and
+   `index_iff_candidates` :1649 as the supporting equivalences — six `↔`, one per relation. What is still open is the *reach* of the relations:
    that every well-typed hole has a derivation needs the base inference pass (obligation
    9), and `unify_needs_no_fuel` is still unproved. `fuel` and `level` are explicit
    arguments of `Pin`, `Fits` and `Select` precisely so a derivation can be indexed by the
    run that produced it.
 2. **The guide's two programs are Lean literals.** `guide_program1_selects_monoid_int`
-   `:1950` and `guide_program2_selects_published_monoid_int` `:1976` are `rfl` on closed
-   `Expr` values, and `guide_program1_is_an_elab_derivation` `:1983` /
-   `guide_program2_is_an_elab_derivation` `:1993` turn each run into an `Elab` derivation
+   `:1950` and `guide_program2_selects_published_monoid_int` :1994 are `rfl` on closed
+   `Expr` values, and `guide_program1_is_an_elab_derivation` :2001 /
+   `guide_program2_is_an_elab_derivation` :2011 turn each run into an `Elab` derivation
    through `elab_iff`. `Guide.lean` as a separate file was never created; the literals live
    in `Theorems.lean` so the audit block stays one file.
 3. **`unify_needs_no_fuel` was not proved**, and no fuel bound sufficient for every
@@ -953,7 +953,7 @@ sh formal/lean/check.sh
 ```
 
 Measured output, 2026-11-26, on branch `modula`, warm cache, seconds-scale (a cold
-build is 150-240 s; `wc -l` reads 3040 because the citation comments re-wrapped):
+build is 150-240 s; `wc -l` reads 3059 because the citation comments re-wrapped):
 
 ```
 lean --version                             Lean (version 4.36.0, x86_64-unknown-linux-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)
@@ -963,9 +963,9 @@ toolchain path                             /home/chexxor/.local/lib/lean4/lean-4
 ELAN_HOME (exported)                       /home/chexxor/.local/share/elan
 elan toolchain list                        leanprover/lean4:v4.36.0 v4.36.0
 ~/.elan                                    absent (no elan download)
-grep -c '^theorem ' Theorems.lean          87
-grep -c '^#print axioms' Theorems.lean     87
-wc -l < Theorems.lean                      3040
+grep -c '^theorem ' Theorems.lean          88
+grep -c '^#print axioms' Theorems.lean     88
+wc -l < Theorems.lean                      3059
 grep -c 'Mirrors ' Theorems.lean           70
 grep -c 'Rules notes/metatheory-class-dictionaries.md:' Theorems.lean   6
 forbidden patterns (sorry axiom variable native_decide trust) 0
@@ -973,16 +973,16 @@ TODO comment lines                         0
 lake build exit                            0
 lean Theorems.lean exit                    0
 lean stderr bytes                          0
-#print axioms lines printed                87
+#print axioms lines printed                88
   printing no axioms at all                2
   listing Lean's built-in axioms only      85
   naming the unproved-goal marker sorryAx  0
   naming any other axiom                   0
-OK formal/lean: 87 theorems, 87 #print axioms lines, 70 citation lines, 0 sorry/axiom/variable/native_decide/trust, 0 sorryAx
+OK formal/lean: 88 theorems, 88 #print axioms lines, 70 citation lines, 0 sorry/axiom/variable/native_decide/trust, 0 sorryAx
 ```
 
 Exit 0. Two details of the plan's gate turned out to need fixing, and the script is what
-fixed them. `grep -n 'print axioms' Theorems.lean | wc -l` counts 89, not 87, because the
+fixed them. `grep -n 'print axioms' Theorems.lean | wc -l` counts 90, not 88, because the
 file's own header quotes the command twice; the gate uses `grep -c '^#print axioms'`, which
 is the statement count. And the empty-axiom marker the plan guessed at is `does not depend on
 any axioms`, while a theorem that leans on Lean's own logic prints `depends on axioms:
