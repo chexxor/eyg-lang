@@ -249,7 +249,7 @@ Rocq, Agda and Isabelle, is in
   where that name is declared (a citation that points at a section header naming the name is
   allowed, because the reading order cites headers). It folds a citation wrapped across two lines
   first, since a line-based grep would otherwise never see it. At this revision it prints
-  `OK citations: 266 name citations checked, 0 stale`, and the `formal.proof-guide` claim runs it.
+  `OK citations: 266 name citations checked, 0 stale, 3059 lines / 88 theorems quoted by the notes and confirmed`, and the `formal.proof-guide` claim runs it. It also re-reads the Lean counts the two notes quote in prose and frontmatter, because those went stale once and nothing else read them.
 - Do not add `sorry`, `axiom`, `variable`, `native_decide` or `trust`. The gate greps for them,
   over the whole file **including comments** — the pattern is
   `(^|[^[:alnum:]_])(sorry|axiom|variable|native_decide|trust)[^[:alnum:]_]`, so a comment that

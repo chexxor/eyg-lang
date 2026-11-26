@@ -425,8 +425,10 @@ facts measured on this host for each candidate), how the encoding mirrors this n
 (one Lean `def` per Gleam function, each citing the file and blob sha it mirrors), and what
 the implementation round must not do (no `sorry`, no `axiom`, no `native_decide`).
 
-The implementation round ran on 2026-11-23 and 2026-11-24. `formal/lean/Theorems.lean`
-is built and checked with the installed Lean 4.36.0: 58 theorems, one `#print axioms` per
+The implementation round ran on 2026-11-23 and 2026-11-24 with the installed Lean 4.36.0, and
+the file has grown since; the current counts are those the plan note quotes and
+`sh formal/lean/check.sh` prints, 3059 lines and 88 theorems at this revision. The file is
+built and checked the same way: one `#print axioms` per
 theorem, none naming the unproved-goal marker, and every definition citing the Gleam
 function it mirrors. Which of the seven theorems above that covers, and which it does not,
 is written in the plan note; the mirror is a cited reading of this module, never a checked

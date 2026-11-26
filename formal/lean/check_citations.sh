@@ -58,10 +58,31 @@ bad=$(printf '%s\n' "$pairs" | awk -v lean="$lean" '
     print name " cites :" line ", declared at :" decl[name]
   }' | sort -u)
 
+# the two notes quote the Lean file's own size in their prose and frontmatter. Those numbers are
+# as stale-prone as a line citation, and nothing else reads them:
+counts=$(sed -nE 's/.*Theorems\.lean \(([0-9]+) lines, ([0-9]+) theorems.*/\1 \2/p; s/.*lines and ([0-9]+) theorems.*/0 \1/p' \
+  notes/formal-proof-plan.md notes/metatheory-class-dictionaries.md)
+live_lines=$(wc -l < "$lean")
+live_theorems=$(grep -c '^theorem ' "$lean")
+badcounts=$(printf '%s\n' "$counts" | while read -r l t; do
+  [ -z "$t" ] && continue
+  if [ "$l" -gt 0 ] && [ "$l" != "$live_lines" ]; then
+    echo "a note claims $l lines, the file has $live_lines"
+  fi
+  if [ "$t" != "$live_theorems" ]; then
+    echo "a note claims $t theorems, the file has $live_theorems"
+  fi
+done)
+if [ -n "$badcounts" ]; then
+  printf '%s\n' "$badcounts"
+  echo "STALE: a note quotes a Lean count that no longer matches the file"
+  exit 1
+fi
+
 checked=$(printf '%s\n' "$pairs" | grep -c .)
 if [ -n "$bad" ]; then
   printf '%s\n' "$bad"
   echo "STALE: $(printf '%s\n' "$bad" | grep -c .) of $checked name citations point at the wrong line"
   exit 1
 fi
-echo "OK citations: $checked name citations checked, 0 stale"
+echo "OK citations: $checked name citations checked, 0 stale, $live_lines lines / $live_theorems theorems quoted by the notes and confirmed"

@@ -1,6 +1,6 @@
 ---
 name: formal-proof-plan
-description: The Lean 4 plan for machine-checking the metatheory of notes/metatheory-class-dictionaries.md, now paired with what was actually installed and proved — the candidate provers measured on this host, the chosen tool and why, the toolchain install under ~/.local and the measured glibc verdict, formal/lean/Theorems.lean (2366 lines, 58 theorems, one #print axioms each, 0 sorry/axiom/variable/native_decide, 0 printed axiom set naming the unproved-goal marker), what that file does NOT check, and the gate that re-measures all of it (sh formal/lean/check.sh).
+description: The Lean 4 plan for machine-checking the metatheory of notes/metatheory-class-dictionaries.md, now paired with what was actually installed and proved — the candidate provers measured on this host, the chosen tool and why, the toolchain install under ~/.local and the measured glibc verdict, formal/lean/Theorems.lean (3059 lines, 88 theorems, one #print axioms each, 0 sorry/axiom/variable/native_decide/trust, 0 printed axiom set naming the unproved-goal marker), what that file does NOT check, and the gate that re-measures all of it (sh formal/lean/check.sh).
 date: 2026-11-24
 ---
 
