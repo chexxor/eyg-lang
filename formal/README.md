@@ -253,4 +253,6 @@ Rocq, Agda and Isabelle, is in
 - The metatheory the file is a mirror *of* is in
   [`notes/metatheory-class-dictionaries.md`](../notes/metatheory-class-dictionaries.md); the
   implementation is [`class_/elaborate.gleam`](../packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam).
-  The three must not drift.
+  The three must not drift. The note is load-bearing, not a scratch note: theorems cite its rules
+  by line, and the gate re-reads those lines — a missing note prints
+  `FAIL notes/metatheory-class-dictionaries.md is missing` and exits 1.

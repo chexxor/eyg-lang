@@ -1,6 +1,6 @@
 ---
 name: metatheory-class-dictionaries
-description: Sequent-form rules, progress, preservation, determinism and hygiene for the class-as-record dictionary selection elaboration landed on the modula branch, and the parts deliberately left unproved.
+description: Sequent-form rules, progress, preservation, determinism and hygiene for the class-as-record dictionary selection elaboration landed on the modula branch, and the parts deliberately left unproved. Load-bearing, not a scratch note: this is the normative rule source that formal/lean/Theorems.lean mirrors, and the line numbers cited there and in the guide and formal/README.md are re-derived by formal/lean/check.sh, so deleting this note or re-flowing these lines fails the gate.
 date: 2026-11-22
 ---
 
@@ -435,3 +435,18 @@ fact. `sh formal/lean/check.sh` re-runs the whole audit and exits 0 or fails lou
 This note stays the place where the rules are written; if the two ever disagree, this note
 is right about the implementation and the plan is right about what has and has not been
 proved.
+
+
+## Status of this note
+
+This note is not disposable. `formal/lean/Theorems.lean` cites these rules by line
+(`Rules notes/metatheory-class-dictionaries.md:NNN (RuleName)`), and `formal/lean/check.sh`
+re-reads the note to check that each cited line still carries a rule and that all seven rule
+names are cited; `formal/lean/check_citations.sh` checks the line numbers the guide and
+`formal/README.md` quote. A missing note fails the gate outright —
+`FAIL notes/metatheory-class-dictionaries.md is missing`.
+
+So treat the rule blocks as an interface rather than as prose. Adding a rule is normal work and
+its citation is added in the same commit. Re-flowing or deleting an existing rule line changes
+the proof's citations: the gate fails, and every `:NNN` in the Lean file, the guide,
+`formal/README.md` and `notes/formal-proof-plan.md` has to be re-derived with it.

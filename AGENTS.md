@@ -71,3 +71,13 @@ Remove notes when they are no longer relevant.
 Prefer adding tests or checks that remain fresh rather than writing notes that can go stale.
 
 Notes should contain `name:` `description:` and `date:` in frontmatter.
+
+One note is load-bearing rather than disposable:
+[`notes/metatheory-class-dictionaries.md`](./notes/metatheory-class-dictionaries.md) is the
+normative rule source that the Lean mirror in `formal/lean/Theorems.lean` cites by line, and
+`formal/lean/check.sh` re-reads those exact lines on every gate run. A missing note fails the
+gate outright, and re-flowing a cited rule line fails it too, because the citations in the Lean
+file, [`guides/understanding_the_formal_proof.md`](./guides/understanding_the_formal_proof.md),
+`formal/README.md` and `notes/formal-proof-plan.md` are line numbers into it. Treat such notes as
+an interface: keep the "remove notes" rule for ordinary notes, and re-derive the citations in the
+same commit when a load-bearing one changes shape.

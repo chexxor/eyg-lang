@@ -19,8 +19,17 @@ proofs of the theses listed in [notes/formal-proof-plan.md](../../../notes/forma
 Measured 2026-11-24 on `modula` with the toolchain pinned in `formal/lean/lean-toolchain`
 (Lean 4.36.0, installed under `~/.local`, host glibc 2.44): `lake build` exits 0, the file
 holds 88 `theorem`s, each followed by one `#print axioms`, and `formal/lean/check.sh`
-exits 0. The gate also greps for the six `Rules notes/metatheory-class-dictionaries.md:NNN
-(RuleName)` citations and re-derives each line number against the live note.
+exits 0. The gate also greps the `Rules notes/metatheory-class-dictionaries.md:NNN
+(RuleName)` citations, requires all seven rule names — `WellFormed`, `Pin`, `Index`,
+`Specificity`, `Select`, `Fits`, `Elab` — to be named by one, and re-derives each cited line
+number against the live note.
+
+That note is normative, not a scratch note: the Lean file states rules by citing lines in it. The
+gate fails outright when it is absent — with the note moved aside, `sh formal/lean/check.sh`
+printed `FAIL notes/metatheory-class-dictionaries.md is missing` and exited 1 (reproduced
+2026-11-26; the note was restored and the gate is green again). Re-flowing a cited rule line fails
+it the same way, which is why `notes/metatheory-class-dictionaries.md` carries a "Status of this
+note" section and `AGENTS.md` marks it load-bearing.
 
 The audit output that claim pins: 2 of the 88 axiom prints say the theorem does not depend
 on any axioms, the other 86 list only Lean's own `propext`, `Classical.choice` and
