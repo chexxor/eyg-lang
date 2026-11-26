@@ -528,13 +528,15 @@ thesis 4 in the file. Mapping, in both directions:
 | Theorem 6, Termination | 6 | `visitedCount_le`, `visitedCount_eq`, `rewriteF_pos`, `rewrite_needs_no_fuel`, `solveWalkF_eq_solveWalk`, `solve_needs_no_fuel` |
 | Theorem 7, Naming index | 7 | `instance_name_not_injective`, `t7_selection_uses_fits_not_names` |
 
-The remaining 21 theorems are list/membership lemmas the above lean on
+Twenty list/membership lemmas, plus `candidates_eq`, are not thesis results — the above lean on them
 (`memB_iff_mem`, `elemB_pos/not/neg`, `filterSome_eq_filterMap`, `mem_filterSome`,
 `foldl_uniqueFrom`, `unique_eq_uniqueFrom`, `nodup_append_single`, `nodup_uniqueFrom`,
 `mem_uniqueFrom`, `uniqueFrom_append`, `uniqueFrom_eq_self`, `nodup_unique`,
 `unique_eq_self`, `unique_idem`, `nameEq_iff`, `not_mem_of_not_elemB`,
 `mem_scopeCandidates`, `mem_tableCandidates`, `uniqueFrom_eq_self`) plus
-`candidates_eq`. The blocks now count 16 + 13 + 0 + 11 + 4 + 8 + 4 + 8 + 24 = **88**, and
+`candidates_eq`. Everything else in the file is the judgement floor, its bridges, the progress and
+preservation halves, the non-vacuity witnesses, the guide's two programs and the IR-tree facts,
+named in the section above. The blocks now count 16 + 13 + 0 + 11 + 4 + 8 + 4 + 8 + 24 = **88**, and
 `grep -c '^theorem '` prints 88.
 
 **Theorem 0 — the mirror is the rules** (non-vacuity; without it the other seven

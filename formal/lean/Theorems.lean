@@ -1482,7 +1482,7 @@ bound computation. The plan's sketch leaves them out, but a relation that says "
 unification succeeded" has to say *at which bound and level* it succeeded, otherwise the
 bridge theorems below are not `↔` - a derivation at one bound says nothing about another.
 The claim that the bound does not matter is exactly `unify_needs_no_fuel`, which is still
-open. So the relations here are the rules *indexed by the mirror's bound*, and the open	heorem is that the index is redundant. -/
+open. So the relations here are the rules *indexed by the mirror's bound*, and the open theorem is that the index is redundant. -/
 
 -- Rules notes/metatheory-class-dictionaries.md:88 (WellFormed). A table entry is
 -- instantiated at a hole only when its row is a record, its parameter occurs inside

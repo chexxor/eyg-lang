@@ -38,6 +38,6 @@ the command that re-checks each one. Task state and session narrative do not bel
 ## Where to look for a claim
 
 - entities: 4 · invariants: 3 · decisions: 4 · runbooks: 0 · traps: 3
-- suspect right now: none
+- suspect right now: formal.proof-guide
 - re-check everything: `npm run world` · gate: `npm run world:lint` · regenerate this index: `npm run world:map`
 <!-- END GENERATED -->

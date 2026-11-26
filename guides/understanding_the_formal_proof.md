@@ -480,7 +480,7 @@ What that choice buys and costs:
 | | with inductive judgements alone | with this file's functions *plus* the bridges |
 | --- | --- | --- |
 | what a theorem reads like | "if this derivation exists, then ..." | "a derivation exists exactly when this function returns this" |
-| how you case-split | inversion on the last rule applied | `cases` / `match` / `rcases` on the data (106 / 72 / 20 occurrences) |
+| how you case-split | inversion on the last rule applied | `cases` / `match` / `rcases` on the data (113 / 72 / 20 occurrences) |
 | can you run it | no | yes: the mirror is executable, so a reader can feed it the same data the Gleam pass gets |
 | what you cannot state yet | - | anything that needs the *base* inference pass: canonicity, the second pass never failing |
 
@@ -792,7 +792,7 @@ theorem, so use this table to find a theorem, never to group theses. Each count 
 | family | how they are named | count |
 | --- | --- | --- |
 | named for a thesis | `t0_` 5, `t1_` 2, `t2_` 5, `t3_` 3, `t7_` 1 - `grep -cE '^theorem t[0-9]_'` prints 16 | 16 |
-| the list lemmas of block `:1134` | `memB_*` 1, `elemB_*` 3, `filterSome*` 1, `mem_filterSome` 1, `mem_uniqueFrom` 1, `unique*` 5, `nodup*` 3, `foldl_uniqueFrom` 1 | 16 |
+| the list lemmas of block `:1134` | `memB_*` 1, `elemB_*` 3, `filterSome*` 1, `mem_filterSome` 1, `mem_uniqueFrom` 1, `unique*` 5, `nodup*` 3 (the three in this block; `nodup_allCandidates` and `nodup_filter` are counted with the bridges), `foldl_uniqueFrom` 1 | 16 |
 | rewrite, hygiene, fuel and IR-tree facts | `findFirst` 2, `replaceNode` 2, `rewrite` 8, `nodes_` 5, `visitedCount` 2, `solveWalkF` 1, `solve_needs` 1, `solveStep` 1 (`grep -cE '^theorem (findFirst\|replaceNode\|rewrite\|nodes_\|visitedCount\|solveWalkF\|solve_needs\|solveStep)'` prints 22) plus `no_gensym` 1 | 23 |
 | named for the claim they anchor | `candidates_eq` :1307, `mem_scopeCandidates` :1313, `mem_tableCandidates` :1328, `nameEq_iff` :1280, `not_mem_of_not_elemB` :1282, `instance_name_not_injective` :2938 | 6 |
 | the judgement floor | bridges 11 (`wellFormed_iff`, `pin_iff`, `fits_iff`, `index_iff_candidates`, `candidates_already_unique`, `choose_iff_select`, `recheck_inl_inv`, `elab_rule_forward`, `elab_iff`, `nodup_allCandidates`, `nodup_filter`), progress/preservation 4, `candidates_of_empty_scope` 1 and `witness_*` 7, `guide_*` 4 | 27 |
@@ -1093,10 +1093,14 @@ Reason)`, and the witnesses hand Lean a specific one.
 
 ### The guide's two programs, as literals (4, block `:1920`)
 
-The two worked examples in
+Two runs from
 [`guides/class-dictionaries.md`](../class-dictionaries.md) are written here as `Expr` values -
 the IR the pass actually consumes - together with the `FirstPass` data the base inference pass
-would have produced.
+would have produced. The first is Example 1 (`class-dictionaries.md:103`), the dictionary in
+scope. The second is not Example 2; it is the published-instance run the same guide describes
+under "Instances the program does not have in scope" (`class-dictionaries.md:201`), where the
+table entry carries a `content` id instead of a label, so the rewritten hole becomes a
+`Reference` node rather than a variable.
 
 | theorem | stated at | what it states |
 | --- | --- | --- |
@@ -1538,11 +1542,12 @@ grep -n '^## [1-7]\. ' notes/metatheory-class-dictionaries.md | cut -d: -f1   # 
 grep -nE ' {2,}\((WellFormed|Pin|Index|Specificity|Select|Fits|Elab)\b' notes/metatheory-class-dictionaries.md | cut -d: -f1 | tr '\n' ' '   # 88 104 120 124 129 153 160 — the rule labels "The seven rules, written out" copies, and the lines the Lean `Rules …` citations carry
 grep -n 'NotARecordRow, UnusedParameter' notes/metatheory-class-dictionaries.md | cut -d: -f1   # 92 — the (WellFormed) paragraph this page cites
 grep -n 'is the rule `candidates` adopted' notes/metatheory-class-dictionaries.md | cut -d: -f1   # 133 — the (Specificity) paragraph this page cites
+grep -nE '^## Example 1:|^### Instances the program does not have in scope' guides/class-dictionaries.md | cut -d: -f1 | tr '\n' ' '   # 103 201 — the two headings the "guide's two programs" section cites
 grep -n "The base system's own progress and preservation" notes/metatheory-class-dictionaries.md  # 381 — the start of the guide's 381-383 citation
 grep -n 'the row constrains the shape' notes/metatheory-class-dictionaries.md                      # 352 — the start of the guide's 352-353 citation
-grep -oE 'metatheory-class-dictionaries\.md:[0-9]+' guides/understanding_the_formal_proof.md | cut -d: -f2 | sort -u | tr '\n' ' '   # 171 187 222 240 297 323 332 352 381 — every line the guide cites in that note; this set must equal the nine line numbers the three greps above produce
+grep -oE 'metatheory-class-dictionaries\.md:[0-9]+' guides/understanding_the_formal_proof.md | cut -d: -f2 | sort -u | tr '\n' ' '   # 104 120 124 129 133 153 160 171 187 222 240 297 323 332 352 381 88 92 — every line the guide cites in that note (the sort is lexical, which is why 88 and 92 land last); this set must equal the eighteen numbers the six greps above produce
 grep -rin 'class' packages/gleam_ir/src | wc -l                                # 0
-grep -n 'pub type Expression' packages/gleam_ir/src/eyg/ir/tree.gleam          # 16; constructors 17-43
+grep -n 'pub type Expression' packages/gleam_ir/src/eyg/ir/tree.gleam          # 16; the 21 constructors sit on 17-43
 grep -rn 'elaborate\.elaborate' --include='*.gleam' packages/*/src | grep -v '/build/'   # one hit, cli/elaborate.gleam:72
 ```
 
