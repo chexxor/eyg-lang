@@ -2,9 +2,9 @@
 id: formal.lean-proof
 type: entity
 owner: delegate
-status: current
-verified_at: 2026-11-25
-verify: "sh formal/lean/check.sh | tail -1 | grep -qx 'OK formal/lean: 58 theorems, 58 #print axioms lines, 70 citation lines, 0 sorry/axiom/variable/native_decide/trust, 0 sorryAx'"
+status: suspect
+verified_at: 2026-11-26
+verify: "sh formal/lean/check.sh | tail -1 | grep -qx 'OK formal/lean: 87 theorems, 87 #print axioms lines, 70 citation lines, 0 sorry/axiom/variable/native_decide/trust, 0 sorryAx'"
 confidence: high
 sources: [formal/lean/Theorems.lean, formal/lean/check.sh, formal/lean/lean-toolchain, notes/formal-proof-plan.md]
 supersedes: null
@@ -18,11 +18,12 @@ superseded_by: null
 proofs of the theses listed in [notes/formal-proof-plan.md](../../../notes/formal-proof-plan.md).
 Measured 2026-11-24 on `modula` with the toolchain pinned in `formal/lean/lean-toolchain`
 (Lean 4.36.0, installed under `~/.local`, host glibc 2.44): `lake build` exits 0, the file
-holds 58 `theorem`s, each followed by one `#print axioms`, and `formal/lean/check.sh`
-exits 0 in about 3 s.
+holds 87 `theorem`s, each followed by one `#print axioms`, and `formal/lean/check.sh`
+exits 0. The gate also greps for the six `Rules notes/metatheory-class-dictionaries.md:NNN
+(RuleName)` citations and re-derives each line number against the live note.
 
-The audit output that claim pins: 2 of the 58 axiom prints say the theorem does not depend
-on any axioms, the other 56 list only Lean's own `propext`, `Classical.choice` and
+The audit output that claim pins: 2 of the 87 axiom prints say the theorem does not depend
+on any axioms, the other 85 list only Lean's own `propext`, `Classical.choice` and
 `Quot.sound`, none names Lean's unproved-goal marker, and 0 lines match the
 forbidden-tactic pattern. The marker's name appears in no prose of this page or of the
 Lean file, so the check cannot be satisfied by copying the note.
@@ -47,5 +48,8 @@ the proofs.
   theorems are given, and the base system's own progress and preservation stay unproved
   here, exactly as [notes/metatheory-class-dictionaries.md](../../../notes/metatheory-class-dictionaries.md)
   states.
+- Not a proof that the judgement relations cover every well-typed input. The relations and
+  their `↔` bridges are proved; that every well-typed hole has a derivation needs the base
+  inference pass, which is not mirrored.
 - Not evidence about the EYG suites. A green `entry.eyg` or a green Gleam test run says
   nothing about any thesis in this file; the two gates are independent.

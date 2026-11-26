@@ -51,21 +51,42 @@ Gleam source, never a checked fact. The obligations:
     `FirstPass.original` is `nodes(analysis.original)`; the pass only ever walks
     those two lists.
 
+## The judgement floor: what the relations prove, and the halves they do not
+
+The six `inductive … : … -> Prop` relations in the section "The judgement layer" are
+the rules of `notes/metatheory-class-dictionaries.md` written as a sequent system. A
+relation cites the note, not a Gleam function: it mirrors the *metatheory*, and the
+`↔` bridges in the next section say the mirrored function agrees with it. Nothing here
+says the Gleam pass is correct; it says the Lean function and the Lean rules coincide.
+
+What is proved and what is not, with the kind of gap labelled:
+
+* progress - `elab_progress` proves the pass always returns a derivation or a
+  *non-empty* report. That it never gets stuck mid-walk is the note's `Fits`-then-`Var`
+  argument, which needs the base inference pass: **missing layer** (obligation 9).
+* preservation - `elab_preservation_check` reads the type check off the derivation.
+  That the check always passes needs the base inference pass: **missing layer**.
+* termination - `rewrite_needs_no_fuel` and `solve_needs_no_fuel` bound the walk; the
+  unifier's `unifyFuel` has no bound. **Never attempted.**
+* `rewrite` inventing no node - settled for references by `rewrite_no_new_reference`
+  and `no_gensym`; for the base language it is **settled by design**, since `rewrite`
+  only replaces a `var` with a `var` or a `reference`.
+
 ## What this file claims, and the check that keeps that claim honest
 
-The file states 58 theorems, and it ends with exactly one `#print axioms` line per
+The file states 87 theorems, and it ends with exactly one `#print axioms` line per
 theorem, so the two counts are equal and a dropped theorem cannot make them agree
 again:
 
-    grep -c '^theorem ' Theorems.lean        # -> 58
-    grep -c '^#print axioms' Theorems.lean   # -> 58
+    grep -c '^theorem ' Theorems.lean        # -> 87
+    grep -c '^#print axioms' Theorems.lean   # -> 87
 
-Elaborating the file prints those 58 lines and exits 0:
+Elaborating the file prints those 87 lines and exits 0:
 
     ELAN_HOME=$HOME/.local/share/elan ~/.local/share/elan/bin/lean Theorems.lean
 
-Measured at this revision, of those 58 printed lines: 2 say `does not depend on any
-axioms`, the other 56 list some subset of Lean's three built-in logical axioms
+Measured at this revision, of those 87 printed lines: 2 say `does not depend on any
+axioms`, the other 85 list some subset of Lean's three built-in logical axioms
 (`propext`, `Quot.sound`, `Classical.choice`), and none of them names Lean's
 unproved-goal marker - the count of lines naming it is 0.  So nothing here is
 postulated and nothing is left unproved: the only axioms any proof leans on are the
@@ -1439,6 +1460,546 @@ theorem t2_published_name_shadowed {cls head : String} (scope : List (String × 
   · rw [ite_eq_right hc] at h
     exact t2_shadowed scope exts c r h ho
 
+/-! ### The judgement layer: the sequent relations
+
+The rules of `notes/metatheory-class-dictionaries.md`, section "The selection rules"
+(line 77), written as inductively generated predicates. Every constructor is one rule
+of that note and cites the line the rule is on, so the two files read side by side.
+
+These relations mirror the *note*, not a Gleam function. Nothing in this section is
+assumed to agree with `packages/gleam_analysis`: the theorems after it are what say a
+mirrored function coincides with a rule, and those theorems are the content. A
+derivation in one of these relations is a proof tree whose leaves are premises about
+the mirrored functions.
+
+`(Var)` (note:59), `(Hole)` (note:63) and `(Let)` (note:67) are deliberately not
+inductivized. They stay hypotheses. Inductivizing the base inference would make this
+file a second, unverified definition of the base language - the plan says so, and the
+header's obligation 9 says the base pass is not mirrored at all.
+
+`fuel` and `level` are explicit leading arguments of every relation that mentions a
+bound computation. The plan's sketch leaves them out, but a relation that says "this
+unification succeeded" has to say *at which bound and level* it succeeded, otherwise the
+bridge theorems below are not `↔` - a derivation at one bound says nothing about another.
+The claim that the bound does not matter is exactly `unify_needs_no_fuel`, which is still
+open. So the relations here are the rules *indexed by the mirror's bound*, and the open	heorem is that the index is redundant. -/
+
+-- Rules notes/metatheory-class-dictionaries.md:88 (WellFormed). A table entry is
+-- instantiated at a hole only when its row is a record, its parameter occurs inside
+-- that row, and its parameter is not one of the row's tail indices. The note lists the
+-- three ways this fails as `IllFormedClass(c, problem)`; this relation derives nothing
+-- when it fails.
+inductive WellFormed : Class -> Prop
+  | rule {c : Class} {row : Ty}
+      (hRow : c.dictionary = Ty.record row)
+      (hOccurs : occursIn c.parameter (Ty.record row) = true)
+      (hTail : elemB (rowTailIndices (Ty.record row) []) c.parameter = false)
+      : WellFormed c
+
+-- Rules notes/metatheory-class-dictionaries.md:104 (Pin). Instantiate the class row at
+-- a fresh meta, unify it against the hole's annotation, and read the parameter back:
+-- that resolved type is the head the class is being used at. A failed unification is
+-- `ClassMismatch`, which this relation derives nothing for.
+inductive Pin : Nat -> Nat -> List (String × Poly) -> Store -> Class -> Ty -> Store -> Ty -> Prop
+  | rule {fuel : Nat} {lvl : Nat} {Γ : List (String × Poly)} {θ : Store} {c : Class}
+      {α : Ty} {θ' : Store} {τ : Ty}
+      (hWell : WellFormed c)
+      (hUnify : unifyWithBindingsF fuel (chooseRow c lvl θ) α lvl (chooseStore1 c lvl θ) = URes.ok θ')
+      (hNotVar : isVarTy τ = false)
+      (hResolved : τ = chooseResolved fuel lvl θ θ')
+      : Pin fuel lvl Γ θ c α θ' τ
+
+-- Rules notes/metatheory-class-dictionaries.md:120 (Index) and :124 (Specificity).
+-- The plan's signature is `Index : Scope -> String -> String -> List Candidate -> Prop`.
+-- It omits the published entries, but (Index) suppresses a published entry whose name
+-- is already in scope, so the relation has to range over them too.
+inductive Index : List (String × Poly) -> List External -> String -> String -> List Candidate -> Prop
+  | exact {Γ : List (String × Poly)} {exts : List External} {cls head : String}
+      {matched : List Candidate}
+      (hMatched : matched = allCandidates cls head Γ exts)
+      (hExact : List.any matched (fun c => nameEq c.name (cls ++ "_" ++ head)) = true)
+      : Index Γ exts cls head (matched.filter (fun c => nameEq c.name (cls ++ "_" ++ head)))
+  | blanket {Γ : List (String × Poly)} {exts : List External} {cls head : String}
+      {matched : List Candidate}
+      (hMatched : matched = allCandidates cls head Γ exts)
+      (hNoExact : List.any matched (fun c => nameEq c.name (cls ++ "_" ++ head)) = false)
+      : Index Γ exts cls head matched
+
+-- Rules notes/metatheory-class-dictionaries.md:153 (Fits). The candidate is looked up
+-- with the same `(Var)` lookup, its scheme is instantiated, and the pinned row unifies
+-- with the result.
+-- The plan sketches `Fits : Candidate -> Mono -> Scope -> Store -> Prop`. It leaves out
+-- the reference table, but the `(Var)` lookup the rule cites resolves a *published*
+-- candidate's scheme through it, so the relation has to range over it too - the same
+-- reason `Index` ranges over the published entries. `fuel` and `level` stay implicit.
+inductive Fits : Nat -> Nat -> Candidate -> Ty -> List (String × Poly) -> Refs -> Store -> Prop
+  | rule {fuel : Nat} {lvl : Nat} {cand : Candidate} {row : Ty} {Γ : List (String × Poly)}
+      {refs : Refs} {θ : Store} {scheme : Poly} {dictionary : Ty} {s1 : Store} {s2 : Store}
+      (hScheme : schemeOf cand Γ refs = Sum.inl scheme)
+      (hInstantiate : bindingInstantiate scheme lvl θ = (dictionary, s1))
+      (hUnify : unifyWithBindingsF fuel row dictionary lvl s1 = URes.ok s2)
+      : Fits fuel lvl cand row Γ refs θ
+
+-- Rules notes/metatheory-class-dictionaries.md:129 (Select). The candidate list is a
+-- singleton and that candidate fits. The three ways the rule does not apply are
+-- `Missing` (empty list), `Ambiguous` (more than one) and `NotAMember` (the singleton
+-- fails to fit); each has its own shape theorem in the file already.
+inductive Select : Nat -> Nat -> List Class -> List (String × Poly) -> List External -> Refs
+    -> Store -> Store -> String -> String -> Candidate -> Prop
+  | rule {fuel : Nat} {lvl : Nat} {classes : List Class} {Γ : List (String × Poly)}
+      {exts : List External} {refs : Refs} {θ θ' : Store} {cls head : String} {cand : Candidate}
+      {c : Class} {row : Ty}
+      (hTable : findFirst classes (fun k => nameEq k.label cls) = some c)
+      (hWell : WellFormed c)
+      (hIndex : Index Γ exts cls head [cand])
+      (hRow : row = chooseRow c lvl θ)
+      (hFits : Fits fuel lvl cand row Γ refs θ')
+      : Select fuel lvl classes Γ exts refs θ θ' cls head cand
+
+-- Rules notes/metatheory-class-dictionaries.md:160 (Elab). Find the holes in pre-order,
+-- solve them, rewrite at those positions, and re-infer the rewritten program: the
+-- second pass must be clean. The note calls this last premise the reason the pass never
+-- claims a rewritten program is well typed without re-deriving it.
+inductive Elab : Nat -> List Class -> FirstPass -> Refs -> List External -> Check ->
+    Expr -> Expr -> List Selection -> Prop
+  | rule {fuel : Nat} {classes : List Class} {first : FirstPass} {refs : Refs}
+      {exts : List External} {chk : Check} {src out : Expr}
+      {pairs : List (ANode × Expr)} {holes : List Hole}
+      {picks : List (Nat × Selection)}
+      (hZip : strictZip first.tree first.original = some pairs)
+      (hHoles : holes = holesWalk pairs classes)
+      (hSolve : solve holes first.level first.bindings refs exts fuel = Sum.inl picks)
+      (hRewrite : (rewrite src picks 0).1 = out)
+      (hClean : chk.errorsOf out = [])
+      : Elab fuel classes first refs exts chk src out (picks.map (fun p => p.2))
+
+/-! ### The bridges: the rules and the functions are the same thing
+
+Each relation above is a set of derivations. Each theorem here says a mirrored
+function produces exactly those derivations. This is thesis 0 of
+`notes/formal-proof-plan.md`, "the mirror is the rules", which the plan lists as
+*not proved*: without it the other theses can be theorems about a function that is
+not the sequent system. These are the theorems that were missing.
+
+Note what is *not* assumed here. No theorem says the Gleam code behaves this way; the
+right-hand sides are the Lean mirrors, cited as `Mirrors` at their definitions. -/
+
+theorem wellFormed_iff (c : Class) : WellFormed c ↔ wellFormed c = Sum.inl () := by
+  constructor
+  · intro h
+    cases h with
+    | rule hRow hOccurs hTail => rw [wellFormed, hRow, hOccurs, hTail]; simp
+  · intro h
+    cases hd : c.dictionary with
+    | record row =>
+      simp [wellFormed, hd] at h
+      cases ha : occursIn c.parameter (Ty.record row) with
+      | false => exact absurd h (by simp [ha])
+      | true =>
+        cases hb : elemB (rowTailIndices (Ty.record row) []) c.parameter with
+        | true => exact absurd h (by simp [ha, hb])
+        | false => exact WellFormed.rule hd (by simp [ha]) (by simp [hb])
+    | _ => exact absurd h (by simp [wellFormed, hd])
+
+theorem fits_iff {cand : Candidate} {row : Ty} {Γ : List (String × Poly)} {refs : Refs}
+    {θ : Store} {fuel : Nat} {lvl : Nat} :
+    Fits fuel lvl cand row Γ refs θ ↔ fitsF fuel cand row lvl Γ θ refs = FitRes.ok := by
+  constructor
+  · intro h
+    cases h with
+    | rule hScheme hInstantiate hUnify => simp [fitsF, hScheme, hInstantiate, hUnify]
+  · intro h
+    cases hs : schemeOf cand Γ refs with
+    | inr reason => exact absurd h (by simp [fitsF, hs])
+    | inl scheme =>
+      cases hi : bindingInstantiate scheme lvl θ with
+      | mk dictionary s1 =>
+        cases hu : unifyWithBindingsF fuel row dictionary lvl s1 with
+        | ok s2 => exact Fits.rule hs hi hu
+        | error reason s2 => exact absurd h (by simp [fitsF, hs, hi, hu])
+        | outOfFuel => exact absurd h (by simp [fitsF, hs, hi, hu])
+
+theorem nodup_allCandidates {cls head : String} (Γ : List (String × Poly)) (exts : List External) :
+    List.Nodup (allCandidates cls head Γ exts) := by
+  simp [allCandidates, nodup_unique]
+
+-- A `Nodup` list stays `Nodup` after filtering. Core Lean calls this `Pairwise.filter`;
+-- it is spelled out here because `List.Nodup` is a `def`, not an inductive.
+theorem nodup_filter {α : Type} (p : α -> Bool) {l : List α} (h : List.Nodup l) :
+    List.Nodup (List.filter p l) := List.Pairwise.filter p h
+
+theorem index_iff_candidates {cls head : String} {Γ : List (String × Poly)} {exts : List External}
+    {cands : List Candidate} :
+    Index Γ exts cls head cands ↔ cands = candidates cls head Γ exts := by
+  constructor
+  · intro h
+    cases h with
+    | exact hMatched hExact => rw [candidates_eq, ← hMatched]; simp [hExact]
+    | blanket hMatched hNoExact => rw [candidates_eq, ← hMatched]; simp [hNoExact]
+  · intro h
+    rw [candidates_eq] at h
+    cases hb : List.any (allCandidates cls head Γ exts) (fun c => nameEq c.name (cls ++ "_" ++ head)) with
+    | true =>
+      rw [h]
+      simp [hb]
+      exact Index.exact (matched := allCandidates cls head Γ exts) rfl hb
+    | false =>
+      rw [h]
+      simp [hb]
+      exact Index.blanket (matched := allCandidates cls head Γ exts) rfl hb
+
+theorem candidates_already_unique (cls head : String) (Γ : List (String × Poly)) (exts : List External) :
+    unique (candidates cls head Γ exts) = candidates cls head Γ exts := by
+  rw [candidates_eq]
+  cases hb : List.any (allCandidates cls head Γ exts) (fun c => nameEq c.name (cls ++ "_" ++ head)) with
+    | true =>
+      simp [hb]
+      exact unique_eq_self (nodup_filter (fun c => nameEq c.name (cls ++ "_" ++ head))
+        (nodup_allCandidates Γ exts))
+    | false =>
+      simp [hb]
+      exact unique_eq_self (nodup_allCandidates Γ exts)
+
+theorem choose_iff_select {fuel : Nat} {c : Class} {α : Ty} {Γ : List (String × Poly)} {lvl : Nat}
+    {θ : Store} {refs : Refs} {exts : List External} {θ' : Store} {sel : Selection} :
+    chooseF fuel c α Γ lvl θ refs exts = Sum.inl (θ', sel) ↔
+      ∃ τ head cand, Pin fuel lvl Γ θ c α θ' τ ∧
+        Select fuel lvl [c] Γ exts refs θ θ' c.label head cand ∧
+        head = chooseHead fuel lvl θ θ' ∧
+        sel = Selection.mk c.label cand.name head cand.origin := by
+  constructor
+  · intro h
+    cases hw : wellFormed c with
+    | inr problem => simp [chooseF, hw] at h
+    | inl _ =>
+      cases hu : unifyWithBindingsF fuel (chooseRow c lvl θ) α lvl (chooseStore1 c lvl θ) with
+      | error reason s2 => simp [chooseF, hw, hu] at h
+      | outOfFuel => simp [chooseF, hw, hu] at h
+      | ok θ'' =>
+        cases hv : isVarTy (chooseResolved fuel lvl θ θ'') with
+        | true => simp [chooseF, hw, hu, hv] at h
+        | false =>
+          cases hc : candidates c.label (chooseHead fuel lvl θ θ'') Γ exts with
+          | nil => simp [chooseF, hw, hu, hv, hc] at h
+          | cons cand rest =>
+            cases hrest : rest with
+            | nil =>
+              cases hf : fitsF fuel cand (chooseRow c lvl θ) lvl Γ θ'' refs with
+              | no reason => simp [chooseF, hw, hu, hv, hc, hrest, hf] at h
+              | stuck => simp [chooseF, hw, hu, hv, hc, hrest, hf] at h
+              | ok =>
+                have hchoose : chooseF fuel c α Γ lvl θ refs exts =
+                    Sum.inl (θ'', Selection.mk c.label cand.name (chooseHead fuel lvl θ θ'') cand.origin) := by
+                  simp [chooseF, hw, hu, hv, hc, hrest, hf]
+                rw [hchoose] at h
+                cases h
+                have hWell : WellFormed c := (wellFormed_iff c).mpr hw
+                have hPin : Pin fuel lvl Γ θ c α θ' (chooseResolved fuel lvl θ θ') :=
+                  Pin.rule hWell hu hv rfl
+                have hSel : Select fuel lvl [c] Γ exts refs θ θ' c.label (chooseHead fuel lvl θ θ') cand := by
+                  refine Select.rule ?_ hWell (index_iff_candidates.mpr (by rw [hc, hrest])) rfl
+                    (fits_iff.mpr hf)
+                  · simp [findFirst, nameEq]
+                exact ⟨chooseResolved fuel lvl θ θ', chooseHead fuel lvl θ θ', cand, hPin, hSel, rfl, rfl⟩
+            | cons y z => simp [chooseF, hw, hu, hv, hc, hrest] at h
+  · intro h
+    rcases h with ⟨τ, head, cand, hPin, hSelect, hhead, hsel⟩
+    cases hPin with
+    | rule hWellP hUnify hNotVar hResolved =>
+      cases hSelect with
+      | rule hTable hWell hIndex hRow hFits =>
+        have hFirst : findFirst [c] (fun k => nameEq k.label c.label) = some c := by
+          simp [findFirst, nameEq]
+        rw [hFirst] at hTable
+        cases hTable
+        have hcands : candidates c.label (chooseHead fuel lvl θ θ') Γ exts = [cand] := by
+          rw [← hhead]
+          exact (index_iff_candidates.mp hIndex).symm
+        have hw : wellFormed c = Sum.inl () := (wellFormed_iff c).mp hWell
+        have hNotVar' : isVarTy (chooseResolved fuel lvl θ θ') = false := by
+          rw [← hResolved]
+          exact hNotVar
+        have hF : fitsF fuel cand (chooseRow c lvl θ) lvl Γ θ' refs = FitRes.ok := by
+          rw [← hRow]
+          exact fits_iff.mp hFits
+        simp [chooseF, hw, hUnify, hNotVar', hF, hcands, hsel, hhead]
+
+theorem recheck_inl_inv {chk : Check} {e : Expr} {m : List Selection} {out : Expr}
+    {sels : List Selection}
+    (h : (match chk.errorsOf e with
+          | [] => Sum.inl (e, m)
+          | errs => Sum.inr [Failure.unresolved errs]) = Sum.inl (out, sels)) :
+    chk.errorsOf e = [] ∧ e = out ∧ m = sels := by
+  cases hL : chk.errorsOf e with
+  | nil =>
+    rw [hL] at h
+    simp at h
+    exact ⟨rfl, by simp [h], by simp [h]⟩
+  | cons x xs => simp [hL] at h
+
+/- The rule's five premises, applied in order, are exactly what `elaborate` computes. -/
+theorem elab_rule_forward {fuel : Nat} {classes : List Class} {chk : Check} {src out : Expr}
+    {first : FirstPass} {refs : Refs} {exts : List External}
+    {pairs : List (ANode × Expr)} {holes : List Hole}
+    {picks : List (Nat × Selection)}
+    (hZip : strictZip first.tree first.original = some pairs)
+    (hHoles : holes = holesWalk pairs classes)
+    (hSolve : solve holes first.level first.bindings refs exts fuel = Sum.inl picks)
+    (hRewrite : (rewrite src picks 0).1 = out)
+    (hClean : chk.errorsOf out = []) :
+    elaborate src classes first chk refs exts fuel = Sum.inl (out, picks.map (fun pair => pair.2)) := by
+  unfold elaborate
+  simp only [hZip, ← hHoles, hSolve, hRewrite, hClean]
+
+theorem elab_iff {fuel : Nat} {classes : List Class} {first : FirstPass} {refs : Refs}
+    {exts : List External} {chk : Check} {src out : Expr} {sels : List Selection} :
+    Elab fuel classes first refs exts chk src out sels ↔
+      elaborate src classes first chk refs exts fuel = Sum.inl (out, sels) := by
+  constructor
+  · intro h
+    cases h with
+    | rule hZip hHoles hSolve hRewrite hClean =>
+      exact elab_rule_forward hZip hHoles hSolve hRewrite hClean
+  · intro h
+    cases hz : strictZip first.tree first.original with
+    | none => simp [elaborate, hz] at h
+    | some pairs =>
+      cases hs : solve (holesWalk pairs classes) first.level first.bindings refs exts fuel with
+      | inr fails => simp [elaborate, hz, hs] at h
+      | inl picks =>
+        simp [elaborate, hz, hs] at h
+        have hInv := recheck_inl_inv (chk := chk) (e := (rewrite src picks 0).1)
+          (m := picks.map (fun pair => pair.2)) h
+        rw [← hInv.2.2]
+        exact Elab.rule (fuel := fuel) (classes := classes) (chk := chk) (src := src)
+          (out := out) (first := first) (refs := refs) (exts := exts) (pairs := pairs)
+          (holes := holesWalk pairs classes) (picks := picks)
+          (hZip := hz) (hHoles := rfl) (hSolve := hs) (hRewrite := hInv.2.1)
+          (hClean := by rw [← hInv.2.1]; exact hInv.1)
+
+/-! ### Progress and preservation, stated as judgements
+
+`notes/metatheory-class-dictionaries.md:171` (Progress) and `:187` (Preservation) are
+restated below in terms of `Elab`. Only the halves the mirror can reach are proved; the
+rest is named in the header's obligation list and in `formal/README.md`.
+-/
+
+theorem finish_ne_nil (w : Walk) : finish w ≠ Sum.inr [] := by
+  cases h : w.2.2 with
+  | nil => simp [finish, h]
+  | cons e rest => simp [finish, h]
+
+theorem elaborate_ne_nil {fuel : Nat} {classes : List Class} {src : Expr} {first : FirstPass}
+    {chk : Check} {refs : Refs} {exts : List External} {fails : List Failure}
+    (h : elaborate src classes first chk refs exts fuel = Sum.inr fails) : fails ≠ [] := by
+  intro hf
+  rw [hf] at h
+  cases hz : strictZip first.tree first.original with
+  | none => simp [elaborate, hz] at h
+  | some pairs =>
+    cases hs : solve (holesWalk pairs classes) first.level first.bindings refs exts fuel with
+    | inr fails' =>
+      have hne : fails' ≠ [] := by
+        intro g
+        rw [g] at hs
+        exact finish_ne_nil (solveWalk (holesWalk pairs classes) first.level first.bindings
+          refs exts fuel) hs
+      simp [elaborate, hz, hs] at h
+      cases h
+      exact hne rfl
+    | inl picks =>
+      cases he : chk.errorsOf ((rewrite src picks 0).1) with
+      | nil => simp [elaborate, hz, hs, he] at h
+      | cons e rest => simp [elaborate, hz, hs, he] at h
+
+/-- Progress, as the note states it (notes/metatheory-class-dictionaries.md:171): the
+    pass never gets stuck silently. Either the whole derivation exists, or the pass
+    reports at least one failure. -/
+theorem elab_progress {fuel : Nat} {classes : List Class} {src : Expr} {first : FirstPass}
+    {chk : Check} {refs : Refs} {exts : List External} :
+    (∃ out sels, Elab fuel classes first refs exts chk src out sels) ∨
+      (∃ fails, elaborate src classes first chk refs exts fuel = Sum.inr fails ∧ fails ≠ []) := by
+  cases h : elaborate src classes first chk refs exts fuel with
+  | inl res =>
+    left
+    exact ⟨res.1, res.2, (elab_iff (fuel := fuel) (classes := classes) (first := first) (refs := refs)
+      (exts := exts) (chk := chk) (src := src) (sels := res.2)).mpr h⟩
+  | inr fails =>
+    right
+    exact ⟨fails, rfl, elaborate_ne_nil h⟩
+
+/-- Preservation, the half that is a theorem here (notes/metatheory-class-dictionaries.md:187):
+    a derivation carries its own type check. The other half - why the check passes, i.e.
+    the base inference rules' preservation applied to the rewritten program - needs the
+    base pass, which is not mirrored (obligation 9). Missing layer. -/
+theorem elab_preservation_check {fuel : Nat} {classes : List Class} {chk : Check}
+    {src out : Expr} {sels : List Selection} (h : Elab fuel classes first refs exts chk src out sels) :
+    chk.errorsOf out = [] := by
+  cases h with
+  | rule _ _ _ _ hClean => exact hClean
+
+/-! ### Non-vacuity: literal witnesses
+
+Each relation family has at least one closed literal for which it does *not* hold, so
+the bridges are not vacuously true.
+-/
+
+theorem witness_not_wellFormed : ¬ WellFormed (Class.mk "c" 0 (Ty.var true 1)) := by
+  intro h
+  have hEq := (wellFormed_iff (Class.mk "c" 0 (Ty.var true 1))).mp h
+  simp [wellFormed] at hEq
+
+theorem candidates_of_empty_scope : candidates "c" "h" [] [] = [] := by
+  simp [candidates, allCandidates, scopeCandidates, tableCandidates, wantedNames, takenNames,
+    filterSome, unique, uniqueFrom]
+
+theorem witness_index_of_empty_scope : Index [] [] "c" "h" [] :=
+  Index.blanket (Γ := []) (exts := []) (cls := "c") (head := "h") (matched := [])
+    rfl (by simp)
+
+theorem witness_not_index_wrong_candidate :
+    ¬ Index [] [] "c" "h" [Candidate.mk "x" Origin.inScope] := by
+  intro h
+  rw [index_iff_candidates, candidates_of_empty_scope] at h
+  simp at h
+
+theorem witness_not_fits_missing_binding :
+    ¬ Fits 10 0 (Candidate.mk "x" Origin.inScope) Ty.integer [] [] [] := by
+  intro h
+  cases h with
+  | rule hScheme _ _ => exact absurd hScheme (by simp [schemeOf, findFirst, nameEq])
+
+theorem witness_not_select_unindexable :
+    ¬ Select 10 0 [Class.mk "c" 0 Ty.integer] [] [] [] [] [] "c" "h"
+      (Candidate.mk "x" Origin.inScope) := by
+  intro h
+  cases h with
+  | rule _ _ hIndex _ _ =>
+    rw [index_iff_candidates, candidates_of_empty_scope] at hIndex
+    simp at hIndex
+
+theorem witness_not_pin_ill_formed_class :
+    ¬ Pin 10 0 [] [] (Class.mk "c" 0 (Ty.var true 1)) Ty.integer [] Ty.integer := by
+  intro h
+  cases h with
+  | rule hWell _ _ _ => exact witness_not_wellFormed hWell
+
+def chkEmpty : Check := { errorsOf := fun _ => [] }
+
+/-- The pass refuses a rewritten program whose second inference pass reports anything
+    at all, so no derivation can be built against a `Check` that rejects it. -/
+def chkReject : Check :=
+  { errorsOf := fun _ => [(Expr.var "x", Reason.typeMismatch Ty.empty Ty.integer)] }
+
+theorem witness_not_elab_rejected {sels : List Selection} :
+    ¬ Elab 10 [] guideFirst1 [] [] chkReject guideProg1
+      (Expr.let_ "combine" combineFn
+        (Expr.apply (Expr.apply (Expr.other 2) (Expr.var "monoid_int")) (Expr.other 3))) sels := by
+  intro h
+  cases h with
+  | rule _ _ _ _ hClean => exact absurd hClean (by simp [chkReject])
+
+/-! ### The guide's two programs, as literals
+
+`guides/class-dictionaries.md` walks two programs. They are written here as `Expr`
+literals - the IR the pass really eats - and the dictionary each one selects is checked
+by `rfl`. `chkEmpty` stands for the second pass, which reports nothing (obligation 9).
+-/
+
+def monoidRow : Poly :=
+  Ty.record (Ty.rowExtend "empty" (Ty.var true 0)
+    (Ty.rowExtend "append" (Ty.arrow (Ty.var true 0) (Ty.var true 0) Ty.empty) Ty.empty))
+
+def monoidClass : Class := Class.mk "monoid" 0 monoidRow
+
+def intDict : Poly :=
+  Ty.record (Ty.rowExtend "empty" Ty.integer
+    (Ty.rowExtend "append" (Ty.arrow Ty.integer Ty.integer Ty.empty) Ty.empty))
+
+def combineFn : Expr := Expr.lambda "d" (Expr.lambda "x" (Expr.lambda "y" (Expr.other 1)))
+
+def plainNode (e : Expr) (scope : List (String × Poly)) : ANode :=
+  { expr := e, outcome := none, type_ := Ty.empty, effect := Ty.empty, scope := scope }
+
+/-- guide program 1: `let combine = (d,x,y) -> d.append(x,y) in combine(monoid, 3, 4)`
+    with `monoid_int` in scope. The call site pins the parameter to `int`, so specificity
+    picks `monoid_int`. -/
+def guideProg1 : Expr :=
+  Expr.let_ "combine" combineFn
+    (Expr.apply (Expr.apply (Expr.other 2) (Expr.var "monoid")) (Expr.other 3))
+
+def guideScope : List (String × Poly) := [("monoid_int", intDict)]
+
+def guideTree1 : List ANode :=
+  [ plainNode (Expr.let_ "combine" combineFn
+      (Expr.apply (Expr.apply (Expr.other 2) (Expr.var "monoid")) (Expr.other 3))) guideScope
+  , plainNode (Expr.lambda "d" (Expr.lambda "x" (Expr.lambda "y" (Expr.other 1)))) guideScope
+  , plainNode (Expr.lambda "x" (Expr.lambda "y" (Expr.other 1))) guideScope
+  , plainNode (Expr.lambda "y" (Expr.other 1)) guideScope
+  , plainNode (Expr.other 1) guideScope
+  , plainNode (Expr.apply (Expr.apply (Expr.other 2) (Expr.var "monoid")) (Expr.other 3)) guideScope
+  , plainNode (Expr.apply (Expr.other 2) (Expr.var "monoid")) guideScope
+  , plainNode (Expr.other 2) guideScope
+  , { expr := Expr.var "monoid", outcome := some (Reason.missingVariableName "monoid"),
+      type_ := intDict, effect := Ty.empty, scope := guideScope }
+  , plainNode (Expr.other 3) guideScope ]
+
+def guideFirst1 : FirstPass :=
+  { tree := guideTree1, original := nodes guideProg1, bindings := [], level := 0 }
+
+theorem guide_program1_selects_monoid_int :
+    elaborate guideProg1 [monoidClass] guideFirst1 chkEmpty [] [] 100 =
+      Sum.inl (Expr.let_ "combine" combineFn
+        (Expr.apply (Expr.apply (Expr.other 2) (Expr.var "monoid_int")) (Expr.other 3)),
+        [Selection.mk "monoid" "monoid_int" "int" Origin.inScope]) := by rfl
+
+/-- guide program 2: the same shape, but the dictionary is a published package rather
+    than a scope binding. The rewritten hole becomes a `reference`, not a `var`. -/
+def guideProg2 : Expr :=
+  Expr.let_ "sum_pair" combineFn (Expr.apply (Expr.other 4) (Expr.var "monoid"))
+
+def guideTree2 : List ANode :=
+  [ plainNode (Expr.let_ "sum_pair" combineFn
+      (Expr.apply (Expr.other 4) (Expr.var "monoid"))) []
+  , plainNode (Expr.lambda "d" (Expr.lambda "x" (Expr.lambda "y" (Expr.other 1))) ) []
+  , plainNode (Expr.lambda "x" (Expr.lambda "y" (Expr.other 1))) []
+  , plainNode (Expr.lambda "y" (Expr.other 1)) []
+  , plainNode (Expr.other 1) []
+  , plainNode (Expr.apply (Expr.other 4) (Expr.var "monoid")) []
+  , plainNode (Expr.other 4) []
+  , { expr := Expr.var "monoid", outcome := some (Reason.missingVariableName "monoid"),
+      type_ := intDict, effect := Ty.empty, scope := [] } ]
+
+def guideFirst2 : FirstPass :=
+  { tree := guideTree2, original := nodes guideProg2, bindings := [], level := 0 }
+
+theorem guide_program2_selects_published_monoid_int :
+    elaborate guideProg2 [monoidClass] guideFirst2 chkEmpty [(42, intDict)]
+      [{ name := "monoid_int", reference := Ref.content 42 }] 100 =
+      Sum.inl (Expr.let_ "sum_pair" combineFn
+        (Expr.apply (Expr.other 4) (Expr.reference (Ref.content 42))),
+        [Selection.mk "monoid" "monoid_int" "int" (Origin.published (Ref.content 42))]) := by rfl
+
+theorem guide_program1_is_an_elab_derivation :
+    Elab 100 [monoidClass] guideFirst1 [] [] chkEmpty guideProg1
+      (Expr.let_ "combine" combineFn
+        (Expr.apply (Expr.apply (Expr.other 2) (Expr.var "monoid_int")) (Expr.other 3)))
+      [Selection.mk "monoid" "monoid_int" "int" Origin.inScope] :=
+  (elab_iff (fuel := 100) (classes := [monoidClass]) (first := guideFirst1) (refs := [])
+    (exts := []) (chk := chkEmpty) (src := guideProg1)
+    (sels := [Selection.mk "monoid" "monoid_int" "int" Origin.inScope])).mpr
+    guide_program1_selects_monoid_int
+
+theorem guide_program2_is_an_elab_derivation :
+    Elab 100 [monoidClass] guideFirst2 [(42, intDict)]
+      [{ name := "monoid_int", reference := Ref.content 42 }] chkEmpty guideProg2
+      (Expr.let_ "sum_pair" combineFn
+        (Expr.apply (Expr.other 4) (Expr.reference (Ref.content 42))))
+      [Selection.mk "monoid" "monoid_int" "int" (Origin.published (Ref.content 42))] :=
+  (elab_iff (fuel := 100) (classes := [monoidClass]) (first := guideFirst2) (refs := [(42, intDict)])
+    (exts := [{ name := "monoid_int", reference := Ref.content 42 }]) (chk := chkEmpty) (src := guideProg2)
+    (sels := [Selection.mk "monoid" "monoid_int" "int" (Origin.published (Ref.content 42))])).mpr
+    guide_program2_selects_published_monoid_int
 
 /-! ### Group B - what `choose` can return
 
@@ -1827,6 +2388,33 @@ theorem replaceNode_snd (node : Expr) (picks : List (Nat × Selection)) (pos nex
       | published reference => simp [replaceNode, h, ho]
   | _ => rfl
 
+-- What `replaceNode` is allowed to write, in the IR itself: either the node comes
+-- back untouched, or the node was an `Expr.var` and what replaces it is an
+-- `Expr.var` (an in-scope dictionary) or an `Expr.reference` (a published one) - the
+-- two node kinds `class_/elaborate.gleam#rewrite` emits, `ir.Variable` and
+-- `ir.Reference`. No other node kind can be rewritten, and nothing else can be built.
+theorem replaceNode_written (node : Expr) (picks : List (Nat × Selection)) (pos next : Nat) :
+    (replaceNode node picks pos next).1 = node
+    ∨ ((∃ label, node = Expr.var label)
+      ∧ ((∃ s, (replaceNode node picks pos next).1 = Expr.var s)
+         ∨ (∃ r, (replaceNode node picks pos next).1 = Expr.reference r))) := by
+  cases node with
+  | var label =>
+    right
+    constructor
+    · exact ⟨label, rfl⟩
+    · cases h : findFirst picks (fun pair => pair.1 == pos) with
+      | none => left; exact ⟨label, by simp [replaceNode, h]⟩
+      | some pair =>
+        cases ho : pair.2.origin with
+        | inScope => left; exact ⟨pair.2.inst, by simp [replaceNode, h, ho]⟩
+        | published reference => right; exact ⟨reference, by simp [replaceNode, h, ho]⟩
+  | reference reference => left; simp [replaceNode]
+  | other n => left; simp [replaceNode]
+  | lambda _ _ => left; simp [replaceNode]
+  | apply _ _ => left; simp [replaceNode]
+  | let_ _ _ _ => left; simp [replaceNode]
+
 -- Thesis 5, first half: `rewrite` rebuilds the same shape.
 theorem rewrite_shape (e : Expr) (picks : List (Nat × Selection)) (pos : Nat) :
     shapeOf (rewrite e picks pos).1 = shapeOf e := by
@@ -1849,6 +2437,63 @@ theorem rewrite_shape (e : Expr) (picks : List (Nat × Selection)) (pos : Nat) :
   | let_ label definition body ihd ihb =>
     simp [rewrite, replaceNode, shapeOf]
     exact ⟨ihd (pos + 1), ihb (rewrite definition picks (pos + 1)).2⟩
+
+-- The rewrite preserves the number of nodes `nodes` counts, so the positions a
+-- selection is addressed to still name the same node after the rewrite.
+theorem rewrite_nodes_length (e : Expr) (picks : List (Nat × Selection)) :
+    ∀ pos, (nodes (rewrite e picks pos).1).length = (nodes e).length := by
+  induction e with
+  | var label =>
+    intro pos
+    cases h : findFirst picks (fun pair => pair.1 == pos) with
+    | none => simp [rewrite, nodes, replaceNode, h]
+    | some pair =>
+      cases ho : pair.2.origin with
+      | inScope => simp [rewrite, nodes, replaceNode, h, ho]
+      | published reference => simp [rewrite, nodes, replaceNode, h, ho]
+  | reference reference => intro pos; simp [rewrite, nodes, replaceNode]
+  | other n => intro pos; simp [rewrite, nodes, replaceNode]
+  | lambda label body ih =>
+    intro pos
+    have hs : (replaceNode (Expr.lambda label ((rewrite body picks (pos + 1)).1)) picks pos
+        ((rewrite body picks (pos + 1)).2)).1
+        = Expr.lambda label ((rewrite body picks (pos + 1)).1) := by
+      simp [replaceNode]
+    simp only [rewrite, hs]
+    simp [nodes, ih (pos + 1)]
+  | apply function argument ihf iha =>
+    intro pos
+    have hs : (replaceNode (Expr.apply ((rewrite function picks (pos + 1)).1)
+        ((rewrite argument picks ((rewrite function picks (pos + 1)).2)).1)) picks pos
+        ((rewrite argument picks ((rewrite function picks (pos + 1)).2)).2)).1
+        = Expr.apply ((rewrite function picks (pos + 1)).1)
+          ((rewrite argument picks ((rewrite function picks (pos + 1)).2)).1) := by
+      simp [replaceNode]
+    simp only [rewrite, hs]
+    simp [nodes, ihf (pos + 1), iha ((rewrite function picks (pos + 1)).2)]
+  | let_ label definition body ihd ihb =>
+    intro pos
+    have hs : (replaceNode (Expr.let_ label ((rewrite definition picks (pos + 1)).1)
+        ((rewrite body picks ((rewrite definition picks (pos + 1)).2)).1)) picks pos
+        ((rewrite body picks ((rewrite definition picks (pos + 1)).2)).2)).1
+        = Expr.let_ label ((rewrite definition picks (pos + 1)).1)
+          ((rewrite body picks ((rewrite definition picks (pos + 1)).2)).1) := by
+      simp [replaceNode]
+    simp only [rewrite, hs]
+    simp [nodes, ihd (pos + 1), ihb ((rewrite definition picks (pos + 1)).2)]
+
+-- The IR tree, in the shape the pass assumes: `nodes` is exactly the Gleam
+-- `[node, ..list.flat_map(children, nodes)]` of `class_/elaborate.gleam#nodes`, so
+-- the pre-order index a selection carries is the index of this flattening.
+theorem nodes_eq_children (e : Expr) :
+    nodes e = e :: List.flatten (List.map nodes (children e)) := by
+  cases e with
+  | var label => simp [nodes, children]
+  | reference reference => simp [nodes, children]
+  | other n => simp [nodes, children]
+  | lambda _ body => simp [nodes, children]
+  | apply function argument => simp [nodes, children]
+  | let_ _ definition body => simp [nodes, children]
 
 -- Every expression has at least one node.
 theorem nodes_length_pos (e : Expr) : 1 ≤ (nodes e).length := by
@@ -2346,7 +2991,10 @@ theorem t7_selection_uses_fits_not_names {fuel : Nat} {c : Class} {t : Mono}
 #print axioms findFirst_some_mem
 #print axioms findFirst_some
 #print axioms replaceNode_snd
+#print axioms replaceNode_written
 #print axioms rewrite_shape
+#print axioms rewrite_nodes_length
+#print axioms nodes_eq_children
 #print axioms nodes_length_pos
 #print axioms rewrite_pos
 #print axioms nodes_length_lambda
@@ -2364,3 +3012,29 @@ theorem t7_selection_uses_fits_not_names {fuel : Nat} {c : Class} {t : Mono}
 #print axioms solve_needs_no_fuel
 #print axioms instance_name_not_injective
 #print axioms t7_selection_uses_fits_not_names
+#print axioms wellFormed_iff
+#print axioms fits_iff
+#print axioms nodup_filter
+#print axioms nodup_allCandidates
+#print axioms index_iff_candidates
+#print axioms candidates_already_unique
+#print axioms choose_iff_select
+#print axioms elab_rule_forward
+#print axioms elab_iff
+#print axioms finish_ne_nil
+#print axioms elaborate_ne_nil
+#print axioms elab_progress
+#print axioms elab_preservation_check
+#print axioms witness_not_wellFormed
+#print axioms candidates_of_empty_scope
+#print axioms witness_index_of_empty_scope
+#print axioms witness_not_index_wrong_candidate
+#print axioms witness_not_fits_missing_binding
+#print axioms witness_not_select_unindexable
+#print axioms witness_not_pin_ill_formed_class
+#print axioms witness_not_elab_rejected
+#print axioms guide_program1_selects_monoid_int
+#print axioms guide_program2_selects_published_monoid_int
+#print axioms guide_program1_is_an_elab_derivation
+#print axioms guide_program2_is_an_elab_derivation
+#print axioms recheck_inl_inv

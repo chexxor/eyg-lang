@@ -69,6 +69,28 @@ header=$(grep -oE 'The file states [0-9]+ theorems' Theorems.lean | grep -oE '[0
 [ "$header" = "$theorems" ] || fail "header says $header theorems, grep counts $theorems"
 [ "$theorems" = "$print_axioms" ] || fail "$theorems theorems but $print_axioms #print axioms lines"
 
+# --- the judgement floor: every relation constructor must cite a rule that still exists
+rules=$(grep -c 'Rules notes/metatheory-class-dictionaries.md:' Theorems.lean)
+say "grep -c 'Rules notes/metatheory-class-dictionaries.md:' Theorems.lean" "$rules"
+[ "$rules" = 6 ] || fail "$rules rule-citation lines, expected 6 (one per relation)"
+
+note=$(CDPATH= cd -- "$here/../.." && pwd)/notes/metatheory-class-dictionaries.md
+[ -f "$note" ] || fail "notes/metatheory-class-dictionaries.md is missing"
+cited=$(grep -oE 'metatheory-class-dictionaries\.md:[0-9]+' Theorems.lean | sed 's/.*://' | sort -n | uniq)
+for n in $cited; do
+  line=$(sed -n "${n}p" "$note")
+  case "$line" in
+    *"(WellFormed)"*|*"(Pin;"*|*"(Index)"*|*"(Specificity)"*|*"(Select)"*|*"(Fits)"*|*"(Elab)"*|*"Progress"*|*"Preservation"*) ;;
+    *) fail "citation line $n of the metatheory note carries no rule: $line" ;;
+  esac
+done
+say "rule citation line numbers re-derived against the live note" "$(echo $cited | tr ' ' ',')"
+for name in WellFormed Pin Index Select Fits Elab; do
+  grep -q "Rules notes/metatheory-class-dictionaries.md:[0-9]* (${name})" Theorems.lean \
+    || fail "the ${name} relation has no (Rules ...) citation"
+done
+say "relation constructors with a rule citation" 6
+
 forbidden=$(grep -cE '(^|[^[:alnum:]_])(sorry|axiom|variable|native_decide|trust)[^[:alnum:]_]' Theorems.lean || true)
 [ "${forbidden:-0}" = "0" ] || fail "$forbidden lines match sorry/axiom/variable/native_decide/trust"
 say "forbidden patterns (sorry axiom variable native_decide trust)" 0

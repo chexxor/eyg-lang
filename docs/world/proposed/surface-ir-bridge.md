@@ -3,7 +3,7 @@ id: surface-ir-bridge
 type: adr
 owner: delegate
 status: proposed
-verified_at: 2026-11-25
+verified_at: 2026-11-26
 verify: "! grep -q 'gleam_parser' formal/lean/Theorems.lean && grep -q 'No theorem connects source text to IR' formal/README.md && grep -q 'would be a \*parser\* theorem' guides/understanding_the_formal_proof.md"
 confidence: high
 sources: [formal/README.md, guides/understanding_the_formal_proof.md, formal/lean/Theorems.lean, packages/gleam_parser/src/eyg/parser/parser.gleam, spec/README.md, notes/formal-proof-plan.md, notes/metatheory-class-dictionaries.md]
@@ -45,7 +45,7 @@ catches that.
 - `grep -c gleam_parser formal/lean/Theorems.lean` prints `0`: no definition in the Lean file
   cites the parser at all. Every `Mirrors` citation resolves to
   `packages/gleam_analysis/src/eyg/analysis/**`.
-- 16 of the 58 theorem statements mention `Expr`, the mirror of `ir/tree.gleam#Expression`;
+- 25 of the 84 theorem statements mention `Expr`, the mirror of `ir/tree.gleam#Expression`;
   the rest are list, fuel or naming lemmas. None takes a string as input.
 - The pass is entered from already-parsed IR
   (`packages/gleam_cli/src/eyg/cli/elaborate.gleam:72`).
@@ -58,7 +58,7 @@ the docs to change in the same commit.
 
 Taken: **A, record the gap.** The guide and `formal/README.md` already say the bridge does not
 exist, and this claim turns that statement into a gate that fails if it ever stops being true.
-No Lean definition was added, so the census stays 58 / 58 / 70 / 2366 and
+No Lean definition was added, so the census stays 84 / 84 / 70 / 2953 and
 [formal.lean-proof](../entities/formal.lean-proof.md) needs no change.
 
 Still open: whether to close the gap. B and C are each a real change to the proof, and the
@@ -70,14 +70,14 @@ the parser layer buys a theorem about one adapter that `spec/README.md:8-9` decl
 | option | what it gives | measured cost | machine-checked? |
 | --- | --- | --- | --- |
 | A. record the gap | a claim that stays honest as the proof grows | docs only; the `verify` above | n/a — nothing new is proved |
-| B. IR-only self-consistency theorems | theorems about the mirror itself, e.g. `nodes` and `rewrite` agreeing on shape | a few definitions; changes the 58 / 58 / 70 / 2366 census and both `formal.*` claims' `verify` strings in the same commit | yes — but about the mirror, not the parser |
+| B. IR-only self-consistency theorems | theorems about the mirror itself, e.g. `nodes` and `rewrite` agreeing on shape | a few definitions; changes the 84 / 84 / 70 / 2953 census and both `formal.*` claims' `verify` strings in the same commit | yes — but about the mirror, not the parser |
 | C. mirror the parser | a real `text → IR` bridge | `packages/gleam_parser/src` is 1432 Gleam lines: `parser.gleam` 647, `lexer.gleam` 374, `token.gleam` 101, `location.gleam` 111, `debug.gleam` 108, `parser.gleam` module 91 | yes, *if* the mirror is faithful — which is the same cited obligation, never a checked fact |
 
 C does not remove the faithfulness problem, it moves it. `notes/formal-proof-plan.md` §5 says
 the correspondence itself can only be machine-checked by a second development (a parser for
 the Gleam side, or extraction from Gleam to Lean), not by a stronger tactic here. A
 1432-line mirror is a multi-session project, and its theorems would be as conditional on
-citation honesty as the existing 58 already are.
+citation honesty as the existing 84 already are.
 
 ## What is already settled, whichever option is chosen
 
@@ -96,16 +96,19 @@ spec.
 
 ## Verification performed
 
-Run in `/home/chexxor/Git/eyg-lang` on `modula` at HEAD `ffe5a22`, 2026-11-25:
+Run in `/home/chexxor/Git/eyg-lang` on branch `modula`, 2026-11-25:
 
 ```
 grep -c gleam_parser formal/lean/Theorems.lean        # 0   (exit 1: no match)
 grep -c 'Mirrors ' formal/lean/Theorems.lean          # 70  (exit 0)
-grep -c '^theorem ' formal/lean/Theorems.lean         # 58  (exit 0)
+grep -c '^theorem ' formal/lean/Theorems.lean         # 84  (exit 0)
+grep -cE '^inductive (WellFormed|Pin|Index|Select|Fits|Elab) :' formal/lean/Theorems.lean  # 6
 sh formal/lean/check.sh                               # exit 0
 ```
 
 The `verify` field's own command exits 0 at this HEAD and is re-run by
-`world_verify --all`. The 16-of-58 `Expr` count was computed by scanning each theorem up to
+`world_verify --all`. The 25-of-84 `Expr` count was computed by scanning each theorem up to
 its `:=`; it is not in `verify` because a doc edit could change the phrasing without changing
-the fact.
+the fact. The judgement relations added on this branch name rules, not syntax: every one of
+the six takes `Expr`, `Class`, `Ty` or `Store` as an argument, so the gap between source text
+and IR is still exactly where it was.

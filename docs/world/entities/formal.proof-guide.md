@@ -2,9 +2,9 @@
 id: formal.proof-guide
 type: entity
 owner: delegate
-status: current
-verified_at: 2026-11-25
-verify: 'T=$(grep -c "^theorem " formal/lean/Theorems.lean); L=$(wc -l < formal/lean/Theorems.lean); C=$(grep -c "Mirrors " formal/lean/Theorems.lean); F=$(grep -oE "^theorem (t[0-9]_|memB|elemB|filterSome|mem_filterSome|mem_uniqueFrom|foldl_uniqueFrom|unique|nodup|findFirst|replaceNode|rewrite|nodes_|visitedCount|solveWalkF|solve_needs|solveStep|no_gensym|candidates_eq|mem_scopeCandidates|mem_tableCandidates|nameEq_iff|not_mem_of_not_elemB|instance_name_not_injective)[a-zA-Z0-9_]*" formal/lean/Theorems.lean | sed "s/^theorem //" | sort); [ "$(printf "%s\n" "$F" | wc -l)" = "$T" ] && [ -z "$(printf "%s\n" "$F" | uniq -d)" ] && grep -q "OK formal/lean: $T theorems, $T #print axioms lines, $C citation lines" guides/understanding_the_formal_proof.md && grep -q "OK formal/lean: $T theorems, $T #print axioms lines, $C citation lines" formal/README.md && grep -q "the $T theorems" guides/understanding_the_formal_proof.md && grep -q "$T theorems" formal/README.md && grep -q "$L" guides/understanding_the_formal_proof.md && grep -q "$L lines" formal/README.md && grep -q understanding_the_formal_proof README.md && for f in guides/class-dictionaries.md notes/formal-proof-plan.md notes/metatheory-class-dictionaries.md; do grep -q understanding_the_formal_proof "$f" || exit 1; done && N=$(grep -oE "metatheory-class-dictionaries\\.md:[0-9]+" guides/understanding_the_formal_proof.md | cut -d: -f2 | sort -u | tr "\n" " ") && M=$( ( grep -n "^## [1-7]\\. " notes/metatheory-class-dictionaries.md | cut -d: -f1; grep -n "The base system.s own progress and preservation" notes/metatheory-class-dictionaries.md | cut -d: -f1; grep -n "the row constrains the shape" notes/metatheory-class-dictionaries.md | cut -d: -f1 ) | sort -u | tr "\n" " " ) && [ "$N" = "$M" ]'
+status: suspect
+verified_at: 2026-11-26
+verify: 'T=$(grep -c "^theorem " formal/lean/Theorems.lean); L=$(wc -l < formal/lean/Theorems.lean); C=$(grep -c "Mirrors " formal/lean/Theorems.lean); R=$(grep -c "Rules notes/metatheory-class-dictionaries.md:" formal/lean/Theorems.lean); J=$(grep -cE "^inductive (WellFormed|Pin|Index|Select|Fits|Elab) :" formal/lean/Theorems.lean); F=$(grep -oE "^theorem (t[0-9]_|memB|elemB|filterSome|mem_filterSome|mem_uniqueFrom|foldl_uniqueFrom|unique|nodup|findFirst|replaceNode|rewrite|nodes_|visitedCount|solveWalkF|solve_needs|solveStep|no_gensym|candidates_eq|mem_scopeCandidates|mem_tableCandidates|nameEq_iff|not_mem_of_not_elemB|instance_name_not_injective|wellFormed_iff|fits_iff|index_iff_candidates|candidates_already_unique|choose_iff_select|elab_rule_forward|elab_iff|recheck_inl_inv|finish_ne_nil|elaborate_ne_nil|elab_progress|elab_preservation_check|witness_|candidates_of_empty_scope|guide_)[a-zA-Z0-9_]*" formal/lean/Theorems.lean | sed "s/^theorem //" | sort); [ "$(printf "%s\n" "$F" | wc -l)" = "$T" ] && [ -z "$(printf "%s\n" "$F" | uniq -d)" ] && [ "$J" = 6 ] && [ "$R" = 6 ] && grep -q "OK formal/lean: $T theorems, $T #print axioms lines, $C citation lines" guides/understanding_the_formal_proof.md && grep -q "OK formal/lean: $T theorems, $T #print axioms lines, $C citation lines" formal/README.md && grep -q "the $T theorems" guides/understanding_the_formal_proof.md && grep -q "$T theorems" formal/README.md && grep -q "$L" guides/understanding_the_formal_proof.md && grep -q "$L lines" formal/README.md && grep -q understanding_the_formal_proof README.md && for f in guides/class-dictionaries.md notes/formal-proof-plan.md notes/metatheory-class-dictionaries.md; do grep -q understanding_the_formal_proof "$f" || exit 1; done && N=$(grep -oE "metatheory-class-dictionaries\.md:[0-9]+" guides/understanding_the_formal_proof.md | cut -d: -f2 | sort -u | tr "\n" " ") && M=$( ( grep -n "^## [1-7]\. " notes/metatheory-class-dictionaries.md | cut -d: -f1; grep -n "The base system.s own progress and preservation" notes/metatheory-class-dictionaries.md | cut -d: -f1; grep -n "the row constrains the shape" notes/metatheory-class-dictionaries.md | cut -d: -f1 ) | sort -u | tr "\n" " " ) && [ "$N" = "$M" ]'
 confidence: high
 sources: [guides/understanding_the_formal_proof.md, formal/README.md, formal/lean/Theorems.lean, README.md, guides/class-dictionaries.md, notes/formal-proof-plan.md, notes/metatheory-class-dictionaries.md]
 supersedes: null
@@ -20,25 +20,29 @@ the counts `formal/lean/Theorems.lean` currently holds, and the guide is reachab
 front door.
 
 Measured 2026-11-25 on `modula`: `formal/README.md` quotes `check.sh`'s output verbatim, the
-guide's four name families partition the theorem set exactly, and `README.md`,
+guide's five name families partition the theorem set exactly, the six judgement relations and
+their six `Rules …:NNN (RuleName)` citations are present, and `README.md`,
 `guides/class-dictionaries.md`, `notes/formal-proof-plan.md` and
 `notes/metatheory-class-dictionaries.md` each link the guide.
 
 ## What the check pins
 
-`verify` re-derives three numbers from the Lean file — the theorem count
-(`grep -c "^theorem "`), the line count (`wc -l`) and the `Mirrors` citation-line count — and
-then requires:
+`verify` re-derives five numbers from the Lean file — the theorem count
+(`grep -c "^theorem "`), the line count (`wc -l`), the `Mirrors` citation-line count, the count
+of `Rules notes/metatheory-class-dictionaries.md:` citation lines, and the count of
+`inductive (WellFormed|Pin|Index|Select|Fits|Elab) :` declarations — and then requires:
 
 1. the gate summary line, built from those live numbers, to appear verbatim in both the guide
    (inside the output block it quotes) and `formal/README.md`;
 2. the same theorem and line counts to appear in the guide's prose and in `formal/README.md`;
 3. `README.md` to link `guides/understanding_the_formal_proof.md`, and the guide to link
    `formal/README.md`;
-4. the guide's name-family table to be true: the four `grep -cE` families (thesis-prefixed,
-   list lemmas, rewrite/hygiene/fuel facts, anchor-named) cover every theorem exactly once,
-   so their union has `T` lines and no duplicates;
-5. every `notes/metatheory-class-dictionaries.md:NNN` citation in the guide to point at a line
+4. the guide's name-family table to be true: the five `grep -cE` families (thesis-prefixed,
+   list lemmas, rewrite/hygiene/fuel facts, anchor-named, judgement floor) cover every theorem
+   exactly once, so their union has `T` lines and no duplicates;
+5. exactly six judgement relations and exactly six `Rules …:NNN` citations to exist — the two
+   numbers the gate itself prints;
+6. every `notes/metatheory-class-dictionaries.md:NNN` citation in the guide to point at a line
    that still holds what is cited: the set of line numbers the guide cites in that note must
    equal the set re-derived live from the note — the seven `## 1.`–`## 7.` section headings, plus
    the line containing "The base system's own progress and preservation" and the line containing
