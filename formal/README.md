@@ -243,9 +243,12 @@ Rocq, Agda and Isabelle, is in
 - A new theorem also shifts every line number after it, which is what the line citations in
   [`guides/understanding_the_formal_proof.md`](../guides/understanding_the_formal_proof.md) and
   in this README point at. `sh formal/lean/check_citations.sh` re-derives them - it greps each
-  `name` :NNNN in the two documents and checks it against the line where that name is declared.
-  At this revision it prints `OK citations: 244 name citations checked, 0 stale`, and the
-  `formal.proof-guide` claim runs it.
+  `name` :NNNN in the guide, in this README and in
+  [`notes/formal-proof-plan.md`](../notes/formal-proof-plan.md), and checks it against the line
+  where that name is declared (a citation that points at a section header naming the name is
+  allowed, because the reading order cites headers). It folds a citation wrapped across two lines
+  first, since a line-based grep would otherwise never see it. At this revision it prints
+  `OK citations: 265 name citations checked, 0 stale`, and the `formal.proof-guide` claim runs it.
 - Do not add `sorry`, `axiom`, `variable`, `native_decide` or `trust`. The gate greps for them.
 - The metatheory the file is a mirror *of* is in
   [`notes/metatheory-class-dictionaries.md`](../notes/metatheory-class-dictionaries.md); the

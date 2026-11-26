@@ -19,7 +19,7 @@ Machine-checked today (Lean 4.36.0; re-measured on branch `modula`, 2026-11-26, 
 script runs every check below — `sh formal/lean/check.sh`. It prints the citation and axiom
 counts quoted in "A check worth keeping" and exits 0; it takes 3–4 s with a warm
 `LEAN_CACHE_DIR` and 150–240 s after that cache is cleared, so do not budget 4 s for a cold
-run. The 99-declaration and `TODO` counts below are measured by the separate `grep -c` lines
+run. The 126-declaration and `TODO` counts below are measured by the separate `grep -c` lines
 in "Re-checking this note", not by the script):
 
 - `formal/lean/Theorems.lean`, 3059 lines: `lake build` exit 0, and `lean Theorems.lean`
@@ -812,7 +812,7 @@ grep -cE '^inductive (WellFormed|Pin|Index|Select|Fits|Elab) :' Theorems.lean   
 grep -c 'Rules notes/metatheory-class-dictionaries.md:' Theorems.lean           # 6
 for n in choose_iff_select elab_iff candidates_already_unique unify_needs_no_fuel \
          holes_are_positional solve_functional class_table_irrelevant \
-         coherence_of_scope reported_or_rewritten; do grep -c "$n" Theorems.lean; done   # 2 5 2 1 0 0 0 0
+         coherence_of_scope reported_or_rewritten; do grep -c "$n" Theorems.lean; done   # 2 5 2 1 0 0 0 0 0 — nine names, nine numbers
 ```
 
 1. **The sequent relations now exist.** `WellFormed` `:1492`, `Pin` `:1503`, `Index`
@@ -827,8 +827,8 @@ for n in choose_iff_select elab_iff candidates_already_unique unify_needs_no_fue
    9), and `unify_needs_no_fuel` is still unproved. `fuel` and `level` are explicit
    arguments of `Pin`, `Fits` and `Select` precisely so a derivation can be indexed by the
    run that produced it.
-2. **The guide's two programs are Lean literals.** `guide_program1_selects_monoid_int`
-   `:1950` and `guide_program2_selects_published_monoid_int` :1994 are `rfl` on closed
+2. **The guide's two programs are Lean literals.** `guide_program1_selects_monoid_int` :1968 and
+   `guide_program2_selects_published_monoid_int` :1994 are `rfl` on closed
    `Expr` values, and `guide_program1_is_an_elab_derivation` :2001 /
    `guide_program2_is_an_elab_derivation` :2011 turn each run into an `Elab` derivation
    through `elab_iff`. `Guide.lean` as a separate file was never created; the literals live

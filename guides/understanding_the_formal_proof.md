@@ -1530,7 +1530,7 @@ awk '/^theorem /{ if (NR<1134) a++; else if (NR<1273) b++; else if (NR<1463) c++
 grep -nE '^theorem (wellFormed_iff|pin_iff|fits_iff|index_iff_candidates|candidates_already_unique|choose_iff_select|elab_iff)\b' formal/lean/Theorems.lean   # 1587, 1609, 1622, 1649, 1669, 1681, 1772
 grep -nE '^theorem (candidates_eq|t2_missing_shape|rewrite_pos)\b' formal/lean/Theorems.lean   # 1307, 2090, 2528
 grep -n ':= rfl' formal/lean/Theorems.lean    # 1311, 1795, 2283, 2288 — four lines, three of them theorems
-sh formal/lean/check_citations.sh               # 244 `name` :NNNN citations in this page and formal/README.md, 0 stale
+sh formal/lean/check_citations.sh               # 265 `name` :NNNN citations in this page, formal/README.md and notes/formal-proof-plan.md, 0 stale
 
 # claims about other files
 grep -rin 'class' packages/gleam_parser/src | wc -l                            # 0
