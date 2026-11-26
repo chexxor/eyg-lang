@@ -192,6 +192,7 @@ wc -l < Theorems.lean                      3059
 grep -c 'Mirrors ' Theorems.lean           70
 grep -c 'Rules notes/metatheory-class-dictionaries.md:' Theorems.lean 6
 rule citation line numbers re-derived against the live note 88,104,120,124,129,153,160,171,187
+rules named by a citation (WellFormed Pin Index Specificity Select Fits Elab) 7
 relation constructors with a rule citation 6
 forbidden patterns (sorry axiom variable native_decide trust) 0
 TODO comment lines                         0
@@ -212,7 +213,9 @@ file, not the set of `Rules` lines. Seven are rule lines (`(WellFormed)` 88, `(P
 the note's own `Progress` (171) and `Preservation` (187) headings, which the progress and
 preservation comments cite; the gate checks each one still carries that rule or heading in
 the live note. `rules` counts 6 because that is how many *lines* start a rule citation -
-one per relation - and `Index`'s line names two rules. `Mirrors` counts 70 because the gate
+one per relation - and `Index`'s line names two rules; the next line checks the seven
+*rule names* are all named somewhere, which is how `(Specificity)`, a rule with no
+relation of its own, stays covered. `Mirrors` counts 70 because the gate
 counts `Mirrors` lines only; the guide's census adds the 3 `Measures` lines, which mark
 Lean-only helpers with no Gleam counterpart, to get 73 citation markers spread over 126
 top-level declarations. The host-specific lines (paths, glibc, timings) are this machine's;

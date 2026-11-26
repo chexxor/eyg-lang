@@ -488,6 +488,91 @@ The open halves are listed in the Lean file's own header under "The judgement fl
 the relations prove, and the halves they do not", in [`formal/README.md`](../formal/README.md)
 and in the guide's open list below.
 
+### The seven rules, written out
+
+The relations above cite rules by line number. Here they are, copied verbatim from
+
+[`notes/metatheory-class-dictionaries.md`](../notes/metatheory-class-dictionaries.md), which is
+the source: the note is what the relations were written against, `check.sh` re-reads these
+exact lines on every run, and this claim's gate compares the numbers the two documents
+cite against the numbers the note currently has. Each block names the note line its label
+sits on — the same number the Lean `Rules …` citation carries. So a reader can check a
+`Rules notes/metatheory-class-dictionaries.md:129 (Select)` citation without leaving this
+page, and if the note's rules move, the gate fails before the proof does.
+
+**`(WellFormed)` — a table entry is only usable if its parameter is pinned to its row** — label at `notes/metatheory-class-dictionaries.md:88`
+
+```
+   a occurs inside r          a differs from every row-tail index of r
+  -------------------------------------------------------------------   (WellFormed)
+   class c(a) { r } is instantiated at a hole; otherwise IllFormedClass(c, problem)
+```
+
+**`(Pin)` — instantiate the class row at the hole and unify, which pins the parameter** — label at `notes/metatheory-class-dictionaries.md:104`
+
+```
+   Γ ; θ ⊢ c ⇓ α ; θ₀ ; Error(MissingVariable(c))      class c(a) { r } ∈ C
+   p fresh                                        (α is the hole's annotation)
+   r* = instantiate(r, a := p)
+   θ₁ = unify(r*, θ₀ α)                                (Pin; failure -> ClassMismatch)
+   τ = resolve(p, θ₁)
+  --------------------------------------------------------------------------
+   the class is being used at τ
+```
+
+**`(Index)`, `(Specificity)` and `(Select)` — which instances are visible, which one wins, what selection means** — labels at `notes/metatheory-class-dictionaries.md:120`, `notes/metatheory-class-dictionaries.md:124` and `notes/metatheory-class-dictionaries.md:129`
+
+```
+   τ = h            h a head constructor          k = instance_name(c, h)
+   matched(Γ, c, h) = [k, c_any] ∩ Γ, de-duplicated, in scope order
+  ------------------------------------------------------------------------   (Index)
+   matched = [m₁ … mₘ]
+
+   k ∈ [m₁ … mₘ]      candidates = [k]
+  ----------------------------------------------------------------  (Specificity)
+   k ∉ [m₁ … mₘ]      candidates = [m₁ … mₘ]
+
+   candidates = []                 -> Missing(c, h)
+   candidates = [i₁], fits fails   -> NotAMember(c, i₁, reason)
+   candidates = [i₁], fits ok      -> C ; Γ ; θ₁ ⊢ c ▹ i₁ @ h        (Select)
+   candidates = [i₁ … iₙ], n > 1   -> Ambiguous(c, h, [i₁ … iₙ])
+```
+
+**`(Fits)` — the chosen dictionary's own type really does fit the row** — label at `notes/metatheory-class-dictionaries.md:153`
+
+```
+   (i, σ) ∈ Γ, first such                                   (the same (Var) lookup)
+   d = instantiate(σ)                    unify(r*, d) succeeds
+  ---------------------------------------------------------------------------      (Fits)
+   fits(i, r*, Γ) = Ok
+```
+
+**`(Elab)` — the whole pass: select, rewrite, re-check** — label at `notes/metatheory-class-dictionaries.md:160`
+
+```
+   C ; Γ ; θ ⊢ c ▹ i @ h        e' = e[hole at pre-order position p := Var i]
+   ⊢ e' ✓  (second inference pass, all_errors = ∅)
+  ----------------------------------------------------------------------------     (Elab)
+   C ⊢ e ⇒ e' ; {…}
+```
+
+Reading them: `Γ` is the scope (a list of `label : Poly(τ)`, innermost binding first), `θ` is
+the unification store, `C` the class table, `⊢` "given these premises", `⇓` "infers this
+annotation", `▹` "selects this instance for this hole", and `e[position := node]` the pre-order
+rewrite the pass performs. `(Pin)`'s label rides on its unification premise rather than on its
+own line, which is the same reason the Lean relation `Pin` is indexed by the run's `fuel` and
+level instead of being named after a function: it is a step of `choose`, not a function.
+
+Two of the rules are recent additions and the note says so where it explains them: `(WellFormed)`
+is the table-entry side condition, added 2026-11-22 (note
+`notes/metatheory-class-dictionaries.md:92`), and `(Specificity)` — an exact instance hiding the
+class' blanket entry — is why `Index` has two constructors and not one (note
+`notes/metatheory-class-dictionaries.md:133`).
+
+That is the whole rule system the file mirrors. Nothing in `formal/` adds a rule, and the gate
+counts the seven names: a rule that stopped being cited, or a cited line that stopped carrying a
+rule, fails `sh formal/lean/check.sh`.
+
 ### Reading a theorem without tactics
 
 A theorem in this file has one of two shapes:
@@ -1450,6 +1535,9 @@ sh formal/lean/check_citations.sh               # 244 `name` :NNNN citations in 
 # claims about other files
 grep -rin 'class' packages/gleam_parser/src | wc -l                            # 0
 grep -n '^## [1-7]\. ' notes/metatheory-class-dictionaries.md | cut -d: -f1   # 171 187 222 240 297 323 332 — the line the catalogue's seven `metatheory-class-dictionaries.md:NNN` citations point at
+grep -nE ' {2,}\((WellFormed|Pin|Index|Specificity|Select|Fits|Elab)\b' notes/metatheory-class-dictionaries.md | cut -d: -f1 | tr '\n' ' '   # 88 104 120 124 129 153 160 — the rule labels "The seven rules, written out" copies, and the lines the Lean `Rules …` citations carry
+grep -n 'NotARecordRow, UnusedParameter' notes/metatheory-class-dictionaries.md | cut -d: -f1   # 92 — the (WellFormed) paragraph this page cites
+grep -n 'is the rule `candidates` adopted' notes/metatheory-class-dictionaries.md | cut -d: -f1   # 133 — the (Specificity) paragraph this page cites
 grep -n "The base system's own progress and preservation" notes/metatheory-class-dictionaries.md  # 381 — the start of the guide's 381-383 citation
 grep -n 'the row constrains the shape' notes/metatheory-class-dictionaries.md                      # 352 — the start of the guide's 352-353 citation
 grep -oE 'metatheory-class-dictionaries\.md:[0-9]+' guides/understanding_the_formal_proof.md | cut -d: -f2 | sort -u | tr '\n' ' '   # 171 187 222 240 297 323 332 352 381 — every line the guide cites in that note; this set must equal the nine line numbers the three greps above produce

@@ -2,9 +2,9 @@
 id: formal.proof-guide
 type: entity
 owner: delegate
-status: current
+status: suspect
 verified_at: 2026-11-26
-verify: 'T=$(grep -c "^theorem " formal/lean/Theorems.lean); L=$(wc -l < formal/lean/Theorems.lean); C=$(grep -c "Mirrors " formal/lean/Theorems.lean); R=$(grep -c "Rules notes/metatheory-class-dictionaries.md:" formal/lean/Theorems.lean); J=$(grep -cE "^inductive (WellFormed|Pin|Index|Select|Fits|Elab) :" formal/lean/Theorems.lean); F=$(grep -oE "^theorem (t[0-9]_|memB|elemB|filterSome|mem_filterSome|mem_uniqueFrom|foldl_uniqueFrom|unique|nodup|findFirst|replaceNode|rewrite|nodes_|visitedCount|solveWalkF|solve_needs|solveStep|no_gensym|candidates_eq|mem_scopeCandidates|mem_tableCandidates|nameEq_iff|not_mem_of_not_elemB|instance_name_not_injective|wellFormed_iff|pin_iff|fits_iff|index_iff_candidates|candidates_already_unique|choose_iff_select|elab_rule_forward|elab_iff|recheck_inl_inv|finish_ne_nil|elaborate_ne_nil|elab_progress|elab_preservation_check|witness_|candidates_of_empty_scope|guide_)[a-zA-Z0-9_]*" formal/lean/Theorems.lean | sed "s/^theorem //" | sort); [ "$(printf "%s\n" "$F" | wc -l)" = "$T" ] && [ -z "$(printf "%s\n" "$F" | uniq -d)" ] && [ "$J" = 6 ] && [ "$R" = 6 ] && grep -q "OK formal/lean: $T theorems, $T #print axioms lines, $C citation lines" guides/understanding_the_formal_proof.md && grep -q "OK formal/lean: $T theorems, $T #print axioms lines, $C citation lines" formal/README.md && grep -q "the $T theorems" guides/understanding_the_formal_proof.md && grep -q "$T theorems" formal/README.md && grep -q "$L" guides/understanding_the_formal_proof.md && grep -q "$L lines" formal/README.md && grep -q understanding_the_formal_proof README.md && for f in guides/class-dictionaries.md notes/formal-proof-plan.md notes/metatheory-class-dictionaries.md; do grep -q understanding_the_formal_proof "$f" || exit 1; done && N=$(grep -oE "metatheory-class-dictionaries\.md:[0-9]+" guides/understanding_the_formal_proof.md | cut -d: -f2 | sort -u | tr "\n" " ") && M=$( ( grep -n "^## [1-7]\. " notes/metatheory-class-dictionaries.md | cut -d: -f1; grep -n "The base system.s own progress and preservation" notes/metatheory-class-dictionaries.md | cut -d: -f1; grep -n "the row constrains the shape" notes/metatheory-class-dictionaries.md | cut -d: -f1 ) | sort -u | tr "\n" " " ) && [ "$N" = "$M" ] && sh formal/lean/check_citations.sh'
+verify: 'T=$(grep -c "^theorem " formal/lean/Theorems.lean); L=$(wc -l < formal/lean/Theorems.lean); C=$(grep -c "Mirrors " formal/lean/Theorems.lean); R=$(grep -c "Rules notes/metatheory-class-dictionaries.md:" formal/lean/Theorems.lean); J=$(grep -cE "^inductive (WellFormed|Pin|Index|Select|Fits|Elab) :" formal/lean/Theorems.lean); F=$(grep -oE "^theorem (t[0-9]_|memB|elemB|filterSome|mem_filterSome|mem_uniqueFrom|foldl_uniqueFrom|unique|nodup|findFirst|replaceNode|rewrite|nodes_|visitedCount|solveWalkF|solve_needs|solveStep|no_gensym|candidates_eq|mem_scopeCandidates|mem_tableCandidates|nameEq_iff|not_mem_of_not_elemB|instance_name_not_injective|wellFormed_iff|pin_iff|fits_iff|index_iff_candidates|candidates_already_unique|choose_iff_select|elab_rule_forward|elab_iff|recheck_inl_inv|finish_ne_nil|elaborate_ne_nil|elab_progress|elab_preservation_check|witness_|candidates_of_empty_scope|guide_)[a-zA-Z0-9_]*" formal/lean/Theorems.lean | sed "s/^theorem //" | sort); [ "$(printf "%s\n" "$F" | wc -l)" = "$T" ] && [ -z "$(printf "%s\n" "$F" | uniq -d)" ] && [ "$J" = 6 ] && [ "$R" = 6 ] && grep -q "OK formal/lean: $T theorems, $T #print axioms lines, $C citation lines" guides/understanding_the_formal_proof.md && grep -q "OK formal/lean: $T theorems, $T #print axioms lines, $C citation lines" formal/README.md && grep -q "the $T theorems" guides/understanding_the_formal_proof.md && grep -q "$T theorems" formal/README.md && grep -q "$L" guides/understanding_the_formal_proof.md && grep -q "$L lines" formal/README.md && grep -q understanding_the_formal_proof README.md && for f in guides/class-dictionaries.md notes/formal-proof-plan.md notes/metatheory-class-dictionaries.md; do grep -q understanding_the_formal_proof "$f" || exit 1; done && N=$(grep -oE "metatheory-class-dictionaries\.md:[0-9]+" guides/understanding_the_formal_proof.md | cut -d: -f2 | sort -u | tr "\n" " ") && M=$( ( grep -n "^## [1-7]\. " notes/metatheory-class-dictionaries.md | cut -d: -f1; grep -n "The base system.s own progress and preservation" notes/metatheory-class-dictionaries.md | cut -d: -f1; grep -n "the row constrains the shape" notes/metatheory-class-dictionaries.md | cut -d: -f1; grep -nE " {2,}\((WellFormed|Pin|Index|Specificity|Select|Fits|Elab)\b" notes/metatheory-class-dictionaries.md | cut -d: -f1; grep -n "NotARecordRow, UnusedParameter" notes/metatheory-class-dictionaries.md | cut -d: -f1; grep -n "is the rule .candidates. adopted" notes/metatheory-class-dictionaries.md | cut -d: -f1 ) | sort -u | tr "\n" " " ) && [ "$N" = "$M" ] && sh formal/lean/check_citations.sh'
 confidence: high
 sources: [guides/understanding_the_formal_proof.md, formal/README.md, formal/lean/Theorems.lean, formal/lean/check_citations.sh, README.md, guides/class-dictionaries.md, notes/formal-proof-plan.md, notes/metatheory-class-dictionaries.md]
 supersedes: null
@@ -47,10 +47,16 @@ of `Rules notes/metatheory-class-dictionaries.md:` citation lines, and the count
    numbers the gate itself prints;
 6. every `notes/metatheory-class-dictionaries.md:NNN` citation in the guide to point at a line
    that still holds what is cited: the set of line numbers the guide cites in that note must
-   equal the set re-derived live from the note — the seven `## 1.`–`## 7.` section headings, plus
-   the line containing "The base system's own progress and preservation" and the line containing
-   "the row constrains the shape". Move a heading in the note or edit one of those two sentences
-   and this claim goes red until the guide's line numbers are updated in the same commit.
+   equal the set re-derived live from the note — the seven `## 1.`–`## 7.` section headings, the
+   seven rule label lines (found by grepping the note for two spaces followed by
+   `(WellFormed)`, `(Pin)`, `(Index)`, `(Specificity)`, `(Select)`, `(Fits)` or `(Elab)`: today
+   88, 104, 120, 124, 129, 153, 160, the same lines the Lean `Rules …` citations carry), the line
+   containing "The base system's own progress and preservation", the line containing "the row
+   constrains the shape", and the two paragraphs the guide quotes for `(WellFormed)` (92) and
+   `(Specificity)` (133). Move a heading, re-flow a rule, or edit one of those sentences and this
+   claim goes red until the guide's line numbers are updated in the same commit. The guide
+   reproduces the seven rules verbatim from those lines, so a reader can check a `Rules …:NNN`
+   citation without opening the note — and the equality above is what stops the copy drifting.
 
 The guide also carries its own dated provenance line and a "Re-checking every number on this
 page" section listing the commands; this claim's verify automates the three that a doc edit is
@@ -68,6 +74,8 @@ only compares the docs against the file the gate audits.
   elsewhere, or open;
 - how the Lean file is organised for a reader who does not write tactics, and what a
   `Mirrors <file>#<fn>` citation commits to;
+- the seven metatheory rules themselves, in sequent form, copied from the note and labelled with
+  the note line each one sits on;
 - sugar versus core, and IR versus surface language, each naming the layer proved;
 - what the proof does not check, in the Lean file's own words.
 

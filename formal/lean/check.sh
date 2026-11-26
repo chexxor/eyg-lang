@@ -90,10 +90,14 @@ for n in $cited; do
   esac
 done
 say "rule citation line numbers re-derived against the live note" "$(echo $cited | tr ' ' ',')"
-for name in WellFormed Pin Index Select Fits Elab; do
-  grep -q "Rules notes/metatheory-class-dictionaries.md:[0-9]* (${name})" Theorems.lean \
-    || fail "the ${name} relation has no (Rules ...) citation"
+# every rule of the note must be named by some citation, not just the six relations:
+# (Specificity) is a rule with no relation of its own - it is the second constructor of
+# Index - and it used to slip through this check.
+for name in WellFormed Pin Index Specificity Select Fits Elab; do
+  grep -qE ":[0-9]+ \((${name})\)" Theorems.lean \
+    || fail "no Rules citation names the rule (${name})"
 done
+say "rules named by a citation (WellFormed Pin Index Specificity Select Fits Elab)" 7
 say "relation constructors with a rule citation" 6
 
 forbidden=$(grep -cE '(^|[^[:alnum:]_])(sorry|axiom|variable|native_decide|trust)[^[:alnum:]_]' Theorems.lean || true)
