@@ -588,7 +588,12 @@ structural equality Gleam uses.
 ### What a `Mirrors <file>#<fn>` citation commits to
 
 There are 70 lines containing `Mirrors `, 3 containing `Measures ` — 73 code citations — and 6
-containing `Rules notes/metatheory-class-dictionaries.md:` — one per judgement relation. There are
+containing `Rules notes/metatheory-class-dictionaries.md:`, one line per judgement relation; the
+`Index` line names two rules, so six lines carry seven rule citations. The gate re-derives nine
+note line numbers — the seven rule lines (`(WellFormed)` 88, `(Pin)` 104, `(Index)` 120,
+`(Specificity)` 124, `(Select)` 129, `(Fits)` 153, `(Elab)` 160) plus the note's `Progress` (171)
+and `Preservation` (187) headings, which the progress and preservation comments cite — and checks
+each one still holds that rule or heading in the live note. There are
 126 top-level declarations: 90 `def`, 22 `inductive`, 7 `structure`, 7 `abbrev`. A citation line
 is therefore *not* one per definition, and the arithmetic closes like this (both commands are in
 the re-check section at the end of this guide):
@@ -675,7 +680,7 @@ header is 16 + 13 + 0 + 11 + 4 + 8 + 4 + 8 + 24 = 88:
 | "The list lemmas the theses lean on" | `:1134` | list, membership and `unique` facts the later proofs call | 16 |
 | "Group A - the candidate list: names, origins, specificity, coherence" | `:1273` | thesis 0 (the observable half), thesis 1, thesis 2 | 13 |
 | "The judgement layer: the sequent relations" | `:1463` | six `inductive ... -> Prop` relations, no theorems | 0 |
-| "The bridges: the rules and the functions are the same thing" | `:1576` | the `↔` between each relation and its function | 10 |
+| "The bridges: the rules and the functions are the same thing" | `:1576` | the `↔` between each relation and its function | 11 |
 | "Progress and preservation, stated as judgements" | `:1798` | the two provable halves, over `Elab` | 4 |
 | "Non-vacuity: literal witnesses" | `:1859` | a concrete input for which each relation fails, or holds | 8 |
 | "The guide's two programs, as literals" | `:1920` | the worked examples from `guides/class-dictionaries.md` as `Expr` values | 4 |
@@ -804,10 +809,13 @@ Four things to know before reading the tables, all measured at this revision:
   four lines; the fourth, `:1795`, is a `rfl` inside a proof term, not a theorem.) `rfl`
   means "true because of how the function is written", which is a different kind of fact from
   "true after an induction", and it matters: those three are statements about the *shape of the
-  mirror*, not results about the pass. The rows say so. **None of the six bridges is proved this
-  way** — `wellFormed_iff`, `fits_iff`, `index_iff_candidates`, `candidates_already_unique`,
+  mirror*, not results about the pass. The rows say so. **None of the six `↔` bridges is proved
+  this way** — `wellFormed_iff`, `pin_iff`, `fits_iff`, `index_iff_candidates`,
   `choose_iff_select` and `elab_iff` each carry a real proof, because a derivation and a
   function are not the same definition and cannot be equated by computation.
+  `candidates_already_unique`, the seventh theorem in the block, is the odd one out: it is an
+  equality between two function calls, so it *is* proved by computation, and it is there to stop
+  `unique` from hiding a second match rather than to bridge a relation.
 - Notation used below: `chooseF` is the mirrored selection function, and it returns either
   `.inl (store, selection)` (success) or `.inr (Failure.something …)` (a report). "The row
   unified" means `unifyWithBindingsF … = .ok s2` — the class's record row and the hole's own
@@ -973,8 +981,9 @@ Read as a whole: the file proves that the mirror's candidate list is the rule's 
 name, origin and multiplicity it can observe; that every outcome of selection is a report with a
 reason rooted in the candidate list and the row check; that the rewrite is a shape-preserving,
 name-preserving, position-determining substitution; and that the fuel used to make all of this
-provable does not change what the pass computes. Three `:= rfl` rows and 42 supporting lemmas are
-part of that picture, not accidents in it.
+provable does not change what the pass computes. The three `:= rfl` rows named in the tables above
+are part of that picture, not accidents in it, and so is every lemma in this block: 24 theorems,
+which is the largest block in the file.
 
 ### Non-vacuity: literal witnesses (8, block `:1859`)
 
@@ -993,7 +1002,7 @@ or, in one case, does.
 | `witness_not_pin_ill_formed_class` | :1899 | an ill-formed class | `Pin`'s first premise is `WellFormed`, so the derivation is blocked - the relations compose, they are not a bag of independent predicates |
 | `witness_not_elab_rejected` | :1912 | guide program 1 against a `Check` that reports a type mismatch | no `Elab` derivation exists when the second pass reports anything |
 
-`chkEmpty` :1905) and `chkReject` :1909) stand for the base inference pass, which is not
+`chkEmpty` :1905 and `chkReject` :1909 stand for the base inference pass, which is not
 mirrored (obligation 9). They are data, not code: a `Check` is a function `Expr -> List (Expr ×
 Reason)`, and the witnesses hand Lean a specific one.
 
@@ -1035,8 +1044,10 @@ Three vocabulary items first, because almost everything else is built from them.
   `Extend` chain of fields rather than an unresolved variable or a row tail. It is the third leg
   of type safety: progress and preservation say a well-typed program keeps running and stays
   well typed; canonicity says what it computes is in the shape the type promised. It is named in
-  this guide's open list and is not stated anywhere in the Lean file, because stating it needs
-  the judgement layer described above.
+  this guide's open list and is not stated anywhere in the Lean file. The judgement layer above
+  is what makes it *statable* — a canonicity statement quantifies over derivations, not over
+  return values — but stating it is still not done here, and proving it would need an evaluation
+  relation this file does not have.
 
 Together they are the classic **type safety** sandwich: a well-typed program can run forever
 (progress) and stays well typed while it runs (preservation), so a type error can never appear

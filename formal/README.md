@@ -16,7 +16,7 @@ re-asserts all of it.
 
 | path | what it is |
 | --- | --- |
-| [`lean/Theorems.lean`](./lean/Theorems.lean) | the whole development: 3059 lines, 88 theorems, one `#print axioms` line per theorem, 70 `Mirrors <file>#<fn>` citations — one per *mirrored Gleam function*, not one per Lean declaration (126 declarations; the guide gives the census) — and 6 `Rules notes/metatheory-class-dictionaries.md:NNN (RuleName)` citations, one per judgement relation |
+| [`lean/Theorems.lean`](./lean/Theorems.lean) | the whole development: 3059 lines, 88 theorems, one `#print axioms` line per theorem, 70 `Mirrors <file>#<fn>` citations — one per *mirrored Gleam function*, not one per Lean declaration (126 declarations; the guide gives the census) — and 6 `Rules notes/metatheory-class-dictionaries.md:NNN (RuleName)` citation lines, one per judgement relation (`Index`'s line names two rules, `(Index)` and `(Specificity)`, so the six lines carry seven rule citations) |
 | [`lean/check.sh`](./lean/check.sh) | the gate. Re-runs the counts, the discipline patterns, `lake build`, `lean` and the axiom audit; fails loudly with the line that disagreed |
 | [`lean/lakefile.lean`](./lean/lakefile.lean), [`lean/lean-toolchain`](./lean/lean-toolchain), [`lean/lake-manifest.json`](./lean/lake-manifest.json) | the build. `leanprover/lean4:v4.36.0`, no dependencies (no mathlib) |
 | [`PURPOSE`](./PURPOSE) | the one-line statement of what the directory is for |
@@ -146,7 +146,7 @@ file's own words quoted, is
 6. [`:1273`](./lean/Theorems.lean) — Group A, theses 0 and 1 plus the two thesis-2 name
    lemmas `t2_shadowed` and `t2_published_name_shadowed`.
 7. [`:1463`](./lean/Theorems.lean) — the six judgement relations.
-8. [`:1576`](./lean/Theorems.lean) — the bridges: six `↔`, one per relation, and four helper lemmas.
+8. [`:1576`](./lean/Theorems.lean) — the bridges: six `↔`, one per relation, one equality and four helper lemmas.
 9. [`:1798`](./lean/Theorems.lean) — progress and preservation stated over `Elab`.
 10. [`:1859`](./lean/Theorems.lean) — the witnesses that the relations are not vacuous.
 11. [`:1920`](./lean/Theorems.lean) — the guide's two programs as `Expr` literals.
@@ -188,7 +188,7 @@ grep -c '^#print axioms' Theorems.lean     88
 wc -l < Theorems.lean                      3059
 grep -c 'Mirrors ' Theorems.lean           70
 grep -c 'Rules notes/metatheory-class-dictionaries.md:' Theorems.lean 6
-rule citation line numbers re-derived against the live note 88,104,120,129,153,160,171,187
+rule citation line numbers re-derived against the live note 88,104,120,124,129,153,160,171,187
 relation constructors with a rule citation 6
 forbidden patterns (sorry axiom variable native_decide trust) 0
 TODO comment lines                         0
@@ -202,6 +202,18 @@ lean stderr bytes                          0
   naming any other axiom                   0
 OK formal/lean: 88 theorems, 88 #print axioms lines, 70 citation lines, 0 sorry/axiom/variable/native_decide/trust, 0 sorryAx
 ```
+
+Reading that block: the rule-citation list is the set of note lines cited *anywhere* in the
+file, not the set of `Rules` lines. Seven are rule lines (`(WellFormed)` 88, `(Pin)` 104,
+`(Index)` 120, `(Specificity)` 124, `(Select)` 129, `(Fits)` 153, `(Elab)` 160) and two are
+the note's own `Progress` (171) and `Preservation` (187) headings, which the progress and
+preservation comments cite; the gate checks each one still carries that rule or heading in
+the live note. `rules` counts 6 because that is how many *lines* start a rule citation -
+one per relation - and `Index`'s line names two rules. `Mirrors` counts 70 because the gate
+counts `Mirrors` lines only; the guide's census adds the 3 `Measures` lines, which mark
+Lean-only helpers with no Gleam counterpart, to get 73 citation markers spread over 126
+top-level declarations. The host-specific lines (paths, glibc, timings) are this machine's;
+the counts and the exit codes are the part that must agree on any machine.
 
 The toolchain is not on `PATH` on this host: it lives at `~/.local/lib/lean4/lean-4.36.0-linux`
 with elan links under `~/.local/share/elan`. How it got there, and why Lean was chosen over

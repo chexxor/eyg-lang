@@ -76,7 +76,12 @@ say "grep -c 'Rules notes/metatheory-class-dictionaries.md:' Theorems.lean" "$ru
 
 note=$(CDPATH= cd -- "$here/../.." && pwd)/notes/metatheory-class-dictionaries.md
 [ -f "$note" ] || fail "notes/metatheory-class-dictionaries.md is missing"
-cited=$(grep -oE 'metatheory-class-dictionaries\.md:[0-9]+' Theorems.lean | sed 's/.*://' | sort -n | uniq)
+cited=$(
+  { grep -oE 'metatheory-class-dictionaries\.md:[0-9]+' Theorems.lean | sed 's/.*://'
+    # a second rule cited on the same line, as in `…md:120 (Index) and :124 (Specificity)`
+    grep -oE 'and :[0-9]+ \((WellFormed|Pin|Index|Specificity|Select|Fits|Elab)\)' Theorems.lean \
+      | sed 's/[^0-9]*//; s/ .*//'
+  } | sort -n | uniq)
 for n in $cited; do
   line=$(sed -n "${n}p" "$note")
   case "$line" in
