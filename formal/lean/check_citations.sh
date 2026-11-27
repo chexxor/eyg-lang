@@ -79,10 +79,38 @@ if [ -n "$badcounts" ]; then
   exit 1
 fi
 
+# the coverage-boundary block the reader documents quote must be the live output of
+# formal/lean/census.sh, not a remembered copy of it. Both directions: a line the gate prints and
+# the page does not quote is a fact the reader never sees; a line the page quotes and the gate no
+# longer prints is a fact that stopped being true.
+census=$(sh formal/lean/census.sh)
+census_dir=$(mktemp -d)
+census_core=$census_dir/core; census_all=$census_dir/all
+guide_block=$census_dir/guide; readme_block=$census_dir/readme
+printf '%s\n' "$census" | sed -n '/^mirrored Gleam files/,/^inference\/levels_j/p' > "$census_core"
+printf '%s\n' "$census" | sed -n '/^  blob sha current:/,/^inference\/levels_j/p' > "$census_all"
+sed -n '/^mirrored Gleam files/,/^inference\/levels_j/p' guides/understanding_the_formal_proof.md > "$guide_block"
+sed -n '/^  blob sha current:/,/^inference\/levels_j/p' formal/README.md > "$readme_block"
+census_lines=$(grep -c . "$census_all")
+badcensus=$( {
+  [ -s "$census_core" ] || echo "census.sh prints no coverage boundary block"
+  [ -s "$guide_block" ] || echo "the guide quotes no coverage boundary block"
+  [ -s "$readme_block" ] || echo "formal/README.md quotes no coverage boundary block"
+  cmp -s "$census_core" "$guide_block" || echo "the guide's coverage block differs from census.sh in $(diff "$census_core" "$guide_block" | grep -c '^[<>]') lines"
+  cmp -s "$census_all" "$readme_block" || echo "formal/README.md's coverage block differs from census.sh in $(diff "$census_all" "$readme_block" | grep -c '^[<>]') lines"
+} )
+if [ -n "$badcensus" ]; then
+  printf '%s\n' "$badcensus"
+  echo "STALE: a coverage-boundary number in the reader documents does not match census.sh"
+  rm -rf "$census_dir"
+  exit 1
+fi
+rm -rf "$census_dir"
+
 checked=$(printf '%s\n' "$pairs" | grep -c .)
 if [ -n "$bad" ]; then
   printf '%s\n' "$bad"
   echo "STALE: $(printf '%s\n' "$bad" | grep -c .) of $checked name citations point at the wrong line"
   exit 1
 fi
-echo "OK citations: $checked name citations checked, 0 stale, $live_lines lines / $live_theorems theorems quoted by the notes and confirmed"
+echo "OK citations: $checked name citations checked, 0 stale, $live_lines lines / $live_theorems theorems quoted by the notes and confirmed, $census_lines coverage-boundary lines quoted verbatim by both reader documents"

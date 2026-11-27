@@ -100,7 +100,10 @@ file's own words quoted, is
    source, never a checked fact. The file says so itself, in its own header: *"## Faithfulness
    obligations (NOT machine-checked)"* at [`Theorems.lean:10`](./lean/Theorems.lean), eleven
    numbered obligations ending at `:52`. A `Mirrors` citation is an obligation on the reader
-   who changes either side, not a proof.
+   who changes either side, not a proof. What the gate *can* check is that a citation is about
+   the code that is here: each mirrored file's `blob <sha>` must equal `git hash-object` of that
+   file, and a wrong or stale sha fails the run. That removes "the citation describes a version
+   nobody has" from the list; it does not remove "the reading is correct".
 2. **The base language.** The inference pass (`inference/levels_j/contextual.gleam`) is not
    mirrored. Its results arrive as the data `FirstPass` and `Check` arguments
    (obligation 9), so every theorem here is conditional on a base system that has no progress
@@ -130,6 +133,18 @@ file's own words quoted, is
 8. **Cross-module coherence, class laws, canonicity, idempotence, compositionality**, and
    elaborator completeness. Class laws are outside the system by design: the row constrains
    shape and types, never equations ([`notes/metatheory-class-dictionaries.md`](../notes/metatheory-class-dictionaries.md)).
+9. **That the mirror covers a whole package.** The gate prints the boundary so that this cannot be
+   guessed at. Measured 2026-11-26 on `modula`: `packages/gleam_ir` is 6 files / 1126 lines and the
+   file mirrors **1** of them (`tree.gleam`) — the JSON encoding (`dag_json.gleam` 228 lines), the
+   content-addressed container (`car.gleam` 162) and the identifier itself (`cid.gleam` 23) are not
+   mirrored, and obligation 2 is what abstracts a `Cid` into a `Nat`; `packages/gleam_parser` is 6
+   files / 1432 lines and the file mirrors **0** of them (item 3); `packages/gleam_analysis` is 8
+   files / 2641 lines and the file mirrors **5**. In type terms: `ir/tree.gleam#Expression` has 21
+   constructors and Lean's `Expr` has 6, one of them the `other` catch-all (obligation 8);
+   `type_/binding/error.gleam#Reason` has 15 constructors and Lean's `Reason` has 6 (obligation 1);
+   `class_/elaborate.gleam#Failure` has 8 and Lean's `Failure` has 9, the extra one being
+   mirror-only `stuck` (obligation 3). Read those as *what the theorems do not speak about*, not as
+   a defect to fix quietly.
 
 ## Reading order
 
@@ -191,6 +206,26 @@ grep -c '^theorem ' Theorems.lean          88
 grep -c '^#print axioms' Theorems.lean     88
 wc -l < Theorems.lean                      3059
 grep -c 'Mirrors ' Theorems.lean           70
+  blob sha current: packages/gleam_analysis/src/eyg/analysis/type_/binding.gleam 98d9737600511314a069eda363a46943b431ea95
+  blob sha current: packages/gleam_analysis/src/eyg/analysis/class_/canonical.gleam 1b9545d1cd4a42711c610c3006972cb277646635
+  blob sha current: packages/gleam_ir/src/eyg/ir/tree.gleam 1fb9a7ad351101cd613d82cf5b2af9ebdf5b3dc5
+  blob sha current: packages/gleam_analysis/src/eyg/analysis/type_/binding/error.gleam 21562ddbff2d5ba12b86ed471cdfa27dac125525
+  blob sha current: packages/gleam_analysis/src/eyg/analysis/type_/binding/unify.gleam 3c7ad97b8a98471e4c0af23e80fb9b15f34dc813
+  blob sha current: packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam a33ffc62fd6e04d0492053e934cc389136e38d1e
+mirrored Gleam files, each blob sha equal to git hash-object 6
+distinct blob shas cited in the file       6
+ir/tree.gleam#Expression constructors, live 21
+  Lean Expr constructors standing for them 6 (one is the other catch-all: obligation 8)
+ir/tree.gleam#Reference constructors, live vs Lean Ref 5 vs 5 (Cid stands as Nat: obligation 2)
+type_/binding/error.gleam#Reason constructors, live vs Lean Reason 15 vs 6 (obligation 1)
+class_/elaborate.gleam#Failure constructors, live vs Lean Failure 8 vs 9 (stuck is mirror-only: obligation 3)
+packages/gleam_ir (files, lines)           6 1126
+  of those, mirrored by this file          1
+packages/gleam_parser (files, lines)       6 1432
+  of those, mirrored by this file          0 (no surface-syntax theorem: the gap claim docs/world/proposed/surface-ir-bridge.md)
+packages/gleam_analysis (files, lines)     8 2641
+  of those, mirrored by this file          5
+inference/levels_j/contextual.gleam, not mirrored (obligation 9) 722 lines
 grep -c 'Rules notes/metatheory-class-dictionaries.md:' Theorems.lean 6
 rule citation line numbers re-derived against the live note 88,104,120,124,129,153,160,171,187
 rules named by a citation (WellFormed Pin Index Specificity Select Fits Elab) 7
@@ -208,7 +243,19 @@ lean stderr bytes                          0
 OK formal/lean: 88 theorems, 88 #print axioms lines, 70 citation lines, 0 sorry/axiom/variable/native_decide/trust, 0 sorryAx
 ```
 
-Reading that block: the rule-citation list is the set of note lines cited *anywhere* in the
+Reading that block: the six `blob sha current` lines are the gate resolving each
+`### \`path\` (blob <sha>)` header in the Lean file to a tracked source file and comparing the sha
+with `git hash-object` of the file as it is on disk — so an uncommitted edit to a mirrored Gleam
+file fails the gate too, which is the point. The census lines after them are re-derived from the
+live Gleam sources on every run, not remembered; a reader who wants the boundary should read the
+printed numbers rather than the prose in item 9 above. Reproduced 2026-11-26: adding a constructor
+to `Expression(m)` makes the count print 22, and editing one character of a cited sha prints
+`FAIL cited blob a33ffc62fd6e04d0492053e934cc389136e38d1f is not the current hash of
+packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam (it is
+a33ffc62fd6e04d0492053e934cc389136e38d1e): the mirror describes a stale reading of the Gleam code`
+and exits 1. Both probes were made and undone; the tree is clean.
+
+The rule-citation list is the set of note lines cited *anywhere* in the
 file, not the set of `Rules` lines. Seven are rule lines (`(WellFormed)` 88, `(Pin)` 104,
 `(Index)` 120, `(Specificity)` 124, `(Select)` 129, `(Fits)` 153, `(Elab)` 160) and two are
 the note's own `Progress` (171) and `Preservation` (187) headings, which the progress and
@@ -235,7 +282,9 @@ Rocq, Agda and Isabelle, is in
   `a33ffc62fd6e04d0492053e934cc389136e38d1e`, which is the sha cited at
   [`Theorems.lean:634`](./lean/Theorems.lean). If a Gleam file changes, either the mirror
   changes with it or its citation changes: the citation is the claim, and it is the part a
-  reader can check.
+  reader can check. Since 2026-11-26 the gate checks that claim mechanically — a sha that is not
+  the current `git hash-object` of the file it is attached to exits 1 and names both hashes, so a
+  silently stale reading is no longer possible.
 - A new theorem changes the counts the file states about itself at
   [`Theorems.lean:75-103`](./lean/Theorems.lean), the counts quoted in this README and in
   [`notes/formal-proof-plan.md`](../notes/formal-proof-plan.md), and the
@@ -249,7 +298,7 @@ Rocq, Agda and Isabelle, is in
   where that name is declared (a citation that points at a section header naming the name is
   allowed, because the reading order cites headers). It folds a citation wrapped across two lines
   first, since a line-based grep would otherwise never see it. At this revision it prints
-  `OK citations: 266 name citations checked, 0 stale, 3059 lines / 88 theorems quoted by the notes and confirmed`, and the `formal.proof-guide` claim runs it. It also re-reads the Lean counts the two notes quote in prose and frontmatter, because those went stale once and nothing else read them.
+  `OK citations: 266 name citations checked, 0 stale, 3059 lines / 88 theorems quoted by the notes and confirmed, 20 coverage-boundary lines quoted verbatim by both reader documents`, and the `formal.proof-guide` claim runs it. It also re-reads the Lean counts the two notes quote in prose and frontmatter, because those went stale once and nothing else read them, and it compares the coverage-boundary block quoted in item 9 and in the guide against what `formal/lean/census.sh` prints right now, in both directions.
 - Do not add `sorry`, `axiom`, `variable`, `native_decide` or `trust`. The gate greps for them,
   over the whole file **including comments** — the pattern is
   `(^|[^[:alnum:]_])(sorry|axiom|variable|native_decide|trust)[^[:alnum:]_]`, so a comment that

@@ -278,6 +278,8 @@ formal/lean/
   lean-toolchain     # leanprover/lean4:v4.36.0 — the toolchain the build used
   lake-manifest.json # empty package set: no mathlib, no dependency
   check.sh           # re-asserts every number in this note; exit 0 or a named failure
+  census.sh          # the mirror seam (blob shas) and the coverage boundary; check.sh calls it
+  check_citations.sh # the `name` :NNNN citations in the reader docs, re-derived from the file
   .gitignore         # .lake/ is build output, not source
 ```
 
@@ -808,7 +810,7 @@ section to read before quoting any number from this note. The commands here prin
 this section claims, so the gap cannot silently close itself into a summary.
 
 ```sh
-cd formal/lean && ls                    # check.sh  lakefile.lean  lake-manifest.json  lean-toolchain  Theorems.lean
+cd formal/lean && ls                    # census.sh  check_citations.sh  check.sh  lakefile.lean  lake-manifest.json  lean-toolchain  Theorems.lean
 grep -c '^inductive ' Theorems.lean                          # 22
 grep -cE '^inductive (WellFormed|Pin|Index|Select|Fits|Elab) :' Theorems.lean   # 6 — the judgement relations
 grep -c 'Rules notes/metatheory-class-dictionaries.md:' Theorems.lean           # 6
@@ -950,6 +952,18 @@ version the plan asked for: every number is asserted, and a disagreement exits n
 the line that disagreed. It is run from the repository root and writes nothing outside
 `formal/lean/.lake/`.
 
+It now covers three territories, and only the first is the proofs. `check.sh` itself counts the
+theorems, builds the file and audits the printed axiom sets. `census.sh` — called by `check.sh`, and
+runnable on its own without a Lean toolchain — checks the *citations*: every
+`` ### `path` (blob <sha>) `` header must name a tracked Gleam file whose current `git hash-object`
+equals the sha the file cites, and it prints how much of the repository the mirror does not model
+(21 `Expression` constructors against 6 Lean ones, one of them the `other` catch-all; 15 `error.Reason`
+against 6; `packages/gleam_parser` 1432 lines, 0 mirrored; `contextual.gleam` 722 lines, not mirrored).
+`check_citations.sh` keeps the *reader documents* honest: every `name` :NNNN citation in the guide,
+`formal/README.md` and this note, the Lean counts this note and
+`notes/metatheory-class-dictionaries.md` quote in prose, and the coverage-boundary block quoted in
+the two reader documents, all re-derived from what is on disk.
+
 ```sh
 sh formal/lean/check.sh
 ```
@@ -963,13 +977,36 @@ lake --version                             Lake version 5.0.0-src+611c117 (Lean 
 glibc (ldd --version)                      ldd (GNU libc) 2.44
 toolchain path                             /home/chexxor/.local/lib/lean4/lean-4.36.0-linux
 ELAN_HOME (exported)                       /home/chexxor/.local/share/elan
-elan toolchain list                        leanprover/lean4:v4.36.0 v4.36.0
+elan toolchain list                        leanprover/lean4:v4.36.0 v4.36.0 
 ~/.elan                                    absent (no elan download)
 grep -c '^theorem ' Theorems.lean          88
 grep -c '^#print axioms' Theorems.lean     88
 wc -l < Theorems.lean                      3059
 grep -c 'Mirrors ' Theorems.lean           70
-grep -c 'Rules notes/metatheory-class-dictionaries.md:' Theorems.lean   6
+  blob sha current: packages/gleam_analysis/src/eyg/analysis/type_/binding.gleam 98d9737600511314a069eda363a46943b431ea95
+  blob sha current: packages/gleam_analysis/src/eyg/analysis/class_/canonical.gleam 1b9545d1cd4a42711c610c3006972cb277646635
+  blob sha current: packages/gleam_ir/src/eyg/ir/tree.gleam 1fb9a7ad351101cd613d82cf5b2af9ebdf5b3dc5
+  blob sha current: packages/gleam_analysis/src/eyg/analysis/type_/binding/error.gleam 21562ddbff2d5ba12b86ed471cdfa27dac125525
+  blob sha current: packages/gleam_analysis/src/eyg/analysis/type_/binding/unify.gleam 3c7ad97b8a98471e4c0af23e80fb9b15f34dc813
+  blob sha current: packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam a33ffc62fd6e04d0492053e934cc389136e38d1e
+mirrored Gleam files, each blob sha equal to git hash-object 6
+distinct blob shas cited in the file       6
+ir/tree.gleam#Expression constructors, live 21
+  Lean Expr constructors standing for them 6 (one is the other catch-all: obligation 8)
+ir/tree.gleam#Reference constructors, live vs Lean Ref 5 vs 5 (Cid stands as Nat: obligation 2)
+type_/binding/error.gleam#Reason constructors, live vs Lean Reason 15 vs 6 (obligation 1)
+class_/elaborate.gleam#Failure constructors, live vs Lean Failure 8 vs 9 (stuck is mirror-only: obligation 3)
+packages/gleam_ir (files, lines)           6 1126
+  of those, mirrored by this file          1
+packages/gleam_parser (files, lines)       6 1432
+  of those, mirrored by this file          0 (no surface-syntax theorem: the gap claim docs/world/proposed/surface-ir-bridge.md)
+packages/gleam_analysis (files, lines)     8 2641
+  of those, mirrored by this file          5
+inference/levels_j/contextual.gleam, not mirrored (obligation 9) 722 lines
+grep -c 'Rules notes/metatheory-class-dictionaries.md:' Theorems.lean 6
+rule citation line numbers re-derived against the live note 88,104,120,124,129,153,160,171,187
+rules named by a citation (WellFormed Pin Index Specificity Select Fits Elab) 7
+relations with a rule citation (one citation line each; Index's two constructors share one) 6
 forbidden patterns (sorry axiom variable native_decide trust) 0
 TODO comment lines                         0
 lake build exit                            0
@@ -977,7 +1014,7 @@ lean Theorems.lean exit                    0
 lean stderr bytes                          0
 #print axioms lines printed                88
   printing no axioms at all                2
-  listing Lean's built-in axioms only      85
+  listing Lean's built-in axioms only      86
   naming the unproved-goal marker sorryAx  0
   naming any other axiom                   0
 OK formal/lean: 88 theorems, 88 #print axioms lines, 70 citation lines, 0 sorry/axiom/variable/native_decide/trust, 0 sorryAx

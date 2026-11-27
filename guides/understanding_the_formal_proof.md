@@ -1496,6 +1496,55 @@ Gleam object:
 | 10 | that a subtle shadowing in `do_unify` was fixed in the mirror — it was reproduced, and marked |
 | 11 | that the pass re-derives node lists — it walks two lists someone else flattened |
 
+### The coverage boundary, printed by the gate
+
+This page can state the boundary and still get the numbers wrong. The gate prints them instead,
+re-derived from the live Gleam sources on every run. Measured 2026-11-26 on `modula`,
+`sh formal/lean/check.sh` prints this between the citation count and the rule check:
+
+```text
+mirrored Gleam files, each blob sha equal to git hash-object 6
+distinct blob shas cited in the file       6
+ir/tree.gleam#Expression constructors, live 21
+  Lean Expr constructors standing for them 6 (one is the other catch-all: obligation 8)
+ir/tree.gleam#Reference constructors, live vs Lean Ref 5 vs 5 (Cid stands as Nat: obligation 2)
+type_/binding/error.gleam#Reason constructors, live vs Lean Reason 15 vs 6 (obligation 1)
+class_/elaborate.gleam#Failure constructors, live vs Lean Failure 8 vs 9 (stuck is mirror-only: obligation 3)
+packages/gleam_ir (files, lines)           6 1126
+  of those, mirrored by this file          1
+packages/gleam_parser (files, lines)       6 1432
+  of those, mirrored by this file          0 (no surface-syntax theorem: the gap claim docs/world/proposed/surface-ir-bridge.md)
+packages/gleam_analysis (files, lines)     8 2641
+  of those, mirrored by this file          5
+inference/levels_j/contextual.gleam, not mirrored (obligation 9) 722 lines
+```
+
+Three things that block is for:
+
+- **A citation cannot quietly describe code that no longer exists.** Each
+  `` ### `path` (blob <sha>) `` header in the Lean file names a mirrored file; the gate resolves
+  that name against the tracked source tree (`git ls-files`, so the `build/` copies of the same
+  files are not candidates), and requires the sha to equal `git hash-object` of the file as it sits
+  on disk. Every sha mentioned anywhere in the file must be one of those six. Reproduced
+  2026-11-26: changing one character of the `class_/elaborate.gleam` sha printed
+  `FAIL cited blob a33ffc62fd6e04d0492053e934cc389136e38d1f is not the current hash of packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam (it is a33ffc62fd6e04d0492053e934cc389136e38d1e): the mirror describes a stale reading of the Gleam code` and exited 1;
+  the file was restored and the gate is green. Because the comparison is against the working tree,
+  an *uncommitted* edit to a mirrored Gleam file fails the gate too.
+- **"The IR is mirrored" is a claim about one file of six.** `tree.gleam` is mirrored. The JSON
+  encoding (`dag_json.gleam`, 228 lines), the content-addressed container (`car.gleam`, 162), the
+  identifier itself (`cid.gleam`, 23), `integer.gleam` (17) and `utils.gleam` (8) are not — which is
+  why obligation 2 lets a `Cid` be a `Nat`: nothing in this file can say anything about how a
+  content identifier is computed or printed. The published form of the IR, the one
+  `spec/ir_suite.json` pins with its 21 cases and their cids, has no Lean model at all.
+- **"The pass is mirrored" says nothing about syntax.** 1432 lines of parser, 0 mirrored, printed
+  beside a pointer to the gap claim. And the base inference pass — 722 lines — enters only as the
+  data `FirstPass` and `Check`, which is why every progress or preservation statement here is
+  conditional.
+
+Read the `Failure` line carefully: the mirror has *more* constructors than the pass (9 vs 8), because
+`stuck` is a state a real run cannot reach. It is what the unifier fuel of obligation 3 turns an
+unbounded walk into, and `elab_progress` has to say what happens when the mirror lands there.
+
 Four more things are outside the file's claim, and they are not obligations so much as scope:
 
 1. **No parser theorem.** Nothing says this source text means this IR. The worked example ran the
@@ -1552,7 +1601,7 @@ awk '/^theorem /{ if (NR<1134) a++; else if (NR<1273) b++; else if (NR<1463) c++
 grep -nE '^theorem (wellFormed_iff|pin_iff|fits_iff|index_iff_candidates|candidates_already_unique|choose_iff_select|elab_iff)\b' formal/lean/Theorems.lean   # 1587, 1609, 1622, 1649, 1669, 1681, 1772
 grep -nE '^theorem (candidates_eq|t2_missing_shape|rewrite_pos)\b' formal/lean/Theorems.lean   # 1307, 2090, 2528
 grep -n ':= rfl' formal/lean/Theorems.lean    # 1311, 1795, 2283, 2288 — four lines, three of them theorems
-sh formal/lean/check_citations.sh               # 266 `name` :NNNN citations in this page, formal/README.md and notes/formal-proof-plan.md, 0 stale; and the Lean counts the two notes quote (3059 lines, 88 theorems) confirmed against the file
+sh formal/lean/check_citations.sh               # 266 `name` :NNNN citations in this page, formal/README.md and notes/formal-proof-plan.md, 0 stale; the Lean counts the two notes quote (3059 lines, 88 theorems) confirmed against the file; and the 20 coverage-boundary lines of "The coverage boundary, printed by the gate" compared line-for-line with `sh formal/lean/census.sh`
 
 # claims about other files
 grep -rin 'class' packages/gleam_parser/src | wc -l                            # 0
@@ -1567,6 +1616,16 @@ grep -oE 'metatheory-class-dictionaries\.md:[0-9]+' guides/understanding_the_for
 grep -rin 'class' packages/gleam_ir/src | wc -l                                # 0
 grep -o 'ir\.[A-Z][A-Za-z]*' packages/gleam_parser/src/eyg/parser/parser.gleam | sort -u | wc -l   # 27 names in the sugar grep; 20 are Expression constructors, 7 are not
 grep -n 'pub type Expression' packages/gleam_ir/src/eyg/ir/tree.gleam          # 16; the 21 constructors sit on 17-43
+
+# the coverage boundary the gate prints ("The coverage boundary, printed by the gate")
+sh formal/lean/check.sh | sed -n '/blob sha current/,/obligation 9/p'   # the whole block quoted above
+git ls-files 'packages/gleam_ir/src/*.gleam' | xargs wc -l | tail -1      # 1126 total, 6 files
+git ls-files 'packages/gleam_parser/src/*.gleam' | xargs wc -l | tail -1  # 1432 total, 6 files
+git ls-files 'packages/gleam_analysis/src/*.gleam' | xargs wc -l | tail -1 # 2641 total, 8 files
+wc -l < packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam   # 722, obligation 9
+grep -cE '^  [A-Z][A-Za-z0-9_]*([({].*)?$' packages/gleam_analysis/src/eyg/analysis/type_/binding/error.gleam  # 15 constructors of error.Reason (the file has one pub type), vs 6 mirrored
+grep -c '^  | ' formal/lean/Theorems.lean                                  # 345 Lean constructor clauses, all inductives
+git hash-object packages/gleam_ir/src/eyg/ir/tree.gleam                    # 1fb9a7ad… — the sha the mirror must cite
 grep -rn 'elaborate\.elaborate' --include='*.gleam' packages/*/src | grep -v '/build/'   # one hit, cli/elaborate.gleam:72
 ```
 

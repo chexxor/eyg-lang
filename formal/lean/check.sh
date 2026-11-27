@@ -69,6 +69,11 @@ header=$(grep -oE 'The file states [0-9]+ theorems' Theorems.lean | grep -oE '[0
 [ "$header" = "$theorems" ] || fail "header says $header theorems, grep counts $theorems"
 [ "$theorems" = "$print_axioms" ] || fail "$theorems theorems but $print_axioms #print axioms lines"
 
+# --- the mirror seam and the coverage boundary live in their own script, so a reader and
+# the docs gate can re-derive the same numbers without the Lean toolchain. Its own FAIL
+# lines are the report; a non-zero exit stops the gate.
+if ! sh "$here/census.sh"; then exit 1; fi
+
 # --- the judgement floor: every relation constructor must cite a rule that still exists
 rules=$(grep -c 'Rules notes/metatheory-class-dictionaries.md:' Theorems.lean)
 say "grep -c 'Rules notes/metatheory-class-dictionaries.md:' Theorems.lean" "$rules"

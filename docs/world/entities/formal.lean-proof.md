@@ -3,10 +3,10 @@ id: formal.lean-proof
 type: entity
 owner: delegate
 status: current
-verified_at: 2026-11-26
+verified_at: 2026-11-27
 verify: "sh formal/lean/check.sh | tail -1 | grep -qx 'OK formal/lean: 88 theorems, 88 #print axioms lines, 70 citation lines, 0 sorry/axiom/variable/native_decide/trust, 0 sorryAx'"
 confidence: high
-sources: [formal/lean/Theorems.lean, formal/lean/check.sh, formal/lean/lean-toolchain, notes/formal-proof-plan.md]
+sources: [formal/lean/Theorems.lean, formal/lean/check.sh, formal/lean/census.sh, formal/lean/lean-toolchain, notes/formal-proof-plan.md]
 supersedes: null
 superseded_by: null
 ---
@@ -37,13 +37,21 @@ on any axioms, the other 86 list only Lean's own `propext`, `Classical.choice` a
 forbidden-tactic pattern. The marker's name appears in no prose of this page or of the
 Lean file, so the check cannot be satisfied by copying the note.
 
+Since 2026-11-26 the gate also calls `formal/lean/census.sh`, which checks the *citations* rather
+than the proofs: each `` ### `path` (blob <sha>) `` header must name a tracked Gleam file whose
+current `git hash-object` equals the cited sha (six files, six distinct shas, all current at this
+revision), and the script prints how much of the repository the mirror does not model. That territory
+belongs to the companion claim [formal.mirror-coverage](formal.mirror-coverage.md); this claim stays
+the one about the proofs.
+
 ## How it is re-checked
 
 `sh formal/lean/check.sh` asserts every number here rather than listing it: the theorem
 count the file's own header states against `grep -c '^theorem '`, that count against
 `grep -c '^#print axioms'`, `lake build` and a bare `lean` run exiting 0 with empty stderr,
-and each printed axiom set compared by name against those three. A disagreement exits
-non-zero and names the line that disagreed. Adding or removing a theorem changes these
+and each printed axiom set compared by name against those three. It calls
+`formal/lean/census.sh` first, and a non-zero exit from that stops the gate. A disagreement
+exits non-zero and names the line that disagreed. Adding or removing a theorem changes these
 numbers, so the `verify` command above and the file's header change in the same commit as
 the proofs.
 
@@ -53,6 +61,9 @@ the proofs.
   `formal/lean/Theorems.lean` make the correspondence auditable by a human reading both
   files; that is a cited obligation, listed as "Faithfulness obligations" in
   [notes/formal-proof-plan.md](../../../notes/formal-proof-plan.md), and nothing here machine-checks it.
+  The gate does check that each cited sha names the file's current content — see
+  [formal.mirror-coverage](formal.mirror-coverage.md) — which rules out a citation drifting away from
+  the code, not a reading that was wrong to begin with.
 - Not a proof about the base inference pass. `FirstPass` and `Check` are arguments the
   theorems are given, and the base system's own progress and preservation stay unproved
   here, exactly as [notes/metatheory-class-dictionaries.md](../../../notes/metatheory-class-dictionaries.md)

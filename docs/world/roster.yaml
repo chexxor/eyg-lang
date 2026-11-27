@@ -9,4 +9,4 @@ human:
   human: [invariants, 00-map, decisions]
 
 agents:
-  delegate: [formal.lean-proof]
+  delegate: [formal.lean-proof, formal.ir-mirror, formal.proof-guide, formal.mirror-coverage]
