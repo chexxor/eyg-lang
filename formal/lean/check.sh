@@ -58,7 +58,7 @@ say "~/.elan" "absent (no elan download)"
 theorems=$(grep -c '^theorem ' Theorems.lean)
 print_axioms=$(grep -c '^#print axioms' Theorems.lean)
 lines=$(wc -l < Theorems.lean)
-citations=$(grep -c 'Mirrors ' Theorems.lean)
+citations=$(grep -c 'Mirrors ' Theorems.lean)   # @gate citations-count
 say "grep -c '^theorem ' Theorems.lean" "$theorems"
 say "grep -c '^#print axioms' Theorems.lean" "$print_axioms"
 say "wc -l < Theorems.lean" "$lines"
@@ -105,7 +105,7 @@ done
 say "rules named by a citation (WellFormed Pin Index Specificity Select Fits Elab)" 7
 say "relations with a rule citation (one citation line each; Index's two constructors share one)" 6
 
-forbidden=$(grep -cE '(^|[^[:alnum:]_])(sorry|axiom|variable|native_decide|trust)[^[:alnum:]_]' Theorems.lean || true)
+forbidden=$(grep -cE '(^|[^[:alnum:]_])(sorry|axiom|variable|native_decide|trust)[^[:alnum:]_]' Theorems.lean || true)   # @gate forbidden-patterns
 [ "${forbidden:-0}" = "0" ] || fail "$forbidden lines match sorry/axiom/variable/native_decide/trust"
 say "forbidden patterns (sorry axiom variable native_decide trust)" 0
 todos=$(grep -cE '^[[:space:]]*--[^-].*TODO' Theorems.lean || true)

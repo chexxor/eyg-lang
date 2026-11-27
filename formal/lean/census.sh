@@ -44,8 +44,8 @@ while read -r name sha; do
   count=$(printf '%s\n' "$matches" | grep -c . || true)
   [ "${count:-0}" = 1 ] || fail "mirrored name \`$name\` matched ${count:-0} tracked paths (name it unambiguously in the header)"
   path=$matches
-  live=$("$git_bin" -C "$repo" hash-object "$path")
-  [ "$live" = "$sha" ] || fail "cited blob $sha is not the current hash of $path (it is $live): the mirror describes a stale reading of the Gleam code"
+  live=$("$git_bin" -C "$repo" hash-object "$path")   # @gate blob-sha-recompute
+  [ "$live" = "$sha" ] || fail "cited blob $sha is not the current hash of $path (it is $live): the mirror describes a stale reading of the Gleam code"   # @gate blob-sha-equality
   mirrored_files=$((mirrored_files + 1))
   case "$path" in
     packages/gleam_ir/src/*) mirrored_ir=$((mirrored_ir + 1)) ;;

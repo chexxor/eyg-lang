@@ -298,7 +298,14 @@ Rocq, Agda and Isabelle, is in
   where that name is declared (a citation that points at a section header naming the name is
   allowed, because the reading order cites headers). It folds a citation wrapped across two lines
   first, since a line-based grep would otherwise never see it. At this revision it prints
-  `OK citations: 266 name citations checked, 0 stale, 3059 lines / 88 theorems quoted by the notes and confirmed, 20 coverage-boundary lines quoted verbatim by both reader documents`, and the `formal.proof-guide` claim runs it. It also re-reads the Lean counts the two notes quote in prose and frontmatter, because those went stale once and nothing else read them, and it compares the coverage-boundary block quoted in item 9 and in the guide against what `formal/lean/census.sh` prints right now, in both directions.
+  `OK citations: 266 name citations checked, 0 stale, 3059 lines / 88 theorems quoted by the notes and confirmed, 4 gate-script pointers landing on their @gate line, 20 coverage-boundary lines quoted verbatim by both reader documents`, and the `formal.proof-guide` claim runs it. It also re-reads the Lean counts the two notes quote in prose and frontmatter, because those went stale once and nothing else read them, and it compares the coverage-boundary block quoted in item 9 and in the guide against what `formal/lean/census.sh` prints right now, in both directions.
+- When a reader document points at a line **of a gate script** — the guide cites `check.sh:61` for the
+  citation count and `check.sh:108` for the forbidden-pattern grep — the cited line must carry a
+  trailing `# @gate <name>` mark, and every mark in `check.sh` and `census.sh` must be cited by some
+  document. That is what keeps "see check.sh:NN" pointing at the check it names: add a line above a
+  marked check and the gate prints `check.sh:108 lands on a line with no @gate mark; check.sh marks
+  its citable lines at 61 109` and exits 1 until the document is updated. Reproduced 2026-11-27 by
+  inserting one comment line, then removing it.
 - Do not add `sorry`, `axiom`, `variable`, `native_decide` or `trust`. The gate greps for them,
   over the whole file **including comments** — the pattern is
   `(^|[^[:alnum:]_])(sorry|axiom|variable|native_decide|trust)[^[:alnum:]_]`, so a comment that

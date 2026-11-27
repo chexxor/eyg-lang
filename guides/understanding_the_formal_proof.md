@@ -745,9 +745,13 @@ visibly stale. That is not a hypothetical — commit `c4afb62` refreshed the cit
 numbers when the tree moved.
 
 What a citation commits the **reader** to: the correspondence is checked by a human reading two
-sources side by side. The gate counts citation lines ([`check.sh:61`](../formal/lean/check.sh))
-and checks nothing else about them, because no tool can compare a Gleam function to a Lean
-definition. The obligations that comparison has to satisfy are listed in the file's own header
+sources side by side. The gate counts the citation lines ([`check.sh:61`](../formal/lean/check.sh)),
+and since 2026-11-26 it checks the sha half of every one of them: the cited sha must equal
+`git hash-object` of the file the citation names ([`census.sh:47`](../formal/lean/census.sh)
+recomputes the hash, [`census.sh:48`](../formal/lean/census.sh) compares it and fails the run).
+What no tool can check is the other half — whether the Lean definition reads the Gleam function the
+way the comment says it does. The obligations that comparison has to satisfy are listed in the
+file's own header
 under the heading "Faithfulness obligations (NOT machine-checked)" ([`Theorems.lean:10`](../formal/lean/Theorems.lean),
 eleven numbered items, `:10-52`), and they are re-listed in
 [`notes/formal-proof-plan.md`](../notes/formal-proof-plan.md).
@@ -851,7 +855,7 @@ What the audit rules out, concretely:
   fails on it (`grep -c sorryAx` must be 0);
 - a fact postulated inside the file: an `axiom` or `variable` declaration would appear by name
   in the printed list — and the file cannot contain one, because `sorry`, `axiom`, `variable`,
-  `native_decide` and `trust` are forbidden patterns that `check.sh:72` counts (0 here);
+  `native_decide` and `trust` are forbidden patterns that `check.sh:108` counts (0 here);
 - a decision procedure trusted instead of proved: `native_decide` is forbidden for the same
   reason.
 
@@ -1601,7 +1605,7 @@ awk '/^theorem /{ if (NR<1134) a++; else if (NR<1273) b++; else if (NR<1463) c++
 grep -nE '^theorem (wellFormed_iff|pin_iff|fits_iff|index_iff_candidates|candidates_already_unique|choose_iff_select|elab_iff)\b' formal/lean/Theorems.lean   # 1587, 1609, 1622, 1649, 1669, 1681, 1772
 grep -nE '^theorem (candidates_eq|t2_missing_shape|rewrite_pos)\b' formal/lean/Theorems.lean   # 1307, 2090, 2528
 grep -n ':= rfl' formal/lean/Theorems.lean    # 1311, 1795, 2283, 2288 — four lines, three of them theorems
-sh formal/lean/check_citations.sh               # 266 `name` :NNNN citations in this page, formal/README.md and notes/formal-proof-plan.md, 0 stale; the Lean counts the two notes quote (3059 lines, 88 theorems) confirmed against the file; and the 20 coverage-boundary lines of "The coverage boundary, printed by the gate" compared line-for-line with `sh formal/lean/census.sh`
+sh formal/lean/check_citations.sh               # 266 `name` :NNNN citations in this page, formal/README.md and notes/formal-proof-plan.md, 0 stale; the 4 pointers this page makes into the gate scripts (`check.sh:61`, `check.sh:108`, `census.sh:47`, `census.sh:48`) landing on a line marked `# @gate`; the Lean counts the two notes quote (3059 lines, 88 theorems) confirmed against the file; and the 20 coverage-boundary lines of "The coverage boundary, printed by the gate" compared line-for-line with `sh formal/lean/census.sh`
 
 # claims about other files
 grep -rin 'class' packages/gleam_parser/src | wc -l                            # 0

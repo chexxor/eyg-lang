@@ -79,6 +79,44 @@ if [ -n "$badcounts" ]; then
   exit 1
 fi
 
+# pointers into the gate scripts themselves. The reader documents cite `check.sh:61` to say "this
+# is the line that counts the citation lines". When a check moves and the citation does not, the
+# page points a reader at the wrong line. The scripts mark the lines the documents may cite with a
+# trailing `# @gate <name>`; a citation must land on a marked line, and every mark must be cited by
+# at least one document, so the marked set is exactly the cited set.
+pointers=$(for f in $docs; do fold "$f"; done \
+  | grep -ohE '`(check\.sh|check_citations\.sh|census\.sh):[0-9]{1,4}' | tr -d '`' || true)
+badpoint=$(mktemp)
+while read -r p; do
+  [ -n "$p" ] || continue
+  script=${p%%:*}; line=${p##*:}; path=formal/lean/$script
+  if [ ! -f "$path" ]; then echo "$p: $path is missing" >> "$badpoint"; continue; fi
+  if ! sed -n "${line}p" "$path" | grep -qE '# @gate [a-z-]+[[:space:]]*$'; then
+    echo "$p lands on a line with no @gate mark; $script marks its citable lines at $(grep -nE '# @gate [a-z-]+[[:space:]]*$' "$path" | cut -d: -f1 | tr '\n' ' ')" >> "$badpoint"
+  fi
+done <<EOF
+$pointers
+EOF
+# every mark must be cited: an uncited mark is a line the gate thinks a reader will look for
+# scanned over the scripts that carry citable marks; check_citations.sh's own prose about the
+# mechanism is not a mark, so it is not in this list
+for script in check.sh census.sh; do
+  path=formal/lean/$script
+  grep -nE '# @gate [a-z-]+[[:space:]]*$' "$path" 2>/dev/null | cut -d: -f1 | while read -r ln; do
+    if ! printf '%s\n' "$pointers" | grep -qx "$script:$ln"; then
+      echo "$script:$ln carries @gate but no reader document cites it" >> "$badpoint"
+    fi
+  done
+done
+pointer_count=$(printf '%s\n' "$pointers" | grep -c . || true)
+if [ -s "$badpoint" ]; then
+  sort -u "$badpoint"
+  echo "STALE: a gate-script pointer in the reader documents no longer lands on the check it names"
+  rm -f "$badpoint"
+  exit 1
+fi
+rm -f "$badpoint"
+
 # the coverage-boundary block the reader documents quote must be the live output of
 # formal/lean/census.sh, not a remembered copy of it. Both directions: a line the gate prints and
 # the page does not quote is a fact the reader never sees; a line the page quotes and the gate no
@@ -113,4 +151,4 @@ if [ -n "$bad" ]; then
   echo "STALE: $(printf '%s\n' "$bad" | grep -c .) of $checked name citations point at the wrong line"
   exit 1
 fi
-echo "OK citations: $checked name citations checked, 0 stale, $live_lines lines / $live_theorems theorems quoted by the notes and confirmed, $census_lines coverage-boundary lines quoted verbatim by both reader documents"
+echo "OK citations: $checked name citations checked, 0 stale, $live_lines lines / $live_theorems theorems quoted by the notes and confirmed, $pointer_count gate-script pointers landing on their @gate line, $census_lines coverage-boundary lines quoted verbatim by both reader documents"
