@@ -103,7 +103,10 @@ file's own words quoted, is
    who changes either side, not a proof. What the gate *can* check is that a citation is about
    the code that is here: each mirrored file's `blob <sha>` must equal `git hash-object` of that
    file, and a wrong or stale sha fails the run. That removes "the citation describes a version
-   nobody has" from the list; it does not remove "the reading is correct".
+   nobody has" from the list; it does not remove "the reading is correct". What also exists is a
+   differential corpus (item 10): the real pass and the mirror run over the same 17 fixtures and
+   their answers are compared. Agreement is evidence for the reading; it is not the reading
+   becoming a theorem.
 2. **The base language.** The inference pass (`inference/levels_j/contextual.gleam`) is not
    mirrored. Its results arrive as the data `FirstPass` and `Check` arguments
    (obligation 9), so every theorem here is conditional on a base system that has no progress
@@ -145,6 +148,25 @@ file's own words quoted, is
    `class_/elaborate.gleam#Failure` has 8 and Lean's `Failure` has 9, the extra one being
    mirror-only `stuck` (obligation 3). Read those as *what the theorems do not speak about*, not as
    a defect to fix quietly.
+10. **That the mirror is the pass, tested rather than asserted.** `formal/lean/corpus/` holds 17
+   fixtures; `lean/Driver.lean` runs the mirror over them and
+   [`../packages/gleam_analysis/test/eyg/analysis/class_/corpus_harness.gleam`](../packages/gleam_analysis/test/eyg/analysis/class_/corpus_harness.gleam)
+   runs the real pass over the same cases. `sh formal/lean/check_corpus.sh` compares the two tables.
+   It is a gate of its own — it needs both toolchains, so `check.sh` does not call it — but
+   `check.sh:120` counts the theorems in `Driver.lean` (0) and scans it for the same forbidden
+   patterns, so the driver cannot become a second proof file. Measured 2026-11-27:
+
+   ```text
+   report kinds covered by the corpus: ambiguous,class_ill_formed,class_mismatch,missing,not_a_member,ok,undetermined,unresolved
+   OK corpus: 17 cases, 17 agree, 0 differ
+   ```
+
+   Every fixture names the `class_/elaborate_test.gleam` test its program came from, and every report
+   kind the pass can reach appears at least once — `Malformed` excluded, because `contextual`'s
+   `strict_zip` invariant makes it unreachable and the harness says so instead of faking an input.
+   What the corpus cannot show is the identity itself: two implementations agreeing on 17 inputs is
+   two implementations agreeing on 17 inputs. The eleven obligations above still stand, and the
+   format and the regeneration procedure are in [`lean/corpus/README.md`](./lean/corpus/README.md).
 
 ## Reading order
 

@@ -1567,6 +1567,67 @@ Four more things are outside the file's claim, and they are not obligations so m
 The seven-item open list in "The open list, in one place" is the same territory as a checklist;
 this section is the version with the file's own words in it.
 
+### The differential corpus: two implementations, the same inputs
+
+Every `Mirrors <file>#<fn>` comment is a promise. The closest thing this repository has to
+evidence that the promise is kept is a corpus: `formal/lean/corpus/` holds 17 cases, each one a
+program, a class table, a reference table, the published instances, and the first inference pass
+that `contextual` produced for it.
+
+- [`packages/gleam_analysis/test/eyg/analysis/class_/corpus_harness.gleam`](../packages/gleam_analysis/test/eyg/analysis/class_/corpus_harness.gleam)
+  builds those cases out of the real `ir.Node`, `canonical.Class`, `dict.Dict` and `External` types
+  and calls `class_/elaborate.gleam#elaborate` — the pass as it ships.
+- [`formal/lean/Driver.lean`](../formal/lean/Driver.lean) reads the same text into the mirror's
+  `Expr`, `Class`, `Refs`, `FirstPass` and `Check` and calls the mirror's `elaborate`. It is a
+  checker, not a proof: it declares no theorems, and `check.sh:120` counts them to make sure of it.
+
+Both print one normalised line per case:
+
+```text
+CORPUS <id> fp <the first inference pass> res <what the pass decided>
+```
+
+`formal/lean/check_corpus.sh` runs both and compares them character for character
+(`check_corpus.sh:101` is the comparison). It is a gate of its own — it needs a Gleam toolchain as
+well as Lean, so `check.sh` does not call it — and the driver's case list is `corpus/ids.txt`, which
+`check_corpus.sh:51` requires to equal the fixture directory listing, so a fixture that nobody runs
+cannot hide. Measured 2026-11-27 on `modula`:
+
+```sh
+sh formal/lean/check_corpus.sh
+# report kinds covered by the corpus: ambiguous,class_ill_formed,class_mismatch,missing,not_a_member,ok,undetermined,unresolved
+# OK corpus: 17 cases, 17 agree, 0 differ
+```
+
+Read the result narrowly, because it is easy to over-read:
+
+- **It is agreement between two implementations, not a proof of fidelity.** Two programs giving
+  the same answer on 17 inputs is two programs giving the same answer on 17 inputs. The claim that
+  `choose` in Lean *is* `choose` in Gleam is still carried by the 70 `Mirrors` comments and a human
+  reading both sides. The corpus makes those comments testable; it does not make them theorems.
+- **Each case is traceable.** Every fixture carries `from_test <name>`, the
+  `class_/elaborate_test.gleam` test its program and class table came from, so the corpus is built
+  from the pass's own suite rather than invented inputs.
+- **Every report kind the pass can reach is covered.** The eight kinds above are all of them except
+  `Malformed`, which needs the annotated tree and the source tree to have different shapes — a state
+  `contextual`'s `strict_zip` invariant makes unreachable, as the pass's own comment at
+  `class_/elaborate.gleam:151-153` says. The harness names `Malformed` in
+  `corpus_covers_every_reachable_report_test` instead of manufacturing an impossible input for it.
+- **The fixture's own expectation is re-checked.** `check_corpus.sh:125` re-derives the report kind
+  from the line the pass printed and compares it with the fixture's `expect` field, so a case cannot
+  keep claiming to cover a kind it no longer reaches. Drift-tested 2026-11-27: changing
+  `corpus/missing.txt`'s `expect missing` to `expect ok` printed `FAIL case missing expects ok but
+  the pass reported missing` and exited 1; the file was restored.
+- **The rewrite is compared, not just the decision.** The `res` half carries the rewritten tree in
+  the corpus's prefix notation, so the 16 node kinds the mirror stands for with `other` are compared
+  node for node — with their payloads written as `0`, since the mirror carries none (obligation 8).
+- **The first pass is data, not a claim about inference.** Gleam computes `fp`; Lean reads it back
+  (obligation 9). A fixture that has drifted from what `contextual` actually produces shows up as a
+  disagreement in the `fp` half rather than as a quiet lie.
+
+The format, the notation, and how to regenerate the fixtures are in
+[`formal/lean/corpus/README.md`](../formal/lean/corpus/README.md).
+
 ## Where to read next
 
 1. This page, for the map and the vocabulary.
@@ -1606,6 +1667,14 @@ grep -nE '^theorem (wellFormed_iff|pin_iff|fits_iff|index_iff_candidates|candida
 grep -nE '^theorem (candidates_eq|t2_missing_shape|rewrite_pos)\b' formal/lean/Theorems.lean   # 1307, 2090, 2528
 grep -n ':= rfl' formal/lean/Theorems.lean    # 1311, 1795, 2283, 2288 — four lines, three of them theorems
 sh formal/lean/check_citations.sh               # 266 `name` :NNNN citations in this page, formal/README.md and notes/formal-proof-plan.md, 0 stale; the 4 pointers this page makes into the gate scripts (`check.sh:61`, `check.sh:108`, `census.sh:47`, `census.sh:48`) landing on a line marked `# @gate`; the Lean counts the two notes quote (3059 lines, 88 theorems) confirmed against the file; and the 20 coverage-boundary lines of "The coverage boundary, printed by the gate" compared line-for-line with `sh formal/lean/census.sh`
+
+# the corpus ("The differential corpus: two implementations, the same inputs")
+sh formal/lean/check_corpus.sh                                   # OK corpus: 17 cases, 17 agree, 0 differ
+ls formal/lean/corpus/*.txt | grep -v ids.txt | wc -l            # 17 fixtures
+wc -l < formal/lean/corpus/ids.txt                               # 17 ids in the manifest the driver reads with no arguments
+grep -c '^from_test ' formal/lean/corpus/*.txt | awk -F: '{s+=$2} END{print s}'   # 17, one provenance line per fixture
+grep -o '^expect [a-z_]*' formal/lean/corpus/*.txt | sed 's/expect //' | sort -u | tr '\n' ' '   # the report kinds covered
+awk 'NR>=151 && NR<=153' packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam   # Malformed, and the comment saying contextual makes it unreachable
 
 # claims about other files
 grep -rin 'class' packages/gleam_parser/src | wc -l                            # 0

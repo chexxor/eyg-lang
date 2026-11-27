@@ -85,7 +85,7 @@ fi
 # trailing `# @gate <name>`; a citation must land on a marked line, and every mark must be cited by
 # at least one document, so the marked set is exactly the cited set.
 pointers=$(for f in $docs; do fold "$f"; done \
-  | grep -ohE '`(check\.sh|check_citations\.sh|census\.sh):[0-9]{1,4}' | tr -d '`' || true)
+  | grep -ohE '`(check\.sh|check_citations\.sh|census\.sh|check_corpus\.sh):[0-9]{1,4}' | tr -d '`' || true)
 badpoint=$(mktemp)
 while read -r p; do
   [ -n "$p" ] || continue
@@ -100,7 +100,7 @@ EOF
 # every mark must be cited: an uncited mark is a line the gate thinks a reader will look for
 # scanned over the scripts that carry citable marks; check_citations.sh's own prose about the
 # mechanism is not a mark, so it is not in this list
-for script in check.sh census.sh; do
+for script in check.sh census.sh check_corpus.sh; do
   path=formal/lean/$script
   grep -nE '# @gate [a-z-]+[[:space:]]*$' "$path" 2>/dev/null | cut -d: -f1 | while read -r ln; do
     if ! printf '%s\n' "$pointers" | grep -qx "$script:$ln"; then
@@ -116,6 +116,26 @@ if [ -s "$badpoint" ]; then
   exit 1
 fi
 rm -f "$badpoint"
+
+# the corpus gate's two output lines, quoted by the reader documents, must be what the gate
+# actually prints right now. A fixture added or removed changes the count, and the page must change
+# with it.
+corpus_out=$(sh formal/lean/check_corpus.sh) || { echo "STALE: the corpus gate does not pass, so nothing it quotes can be confirmed"; exit 1; }
+corpus_kinds=$(printf '%s\n' "$corpus_out" | grep -m1 '^report kinds covered by the corpus: ')
+corpus_ok=$(printf '%s\n' "$corpus_out" | grep -m1 '^OK corpus: ')
+badcorpus=$( {
+  [ -n "$corpus_kinds" ] || echo "check_corpus.sh prints no report-kind line"
+  [ -n "$corpus_ok" ] || echo "check_corpus.sh prints no OK corpus line"
+  for f in guides/understanding_the_formal_proof.md formal/README.md; do
+    grep -qF "$corpus_kinds" "$f" || echo "$f does not quote the corpus report-kind line the gate prints"
+    grep -qF "$corpus_ok" "$f" || echo "$f does not quote the corpus agreement line the gate prints"
+  done
+} )
+if [ -n "$badcorpus" ]; then
+  printf '%s\n' "$badcorpus"
+  echo "STALE: a corpus number quoted by the reader documents is not what check_corpus.sh prints"
+  exit 1
+fi
 
 # the coverage-boundary block the reader documents quote must be the live output of
 # formal/lean/census.sh, not a remembered copy of it. Both directions: a line the gate prints and
@@ -151,4 +171,4 @@ if [ -n "$bad" ]; then
   echo "STALE: $(printf '%s\n' "$bad" | grep -c .) of $checked name citations point at the wrong line"
   exit 1
 fi
-echo "OK citations: $checked name citations checked, 0 stale, $live_lines lines / $live_theorems theorems quoted by the notes and confirmed, $pointer_count gate-script pointers landing on their @gate line, $census_lines coverage-boundary lines quoted verbatim by both reader documents"
+echo "OK citations: $checked name citations checked, 0 stale, $live_lines lines / $live_theorems theorems quoted by the notes and confirmed, $pointer_count gate-script pointers landing on their @gate line, $census_lines coverage-boundary lines quoted verbatim by both reader documents, 2 corpus output lines quoted verbatim by both reader documents"

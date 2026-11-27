@@ -108,6 +108,21 @@ say "relations with a rule citation (one citation line each; Index's two constru
 forbidden=$(grep -cE '(^|[^[:alnum:]_])(sorry|axiom|variable|native_decide|trust)[^[:alnum:]_]' Theorems.lean || true)   # @gate forbidden-patterns
 [ "${forbidden:-0}" = "0" ] || fail "$forbidden lines match sorry/axiom/variable/native_decide/trust"
 say "forbidden patterns (sorry axiom variable native_decide trust)" 0
+
+# --- the corpus driver: a checker, not a proof. Theorems live in exactly one file, so
+# Driver.lean must carry none, and it is held to the same discipline as Theorems.lean.
+[ -f Driver.lean ] || fail "Driver.lean is missing (the corpus gate needs it)"
+driver_lines=$(wc -l < Driver.lean)
+driver_theorems=$(grep -c '^theorem ' Driver.lean || true)
+[ "${driver_theorems:-0}" = "0" ] || fail "Driver.lean declares $driver_theorems theorems; theorems live only in Theorems.lean"
+driver_prints=$(grep -c '^#print axioms' Driver.lean || true)
+[ "${driver_prints:-0}" = "0" ] || fail "Driver.lean has $driver_prints #print axioms lines; it proves nothing"
+driver_forbidden=$(grep -cE '(^|[^[:alnum:]_])(sorry|axiom|variable|native_decide|trust)[^[:alnum:]_]' Driver.lean || true)   # @gate driver-forbidden
+[ "${driver_forbidden:-0}" = "0" ] || fail "Driver.lean has $driver_forbidden lines matching sorry/axiom/variable/native_decide/trust"
+driver_sorry=$(grep -c 'sorryAx' Driver.lean || true)
+[ "${driver_sorry:-0}" = "0" ] || fail "Driver.lean mentions sorryAx"
+say "Driver.lean: lines / theorems / #print axioms / forbidden" "$driver_lines / 0 / 0 / 0"
+say "wc -l < Driver.lean" "$driver_lines"
 todos=$(grep -cE '^[[:space:]]*--[^-].*TODO' Theorems.lean || true)
 [ "${todos:-0}" = "0" ] || fail "$todos TODO comment lines"
 say "TODO comment lines" 0
@@ -145,6 +160,11 @@ say "  naming the unproved-goal marker sorryAx" 0
 unexpected=$(grep 'axioms' "$axioms" | grep -vE 'does not depend on any axioms|depends on axioms: \[(propext|Classical\.choice|Quot\.sound)(, ?(propext|Classical\.choice|Quot\.sound))*\]$' | grep -c . || true)
 [ "${unexpected:-0}" = "0" ] || fail "an axiom set names something other than propext/Classical.choice/Quot.sound"
 say "  naming any other axiom" 0
+
+# The corpus gate is deliberately NOT run here: it needs a Gleam toolchain as well as Lean, and
+# the world-model claim that checks this file has a 20 s budget. Run it as its own gate:
+#   sh formal/lean/check_corpus.sh
+# which formal/lean/check_citations.sh also runs, to confirm the numbers the reader documents quote.
 
 rm -f "$build_log" "$build_err" "$axioms"
 echo "OK formal/lean: $theorems theorems, $print_axioms #print axioms lines, $citations citation lines, 0 sorry/axiom/variable/native_decide/trust, 0 sorryAx"

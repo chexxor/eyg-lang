@@ -280,6 +280,9 @@ formal/lean/
   check.sh           # re-asserts every number in this note; exit 0 or a named failure
   census.sh          # the mirror seam (blob shas) and the coverage boundary; check.sh calls it
   check_citations.sh # the `name` :NNNN citations in the reader docs, re-derived from the file
+  check_corpus.sh    # runs the real pass and the mirror over the same fixtures, compares the tables
+  Driver.lean        # the mirror's corpus runner: definitions and IO, no theorem (check.sh counts 0)
+  corpus/            # 17 fixtures plus ids.txt and a README that states the format
   .gitignore         # .lake/ is build output, not source
 ```
 
@@ -810,7 +813,7 @@ section to read before quoting any number from this note. The commands here prin
 this section claims, so the gap cannot silently close itself into a summary.
 
 ```sh
-cd formal/lean && ls                    # census.sh  check_citations.sh  check.sh  lakefile.lean  lake-manifest.json  lean-toolchain  Theorems.lean
+cd formal/lean && ls                    # census.sh  check_citations.sh  check_corpus.sh  check.sh  corpus  Driver.lean  lakefile.lean  lake-manifest.json  lean-toolchain  Theorems.lean
 grep -c '^inductive ' Theorems.lean                          # 22
 grep -cE '^inductive (WellFormed|Pin|Index|Select|Fits|Elab) :' Theorems.lean   # 6 — the judgement relations
 grep -c 'Rules notes/metatheory-class-dictionaries.md:' Theorems.lean           # 6
@@ -963,6 +966,25 @@ against 6; `packages/gleam_parser` 1432 lines, 0 mirrored; `contextual.gleam` 72
 `formal/README.md` and this note, the Lean counts this note and
 `notes/metatheory-class-dictionaries.md` quote in prose, and the coverage-boundary block quoted in
 the two reader documents, all re-derived from what is on disk.
+
+The fourth territory is a test, not a count. `check_corpus.sh` runs the shipped Gleam pass and the
+Lean mirror over the same 17 fixtures in `formal/lean/corpus/` and compares the tables line for
+line; `Driver.lean` is the mirror half (definitions and IO only — `check.sh` asserts it declares 0
+theorems). It is deliberately *not* invoked by `check.sh`: it needs a Gleam toolchain as well as
+Lean, and the world-model claim that checks this file has a 20 s budget, so the corpus gate runs as
+its own command. Measured 2026-11-27:
+
+```text
+report kinds covered by the corpus: ambiguous,class_ill_formed,class_mismatch,missing,not_a_member,ok,undetermined,unresolved
+OK corpus: 17 cases, 17 agree, 0 differ
+```
+
+The decision behind that layout: agreement between two implementations on 17 inputs is the strongest
+thing available for a correspondence that cannot be machine-checked, and it is still not a proof. It
+is recorded as evidence, and every document that mentions it says so in the same breath. The `fp`
+half of each line is computed by Gleam and read back by Lean, so a fixture that drifted from what
+`contextual` produces shows up as a disagreement instead of a quiet assumption — that is the half
+that makes the corpus about the pass rather than about the mirror's input format.
 
 ```sh
 sh formal/lean/check.sh

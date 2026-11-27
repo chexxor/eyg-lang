@@ -1,0 +1,17 @@
+broken-exact-not-rescued
+class-ill-formed-not-a-record-row
+class-ill-formed-parameter-is-row-tail
+class-ill-formed-unused-parameter
+class-mismatch
+exact-hides-blanket
+explicit-dictionary
+missing
+missing-field
+not-a-member
+published-instance
+selects-the-instance
+two-holes
+two-published-entries
+undetermined
+unresolved-second-pass
+wider-dictionary
