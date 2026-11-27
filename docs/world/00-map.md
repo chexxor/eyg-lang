@@ -24,6 +24,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 | id | one line | owner | verified_at |
 | --- | --- | --- | --- |
 | cli.effect-surface | The effects available to a program run by the CLI: filesystem, `Fetch`, `Env`, `Now`, `Random`, `Sleep`, `Exit`, the ... | human | 2026-11-27 |
+| formal.corpus | There is a differential corpus for the class-dictionary pass: the real Gleam `elaborate` and the Lean mirror are run ... | delegate | 2026-11-27 |
 | formal.ir-mirror | The IR is the language EYG compiles and runs; the surface text is an adapter to it (`spec/README.md`). | delegate | 2026-11-27 |
 | formal.lean-proof | `formal/lean/Theorems.lean` is a Lean 4 mirror of the class-dictionary pass ... | delegate | 2026-11-27 |
 | formal.mirror-coverage | Two facts about `formal/lean/Theorems.lean` that are not about its proofs: whether its citations describe the code that ... | delegate | 2026-11-27 |
@@ -38,7 +39,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 
 ## Where to look for a claim
 
-- entities: 5 · invariants: 3 · decisions: 4 · runbooks: 0 · traps: 3
+- entities: 6 · invariants: 3 · decisions: 4 · runbooks: 0 · traps: 3
 - suspect right now: none
 - re-check everything: `npm run world` · gate: `npm run world:lint` · regenerate this index: `npm run world:map`
 <!-- END GENERATED -->
