@@ -1,0 +1,52 @@
+---
+name: mirror-seam-audit
+description: the audit of every `Mirrors` citation in formal/lean/Theorems.lean, one line per finding, each with a disposition; formal/lean/check.sh fails while any finding is still `open`
+date: 2026-11-27
+---
+
+This file is a register, not prose. Each finding is one line in the form
+
+```
+`#<citation> | <kind> | <severity> | <disposition> | <note>`
+```
+
+The disposition is one of `fixed`, `new obligation`, `covered by a corpus case`,
+`not-an-issue`. A finding is **open** while its disposition field is `open`.
+`formal/lean/check.sh` counts the finding lines and the `open` ones, and fails while
+any is open; it also re-checks the summary line at the bottom against those counts, so
+the register cannot claim a number it does not have. Transcripts of the passes that
+produced it are under `.ai-work/understanding-the-formal-proof/audit/transcripts/`.
+
+A disposition is not a claim that the mirror is right. `not-an-issue` means the
+divergence is outside what the mirror is mirroring and is stated where it does not
+cost trust; `new obligation` means the divergence is real and now written in the
+header of `formal/lean/Theorems.lean`.
+
+## Calibration: does the auditor find a planted divergence?
+
+Scratch copy made with `git archive` of HEAD `4b04ffe` at `/tmp/audit-scratch`, with two
+mutations planted in the mirror: `well_formed`'s catch-all arm moved before the `Record`
+arm, and `occurs_in`'s default branch flipped from `False` to `True`. Both were reported,
+each with its citation id and a line pair: recall 2/2. One model was available
+(`strata/qwen3.8-flash-next-q2_0`), so independence came from two roles with no shared
+history, not from two models:
+
+- role A, divergence-hunter: compares the arm order of each mirrored function, packets `A1..A10`.
+- role B, obligation-auditor: asks whether a divergence is stated by an obligation or by the
+  citation comment, packets `B1..B10`.
+
+Every citation 1-70 was reached by role A; packet coverage is complete.
+
+## Findings
+
+- `#49 | argument-order | low | not-an-issue | the mirror's parameter list orders fuel, candidate, row, level, scope, store, refs where Gleam orders candidate, row, scope, level, bindings, references; each argument is still applied to the same place, so the functions agree. Order is not behaviour here.`
+- `#24 | representation | medium | new obligation | `Ref.pinned : Nat` stands for Gleam's `Pinned(release: Release)`. Obligation 2 licensed `Nat` only for a `Cid`; obligation 7 now says plainly which Gleam values the mirror turns into a `Nat` and why that is safe - a pinned release is opaque to the pass and only ever keyed by its rendering.`
+- `#25 | representation | low | new obligation | `Expr` erases the `Expression(m)` metadata parameter. Obligation 8 licensed the `other` catch-all but not the erased metadata; it now names both.`
+- `#29 | other | low | not-an-issue | Gleam's same-tail branch carries `io.println("same tails")` (unify.gleam:180); the mirror is silent. Printing is not part of the pure function the mirror mirrors, and the citation comment says so.`
+- `#30 | other | low | not-an-issue | same as `#29` for `io.println("same effect tails")` (unify.gleam:224).`
+- `#38 | default-branch | low | new obligation | `instantiateClass`'s catch-all `| t, _, _, _, s => (t, s)` covers exactly the five primitive `Ty` constructors (binary, integer, string, empty, never), which Gleam returns unchanged. Obligation 8 spoke only of `Expr`'s `other`; the arm is now named in the citation comment and in obligation 6.`
+- `#44 | representation | low | new obligation | `Ref.versionRef`'s version is a `Nat` where Gleam has an `Int`; obligation 7 covered indices and levels only. It now covers the version, and says the pass never orders it - it only renders it in `candidateId`.`
+- `#58 | representation | medium | new obligation | the node's outcome is `Option Reason`, where `some r` is Gleam's `Error(r)`. Obligation 5 fixed `Ok = inl` for `Sum` and reserved `Option` for `Result(x, Nil)` without naming the polarity, which is the opposite of `Sum`. Obligation 5 now states it, and the comment at the definition repeats it.`
+- `#66 | representation | medium | new obligation | `unique` dedups whole `Candidate` records (elaborate.gleam:591-598), so a reference's `Nat` is compared by the pass. Obligation 2 said a `Cid` is only ever a dictionary key or inside `candidate_id`; that was too narrow, and the list is now explicit.`
+
+Open findings: 0 of 9 — each is dispositioned above.

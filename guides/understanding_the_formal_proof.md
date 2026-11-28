@@ -1579,7 +1579,7 @@ that `contextual` produced for it.
   and calls `class_/elaborate.gleam#elaborate` — the pass as it ships.
 - [`formal/lean/Driver.lean`](../formal/lean/Driver.lean) reads the same text into the mirror's
   `Expr`, `Class`, `Refs`, `FirstPass` and `Check` and calls the mirror's `elaborate`. It is a
-  checker, not a proof: it declares no theorems, and `check.sh:120` counts them to make sure of it.
+  checker, not a proof: it declares no theorems, and `check.sh:142` counts them to make sure of it.
 
 Both print one normalised line per case:
 
@@ -1628,6 +1628,28 @@ Read the result narrowly, because it is easy to over-read:
 The format, the notation, and how to regenerate the fixtures are in
 [`formal/lean/corpus/README.md`](../formal/lean/corpus/README.md).
 
+### The audit register: a finding is only finished when it is dispositioned
+
+Running the mirror against the corpus tests behaviour on 17 inputs. It does not look at the
+*shape* of a mirrored definition: an arm order, an erased type parameter, a `Nat` standing
+for an `Int`. Those are checked by reading the two sources side by side, and the reading was
+done in two independent passes over all 70 `Mirrors` citations, one hunting divergences and
+one asking whether each divergence is already stated. Every finding they produced is in
+[`notes/mirror-seam-audit.md`](../notes/mirror-seam-audit.md), one line each, and each line
+carries a disposition: `fixed`, `new obligation`, `covered by a corpus case` or
+`not-an-issue`. `check.sh:132` counts the finding lines and the `open` ones and fails while
+any finding has no disposition; it also re-derives the register's own summary line from the
+lines, so the register cannot report a count it does not have. Nine findings, 0 open, measured
+2026-11-27:
+
+```sh
+sh formal/lean/check.sh | grep 'audit findings'
+# audit findings (open / dispositioned)               0 / 9
+```
+
+The register is the place a reader goes when a mirror comment looks wrong: add the line with
+disposition `open`, and the gate stops the round until someone answers it.
+
 ## Where to read next
 
 1. This page, for the map and the vocabulary.
@@ -1666,7 +1688,10 @@ awk '/^theorem /{ if (NR<1134) a++; else if (NR<1273) b++; else if (NR<1463) c++
 grep -nE '^theorem (wellFormed_iff|pin_iff|fits_iff|index_iff_candidates|candidates_already_unique|choose_iff_select|elab_iff)\b' formal/lean/Theorems.lean   # 1587, 1609, 1622, 1649, 1669, 1681, 1772
 grep -nE '^theorem (candidates_eq|t2_missing_shape|rewrite_pos)\b' formal/lean/Theorems.lean   # 1307, 2090, 2528
 grep -n ':= rfl' formal/lean/Theorems.lean    # 1311, 1795, 2283, 2288 — four lines, three of them theorems
-sh formal/lean/check_citations.sh               # 266 `name` :NNNN citations in this page, formal/README.md and notes/formal-proof-plan.md, 0 stale; the 4 pointers this page makes into the gate scripts (`check.sh:61`, `check.sh:108`, `census.sh:47`, `census.sh:48`) landing on a line marked `# @gate`; the Lean counts the two notes quote (3059 lines, 88 theorems) confirmed against the file; and the 20 coverage-boundary lines of "The coverage boundary, printed by the gate" compared line-for-line with `sh formal/lean/census.sh`
+sh formal/lean/check_citations.sh               # 266 `name` :NNNN citations in this page, formal/README.md and notes/formal-proof-plan.md, 0 stale; the 23 pointers those three documents make into the gate scripts (`check.sh:61`, `check.sh:108`, `check.sh:132`, `check.sh:142`, `check_corpus.sh:51`, `check_corpus.sh:101`, `check_corpus.sh:125`, `census.sh:47`, `census.sh:48`) landing on a line marked `# @gate`, and every `# @gate` mark being cited by at least one of the three documents; the Lean counts the two notes quote (3059 lines, 88 theorems) confirmed against the file; and the 20 coverage-boundary lines of "The coverage boundary, printed by the gate" compared line-for-line with `sh formal/lean/census.sh`
+
+# the audit register ("The audit register: a finding is only finished when it is dispositioned")
+awk -F'|' '/^- `#[0-9]+ \|/ {n++; d=$4; gsub(/^[[:space:]]+|[[:space:]]+$/,"",d); if (d=="open") o++} END{print n" findings, "o+0" open"}' notes/mirror-seam-audit.md   # 9 findings, 0 open
 
 # the corpus ("The differential corpus: two implementations, the same inputs")
 sh formal/lean/check_corpus.sh                                   # OK corpus: 17 cases, 17 agree, 0 differ

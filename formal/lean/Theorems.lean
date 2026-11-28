@@ -9,14 +9,13 @@ blob sha it mirrors.
 
 ## Faithfulness obligations (NOT machine-checked)
 
-The correspondence between this file and the Gleam code is a cited reading of the
-Gleam source, never a checked fact. The obligations:
+The correspondence between this file and the Gleam code is a cited reading, never a checked fact:
 
 1. `Reason` here has exactly the six cases the pass builds or matches
    (`error.gleam` has more); a reason outside that set is out of scope.
-2. `Cid` is mirrored by `Nat`. A content identifier is opaque to the pass - it is
-   only ever used as a dictionary key and inside `candidate_id` - so an opaque `Nat`
-   stands for one. Its rendering in `candidate_id` is `Nat`'s, not `cid#to_string`.
+2. `Cid` is mirrored by `Nat`: opaque to the pass, used as a dictionary key, inside
+   `candidate_id`, and in the structural `==` of the whole `Candidate` records `unique`
+   dedups. Its rendering in `candidate_id` is `Nat`'s, not `cid#to_string`.
 3. The unifier is mirrored, bounded by a fuel the Gleam original does not have. Its
    termination is inherited from the Gleam code, not proved. `rewrite_needs_no_fuel`
    and `solve_needs_no_fuel` prove a fuel that suffices for every input for the walk
@@ -28,18 +27,19 @@ Gleam source, never a checked fact. The obligations:
    matches `dict.size`; the order of keys is never observed by the pass.
 5. `Mono` and `Poly` are the same Lean type `Ty`: a monotype is a `Ty` in which every
    `var` flag is `false`, which is what `canonical.gleam#to_poly` produces. Gleam
-   `Result` is mirrored by `Sum` (`inl` = `Ok`, `inr` = `Error`), and
-   `Result(x, Nil)` by `Option`.
+   `Result` is mirrored by `Sum` (`inl` = `Ok`, `inr` = `Error`); `Result(x, Nil)` by
+   `Option`, with the opposite polarity: `some r` = `Error(r)`, `none` = `Ok(nil)`.
 6. Where the Gleam code diverges - `panic as "bad row"`, `panic as "bad effect"`,
    `panic as "missing row binding"`, and the `let assert Ok = dict.get(...)` of
-   `binding.gleam#resolve` and `unify.gleam#do_occurs_and_levels` - the mirror is
-   total and takes a written-out default branch. The mirror agrees with the Gleam
-   code wherever the Gleam code does not diverge.
-7. Gleam `Int` indices and levels are mirrored by `Nat`; the pass never makes one
-   negative.
-8. `Expr` stands for `ir/tree.gleam#Expression` with one constructor `other` for
-   every node kind the pass does not inspect; `nodes` and `rewrite` reach those only
-   through their `_` branch.
+   `binding.gleam#resolve` and `unify.gleam#do_occurs_and_levels` - the mirror is total
+   and takes a written-out default branch. Where a default arm is the Gleam code's own,
+   such as the five primitive `Ty`s reached by `instantiate`'s catch-all, it is written there.
+7. Gleam `Int`s the pass reads - indices, levels, a `versionRef`'s version - are mirrored by `Nat`;
+   the pass never makes one negative and never orders one, since it only ever renders one. A
+   `Pinned(release)` is a `Nat` keyed on the release's rendering: the release itself is never read.
+8. `Expr` stands for `ir/tree.gleam#Expression` with one constructor `other` for every
+   node kind the pass does not inspect (`nodes` and `rewrite` reach those only through
+   their `_` branch), and the `Expression(m)` metadata parameter is erased in the mirror.
 9. The base inference pass (`inference/levels_j/contextual.gleam`) is not mirrored.
    Its two results come in as the data `FirstPass` and `Check`, so `elaborate` below
    is a pure function of data.
@@ -358,8 +358,8 @@ def headOfF : Nat -> Ty -> Store -> Head
 
 /-! ### `ir/tree.gleam` (blob 1fb9a7ad351101cd613d82cf5b2af9ebdf5b3dc5) -/
 
--- Mirrors `ir/tree.gleam#Reference`. `content` carries a `Cid`, mirrored by `Nat`
--- (obligation 2).
+-- Mirrors `ir/tree.gleam#Reference`. `content` carries a `Cid`, mirrored by `Nat` (obligation 2);
+-- `pinned` and a `versionRef`'s version stand for values the pass never looks inside (obligation 7).
 inductive Ref : Type
   | content : Nat -> Ref
   | pinned : Nat -> Ref
@@ -368,8 +368,8 @@ inductive Ref : Type
   | relativeRef : String -> Ref
 deriving Repr, DecidableEq
 
--- Mirrors `ir/tree.gleam#Expression` for the nodes this pass inspects; `other`
--- stands for every other node kind (obligation 8).
+-- Mirrors `ir/tree.gleam#Expression` for the nodes this pass inspects; `other` stands for every
+-- other node kind, and the `Expression(m)` metadata parameter is erased (obligation 8).
 inductive Expr : Type
   | var : String -> Expr
   | lambda : String -> Expr -> Expr
@@ -455,10 +455,10 @@ inductive RowRes : Type
   | outOfFuel : RowRes
 deriving Repr, DecidableEq
 
--- Mirrors `unify.gleam#rewrite_row` (blob 3c7ad97b8a98471e4c0af23e80fb9b15f34dc813),
--- bounded by fuel. The two Gleam `panic`s - `panic as "missing row binding"` and
--- `panic as "bad row"` - become reported failures here (obligation 6). The same-tail
--- guard `check { t.Var(j) if i == j }` is the `match check` below.
+-- Mirrors `unify.gleam#rewrite_row` (blob 3c7ad97b8a98471e4c0af23e80fb9b15f34dc813), bounded
+-- by fuel. Its two `panic`s and the `let assert Ok` in the same-tail guard `check { t.Var(j)
+-- if i == j }` become reported failures (obligation 6); Gleam's `io.println("same tails")` in that
+-- branch is not mirrored, because printing is not part of the pure function being mirrored.
 def rewriteRowF : Nat -> String -> Ty -> Nat -> Store -> Ty -> RowRes
   | 0, _, _, _, _, _ => .outOfFuel
   | k + 1, req, ty, lvl, s, check => match ty with
@@ -498,9 +498,9 @@ inductive EffRes : Type
 deriving Repr, DecidableEq
 
 -- Mirrors `unify.gleam#rewrite_effect` (blob 3c7ad97b8a98471e4c0af23e80fb9b15f34dc813),
--- bounded by fuel. `panic as "bad effect"` and the `let assert Ok` inside the
--- same-tail branch become reported failures (obligation 6); the three fresh metas are
--- allocated at `min level row_level`, as the Gleam comment says.
+-- bounded by fuel. `panic as "bad effect"` and the `let assert Ok` inside the same-tail branch
+-- become reported failures (obligation 6); that branch's `io.println("same effect tails")` is not
+-- mirrored. The three fresh metas are allocated at `min level row_level`, as Gleam comments.
 def rewriteEffectF : Nat -> String -> Ty -> Nat -> Store -> Ty -> EffRes
   | 0, _, _, _, _, _ => .outOfFuel
   | k + 1, req, ty, lvl, s, check => match ty with
@@ -692,10 +692,10 @@ def wellFormed (c : Class) : Sum Unit IllFormed :=
     else .inl ()
   | _ => .inr IllFormed.notARecordRow
 
--- Mirrors `class_/elaborate.gleam#instantiate` - the class-parameter one, which is
--- NOT `binding.gleam#instantiate`: the parameter index becomes a known meta so the
--- pass can read the parameter back after unification, and every other quantified
--- index gets a fresh meta.
+-- Mirrors `class_/elaborate.gleam#instantiate` - the class-parameter one, which is NOT
+-- `binding.gleam#instantiate`: the parameter index becomes a known meta so the pass can read
+-- the parameter back after unification, and every other quantified index gets a fresh meta. The
+-- catch-all arm covers Gleam's five primitive `Ty`s: binary, integer, string, empty, never.
 def instantiateClass : Poly -> Nat -> Mono -> Nat -> Store -> Mono × Store
   | Ty.var _ index, parameter, replacement, lvl, s =>
     if index == parameter then (replacement, s) else mono lvl s

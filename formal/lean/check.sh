@@ -109,6 +109,28 @@ forbidden=$(grep -cE '(^|[^[:alnum:]_])(sorry|axiom|variable|native_decide|trust
 [ "${forbidden:-0}" = "0" ] || fail "$forbidden lines match sorry/axiom/variable/native_decide/trust"
 say "forbidden patterns (sorry axiom variable native_decide trust)" 0
 
+# --- the audit register: notes/mirror-seam-audit.md. Every finding the mirror-seam audit
+# produced has to carry a disposition. A finding whose disposition field is `open` is a
+# divergence nobody has answered yet, so the gate fails while any is open. The register's
+# own summary line is re-derived from the finding lines, so it cannot claim a number the
+# lines do not have.
+audit=$(CDPATH= cd -- "$here/../.." && pwd)/notes/mirror-seam-audit.md
+[ -f "$audit" ] || fail "notes/mirror-seam-audit.md is missing (the audit findings register)"
+counts=$(awk -F'|' '
+  /^- `#[0-9]+ \|/ {
+    n++
+    d = $4; gsub(/^[[:space:]]+|[[:space:]]+$/, "", d)
+    if (d == "open") o++
+  }
+  END { print n " " o + 0 }
+' "$audit")
+findings=${counts% *}; open=${counts#* }
+[ "$findings" -gt 0 ] || fail "$audit has no finding lines: each must start with a dash, a hash and the citation number"
+declared=$(grep -oE 'Open findings: [0-9]+ of [0-9]+' "$audit" | head -1 | sed 's/^Open findings: //')
+[ "$declared" = "$open of $findings" ] || fail "the register declares \"$declared\" open findings, its finding lines count $open open of $findings"
+[ "$open" = "0" ] || fail "$open of $findings audit findings have no disposition: grep 'open' in notes/mirror-seam-audit.md"
+say "audit findings (open / dispositioned)" "$open / $((findings - open))"   # @gate findings-open
+
 # --- the corpus driver: a checker, not a proof. Theorems live in exactly one file, so
 # Driver.lean must carry none, and it is held to the same discipline as Theorems.lean.
 [ -f Driver.lean ] || fail "Driver.lean is missing (the corpus gate needs it)"

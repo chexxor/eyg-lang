@@ -153,7 +153,7 @@ file's own words quoted, is
    [`../packages/gleam_analysis/test/eyg/analysis/class_/corpus_harness.gleam`](../packages/gleam_analysis/test/eyg/analysis/class_/corpus_harness.gleam)
    runs the real pass over the same cases. `sh formal/lean/check_corpus.sh` compares the two tables.
    It is a gate of its own — it needs both toolchains, so `check.sh` does not call it — but
-   `check.sh:120` counts the theorems in `Driver.lean` (0) and scans it for the same forbidden
+   `check.sh:142` counts the theorems in `Driver.lean` (0) and scans it for the same forbidden
    patterns, so the driver cannot become a second proof file. Measured 2026-11-27:
 
    ```text
@@ -167,6 +167,12 @@ file's own words quoted, is
    What the corpus cannot show is the identity itself: two implementations agreeing on 17 inputs is
    two implementations agreeing on 17 inputs. The eleven obligations above still stand, and the
    format and the regeneration procedure are in [`lean/corpus/README.md`](./lean/corpus/README.md).
+11. **That every audit finding is answered.** The mirror-seam audit read all 70 `Mirrors` citations
+   in two passes and wrote its findings into
+   [`../notes/mirror-seam-audit.md`](../notes/mirror-seam-audit.md), one line per finding with a
+   disposition. `check.sh:132` counts those lines and fails while any finding is still `open`, and
+   re-derives the register's summary line from the lines themselves. Measured 2026-11-27:
+   `audit findings (open / dispositioned)  0 / 9`.
 
 ## Reading order
 
