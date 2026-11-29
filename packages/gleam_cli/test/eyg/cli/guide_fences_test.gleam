@@ -5,17 +5,21 @@
 //// not recorded is an example nobody checked, so each fence carries its own protocol:
 ////
 ////   ```eyg
-////   // run              <- or // eval, or // elaborate
+////   // run              <- or // eval, or // check, or // elaborate
 ////   <the program>       <- a complete, self-contained EYG program
 ////   // -> 7             <- one line per line the command printed, in order
 ////   // error: missing   <- the command failed, and its report contains this
 ////   ```
 ////
 //// A `// run` fence is executed by `eyg/cli/run.execute`, an `// eval` fence by
-//// `eyg/cli/eval.execute` - both against the sandbox, so the fence runs exactly what the
-//// CLI would run. An `// elaborate` fence is executed by `eyg/cli/elaborate.execute`
-//// against the class table in the nearest preceding ```json fence, because a class has no
-//// surface syntax and the table is data.
+//// `eyg/cli/eval.execute`, a `// check` fence by `eyg/cli/check.execute` - all three
+//// against the sandbox, so a fence runs exactly what the CLI would run. An `// elaborate`
+//// fence is executed by `eyg/cli/elaborate.execute` against the class table in the nearest
+//// preceding ```json fence, because a class has no surface syntax and the table is data.
+////
+//// `run`, `eval` and `check` are in the guide on purpose: the page claims that a program
+//// writing a class name in a value position still fails in them, and a claim about what a
+//// command does is only worth printing if something runs that command.
 ////
 //// A successful elaboration prints one `<class> <head> -> <instance>` line per hole and
 //// then the rewritten program as one line of IR JSON; a fence records the selection lines
@@ -26,6 +30,7 @@
 //// A fence with no mode line, or with no recorded result, fails this test. That is the
 //// point: the guide cannot drift into "imagine this prints ...".
 
+import eyg/cli/check
 import eyg/cli/elaborate
 import eyg/cli/eval
 import eyg/cli/helpers
@@ -81,6 +86,7 @@ fn fences(text: String) -> List(Fence) {
               let mode = case mode_line {
                 "// run" -> "run"
                 "// eval" -> "eval"
+                "// check" -> "check"
                 "// elaborate" -> "elaborate"
                 _ -> "missing"
               }
@@ -142,6 +148,7 @@ pub fn every_fence_in_the_guide_runs_test() {
     case fence.mode {
       "run" -> run_fence(fence)
       "eval" -> eval_fence(fence)
+      "check" -> check_fence(fence)
       "elaborate" -> elaborate_fence(fence)
       _ -> {
         let message =
@@ -200,10 +207,10 @@ fn expect_printed(fence: Fence, printed: List(String)) {
   expect(
     printed == fence.printed,
     fence_label(fence)
-    <> ": the command printed "
-    <> int.to_string(list.length(printed))
-    <> " lines, the fence records "
-    <> int.to_string(list.length(fence.printed))
+    <> ": the fence records "
+    <> string.join(fence.printed, " | ")
+    <> " but the command printed "
+    <> string.join(printed, " | ")
   )
 }
 
@@ -253,6 +260,29 @@ fn eval_fence(fence: Fence) {
   }
 }
 
+fn check_fence(fence: Fence) {
+  has_a_recorded_result(fence)
+  let assert #(sandbox.Returned(outcome), captured) =
+    check.execute(source.Code(fence.program), helpers.config)
+    |> sandbox.run(sandbox.sandbox())
+  let printed = output_lines(captured.stdout)
+  case outcome {
+    Ok(_) -> {
+      expect_failed_as_recorded(fence)
+      expect_printed(fence, printed)
+    }
+    Error(message) -> {
+      expect(
+        fence.errors != [],
+        fence_label(fence) <> ": the command failed but the fence records no error"
+      )
+      // `check` reports each error on its own stdout line and returns Error(""), so the
+      // needles are matched against the printed report.
+      report(fence, message, printed)
+    }
+  }
+}
+
 fn elaborate_fence(fence: Fence) {
   has_a_recorded_result(fence)
   expect(
@@ -272,9 +302,14 @@ fn elaborate_fence(fence: Fence) {
       expect_failed_as_recorded(fence)
       // The last line is the rewritten program as IR JSON; the fence records the
       // selection lines that came before it.
+      let selection = list.take(printed, list.length(printed) - 1)
       expect(
-        list.take(printed, list.length(printed) - 1) == fence.printed,
-        fence_label(fence) <> ": the selection lines are not what the fence records"
+        selection == fence.printed,
+        fence_label(fence)
+        <> ": the fence records "
+        <> string.join(fence.printed, " | ")
+        <> " but the pass selected "
+        <> string.join(selection, " | ")
       )
     }
     Error(message) -> {

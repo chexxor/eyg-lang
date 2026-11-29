@@ -53,7 +53,13 @@ fence, and executes it. A fence begins with one of three mode lines:
 | --- | --- | --- |
 | `// run` | `eyg/cli/run.execute` on the fence's program | `// -> <line>` for each line the program printed, in order |
 | `// eval` | `eyg/cli/eval.execute`, which prints the value of the last expression | the same |
+| `// check` | `eyg/cli/check.execute`, which type-checks and prints the inferred type | the same |
 | `// elaborate` | `eyg/cli/elaborate.execute` against the class table in the nearest preceding `json` fence | `// -> <class> <head> -> <instance>`, one line per hole; the trailing IR JSON is left out because the CLI's own elaborate tests pin it byte for byte |
+
+An `elaborate` fence also names the command that produced it in a `// needs:` line, because
+a class hole needs a table the other commands never see. `run`, `eval` and `check` are in
+the table on purpose: this page claims they do *not* run the pass, and a claim about what a
+command does is only worth printing if something runs that command.
 
 A fence that fails records `// error: <needle>` instead, and the gate checks that the
 command's report really contains that needle. A fence with no mode line, or with no
@@ -135,6 +141,7 @@ The same program, with the instance names replaced by the class name:
 
 ```eyg
 // elaborate
+// needs: eyg elaborate --table add.json add_three_numbers.eyg
 let add_int = {add: (a, b) -> { !int_add(a, b) }}
 let add_record_imag_real = {add: (a, b) -> { {real: !int_add(a.real, b.real), imag: !int_add(a.imag, b.imag)} }}
 let add_record_x_y = {add: (a, b) -> { {x: !int_add(a.x, b.x), y: !int_add(a.y, b.y)} }}
@@ -155,7 +162,11 @@ perform StandardOut(
 One call site, three types, three dictionaries, and nothing in the source names an
 instance. Add `add_record_a_b` to the scope and a new type works at the same call site.
 
-The same program run by a command that does not run the pass fails the way it always did:
+Every `elaborate` fence on this page is a program that will not run as written: `add` is
+an unbound name, and only the pass turns it into one of the bindings in scope. `run`,
+`eval` and `check` are not wired to the pass, and `elaborate` is not in a released binary,
+so each of them fails on it exactly as it fails on any undefined name - these two fences
+record that, and the gate runs them:
 
 ```eyg
 // run
@@ -163,6 +174,14 @@ let add_int = {add: (a, b) -> { !int_add(a, b) }}
 let total = (d, x, y) -> { d.add(x, y) }
 perform StandardOut(!int_to_string(total(add, 3, 4)))
 // error: variable undefined: add
+```
+
+```eyg
+// check
+let add_int = {add: (a, b) -> { !int_add(a, b) }}
+let total = (d, x, y) -> { d.add(x, y) }
+perform StandardOut(!int_to_string(total(add, 3, 4)))
+// error: missing variable 'add'
 ```
 
 ## The naming convention, which is the index
@@ -180,6 +199,7 @@ The blanket entry is consulted only when no exact entry is visible:
 
 ```eyg
 // elaborate
+// needs: eyg elaborate --table add.json add_exact_wins.eyg
 let add_int = {add: (a, b) -> { !int_add(a, b) }}
 let add_any = {add: (a, b) -> { a }}
 let total = (d, x, y) -> { d.add(x, y) }
@@ -189,6 +209,7 @@ perform StandardOut(!int_to_string(total(add, 3, 4)))
 
 ```eyg
 // elaborate
+// needs: eyg elaborate --table add.json add_blanket.eyg
 let add_any = {add: (a, b) -> { a }}
 let total = (d, x, y) -> { d.add(x, y) }
 perform StandardOut(!int_to_string(total(add, {q: 1}, {q: 2}).q))
@@ -224,6 +245,7 @@ is not a value of the class at the real type is refused:
 
 ```eyg
 // elaborate
+// needs: eyg elaborate --table add.json add_name_collision.eyg
 let add_int = {add: (a, b) -> { !int_add(a, b) }}
 let add_record_x_y = {add: (a, b) -> { {x_y: !int_add(a.x_y, b.x_y)} }}
 let total = (d, x, y) -> { d.add(x, y) }
@@ -269,6 +291,7 @@ perform StandardOut(
 
 ```eyg
 // elaborate
+// needs: eyg elaborate --table render.json render_three_types.eyg
 let render_int = {render: (x) -> { !int_to_string(x) }}
 let render_string = {render: (x) -> { x }}
 let render_binary = {render: (x) -> { !int_to_string(!binary_size(x)) }}
@@ -324,6 +347,7 @@ their head. With class holes the same program reads:
 
 ```eyg
 // elaborate
+// needs: eyg elaborate --table monoid.json example_1.eyg
 let monoid_int = {empty: 0, append: (a, b) -> { !int_add(a, b) }}
 let monoid_string = {empty: "", append: (a, b) -> { !string_append(a, b) }}
 let monoid_record_text = {empty: {text: ""}, append: (a, b) -> { {text: !string_append(a.text, b.text)} }}
@@ -421,6 +445,7 @@ changes:
 
 ```eyg
 // elaborate
+// needs: eyg elaborate --table showable.json example_2.eyg
 let showable_int = {show: (x) -> { !int_to_string(x) }}
 let showable_string = {show: (x) -> { x }}
 let report = (d, x) -> { d.show(x) }
