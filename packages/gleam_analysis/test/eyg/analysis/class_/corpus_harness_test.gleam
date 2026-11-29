@@ -12,13 +12,17 @@ import gleeunit/should
 
 /// The pass's own behaviour on every corpus case, pinned in the package's own suite.
 pub fn corpus_reports_match_their_expectations_test() {
-  list.each(h.cases(), fn(spec) { should.equal(h.report_kind(h.run(spec)), spec.expect) })
+  list.each(h.cases(), fn(spec) {
+    should.equal(h.report_kind(h.run(spec)), spec.expect)
+  })
 }
 
 /// No case may lean on an IR constructor, reference or reason the mirror does not model.
 pub fn corpus_records_stay_inside_the_mirror_test() {
   list.each(h.cases(), fn(spec) {
-    let text = list.append(h.record(h.run(spec)), [h.body(h.run(spec))]) |> string.join("\n")
+    let text =
+      list.append(h.record(h.run(spec)), [h.body(h.run(spec))])
+      |> string.join("\n")
     should.equal(string.contains(text, "UNSUPPORTED"), False)
   })
 }
@@ -33,8 +37,8 @@ pub fn corpus_covers_every_reachable_report_test() {
     |> list.unique
     |> list.sort(string.compare)
   should.equal(kinds, [
-    "ambiguous", "class_ill_formed", "class_mismatch", "missing", "not_a_member", "ok",
-    "undetermined", "unresolved",
+    "ambiguous", "class_ill_formed", "class_mismatch", "missing", "not_a_member",
+    "ok", "undetermined", "unresolved",
   ])
 }
 

@@ -38,8 +38,6 @@ import gleam/string
 import multiformats/cid/v1
 import multiformats/hashes
 
-
-
 pub type Case {
   Case(
     id: String,
@@ -97,12 +95,20 @@ fn monoid() -> canonical.Class {
 
 /// The same row with a parameter index that appears nowhere in it.
 fn monoid_unused_parameter() -> canonical.Class {
-  canonical.Class(label: "monoid", parameter: 5, dictionary: monoid().dictionary)
+  canonical.Class(
+    label: "monoid",
+    parameter: 5,
+    dictionary: monoid().dictionary,
+  )
 }
 
 /// The same row with the parameter index used as the row's own tail.
 fn monoid_row_tail() -> canonical.Class {
-  canonical.Class(label: "monoid", parameter: 2, dictionary: monoid().dictionary)
+  canonical.Class(
+    label: "monoid",
+    parameter: 2,
+    dictionary: monoid().dictionary,
+  )
 }
 
 /// A class table entry that is not a record row at all.
@@ -113,20 +119,25 @@ fn monoid_not_a_row() -> canonical.Class {
 fn cid(index: Int) -> v1.Cid {
   v1.Cid(
     content_type: 297,
-    content: hashes.Multihash(algorithm: hashes.Sha256, digest: <<0, 0, 0, index>>),
+    content: hashes.Multihash(algorithm: hashes.Sha256, digest: <<
+      0,
+      0,
+      0,
+      index,
+    >>),
   )
 }
 
 fn int_record() -> binding.Poly {
-  t.Record(
+  t.Record(t.RowExtend(
+    "empty",
+    t.Integer,
     t.RowExtend(
-      "empty", t.Integer,
-      t.RowExtend(
-        "append", t.Fun(t.Integer, t.Empty, t.Fun(t.Integer, t.Empty, t.Integer)),
-        t.Empty,
-      ),
+      "append",
+      t.Fun(t.Integer, t.Empty, t.Fun(t.Integer, t.Empty, t.Integer)),
+      t.Empty,
     ),
-  )
+  ))
 }
 
 /// The corpus cases. Each names the `elaborate_test.gleam` test its program and table come
@@ -158,7 +169,8 @@ pub fn cases() -> List(Case) {
       derived_from: "an_exact_instance_hides_the_blanket_one_test",
       expect: "ok",
       source: dictionary_int
-        <> "let monoid_any = {empty: \"zero\", append: (a, b) -> { a }}\n" <> call,
+        <> "let monoid_any = {empty: \"zero\", append: (a, b) -> { a }}\n"
+        <> call,
       classes: [monoid()],
       cid_types: [],
       externals: [],
@@ -310,14 +322,22 @@ pub fn run(spec: Case) -> Run {
   let assert Ok(source) = parser.all_from_string(spec.source)
   let references =
     spec.cid_types
-    |> list.fold(dict.new(), fn(table, entry) { dict.insert(table, cid(entry.0), entry.1) })
+    |> list.fold(dict.new(), fn(table, entry) {
+      dict.insert(table, cid(entry.0), entry.1)
+    })
   let context = j.pure()
   Run(
     spec: spec,
     analysis: j.check_with_references(context, references, source),
     context: context,
     references: references,
-    outcome: e.elaborate(source, spec.classes, context, references, spec.externals),
+    outcome: e.elaborate(
+      source,
+      spec.classes,
+      context,
+      references,
+      spec.externals,
+    ),
   )
 }
 
@@ -328,26 +348,29 @@ pub fn run(spec: Case) -> Run {
 fn second_pass_errors(one: Run) -> List(error.Reason) {
   case one.outcome {
     Ok(_) -> []
-    Error(failures) -> case failures {
-      [e.Unresolved(errors: errors), ..] -> list.map(errors, fn(pair) { pair.1 })
-      _ -> []
-    }
+    Error(failures) ->
+      case failures {
+        [e.Unresolved(errors: errors), ..] ->
+          list.map(errors, fn(pair) { pair.1 })
+        _ -> []
+      }
   }
 }
 
 pub fn report_kind(one: Run) -> String {
   case one.outcome {
     Ok(_) -> "ok"
-    Error([failure, ..]) -> case failure {
-      e.Missing(..) -> "missing"
-      e.Ambiguous(..) -> "ambiguous"
-      e.Undetermined(..) -> "undetermined"
-      e.ClassMismatch(..) -> "class_mismatch"
-      e.NotAMember(..) -> "not_a_member"
-      e.ClassIllFormed(..) -> "class_ill_formed"
-      e.Unresolved(..) -> "unresolved"
-      e.Malformed -> "malformed"
-    }
+    Error([failure, ..]) ->
+      case failure {
+        e.Missing(..) -> "missing"
+        e.Ambiguous(..) -> "ambiguous"
+        e.Undetermined(..) -> "undetermined"
+        e.ClassMismatch(..) -> "class_mismatch"
+        e.NotAMember(..) -> "not_a_member"
+        e.ClassIllFormed(..) -> "class_ill_formed"
+        e.Unresolved(..) -> "unresolved"
+        e.Malformed -> "malformed"
+      }
     Error([]) -> "no-report"
   }
 }
@@ -371,14 +394,14 @@ fn poly(type_: binding.Poly) -> String {
       "(field " <> label <> " " <> poly(field) <> " " <> poly(rest) <> ")"
     t.EffectExtend(label, #(lift, reply), rest) ->
       "(effect "
-        <> label
-        <> " "
-        <> poly(lift)
-        <> " "
-        <> poly(reply)
-        <> " "
-        <> poly(rest)
-        <> ")"
+      <> label
+      <> " "
+      <> poly(lift)
+      <> " "
+      <> poly(reply)
+      <> " "
+      <> poly(rest)
+      <> ")"
     t.Never -> "never"
     t.Promise(item) -> "(promise " <> poly(item) <> ")"
   }
@@ -400,14 +423,14 @@ fn mono(type_: binding.Mono) -> String {
       "(field " <> label <> " " <> mono(field) <> " " <> mono(rest) <> ")"
     t.EffectExtend(label, #(lift, reply), rest) ->
       "(effect "
-        <> label
-        <> " "
-        <> mono(lift)
-        <> " "
-        <> mono(reply)
-        <> " "
-        <> mono(rest)
-        <> ")"
+      <> label
+      <> " "
+      <> mono(lift)
+      <> " "
+      <> mono(reply)
+      <> " "
+      <> mono(rest)
+      <> ")"
     t.Never -> "never"
     t.Promise(item) -> "(promise " <> mono(item) <> ")"
   }
@@ -424,12 +447,19 @@ fn binding_text(entry: binding.Binding) -> String {
 /// harness builds. The mirror names the same one `Ref.content k`.
 fn reference(reference: ir.Reference) -> String {
   case reference {
-    ir.Content(content) -> "(ref content " <> int.to_string(cid_index(content)) <> ")"
-    ir.Pinned(release) -> "(ref pinned " <> int.to_string(cid_index(release.module)) <> ")"
+    ir.Content(content) ->
+      "(ref content " <> int.to_string(cid_index(content)) <> ")"
+    ir.Pinned(release) ->
+      "(ref pinned " <> int.to_string(cid_index(release.module)) <> ")"
     ir.Package(name) -> "(UNSUPPORTED Reference Package " <> name <> ")"
     ir.Version(name, version) ->
-      "(UNSUPPORTED Reference Version " <> name <> " " <> int.to_string(version) <> ")"
-    ir.Relative(location) -> "(UNSUPPORTED Reference Relative " <> location <> ")"
+      "(UNSUPPORTED Reference Version "
+      <> name
+      <> " "
+      <> int.to_string(version)
+      <> ")"
+    ir.Relative(location) ->
+      "(UNSUPPORTED Reference Relative " <> location <> ")"
   }
 }
 
@@ -450,11 +480,18 @@ fn render_node(node: ir.Node(a)) -> String {
   let #(expression, _meta) = node
   case expression {
     ir.Variable(label) -> "(var " <> label <> ")"
-    ir.Lambda(label, body) -> "(lambda " <> label <> " " <> render_node(body) <> ")"
+    ir.Lambda(label, body) ->
+      "(lambda " <> label <> " " <> render_node(body) <> ")"
     ir.Apply(fun, argument) ->
       "(apply " <> render_node(fun) <> " " <> render_node(argument) <> ")"
     ir.Let(label, definition, body) ->
-      "(let " <> label <> " " <> render_node(definition) <> " " <> render_node(body) <> ")"
+      "(let "
+      <> label
+      <> " "
+      <> render_node(definition)
+      <> " "
+      <> render_node(body)
+      <> ")"
     ir.Reference(value) -> reference(value)
     ir.Integer(_) -> "(other Integer 0)"
     ir.String(_) -> "(other String 0)"
@@ -489,23 +526,28 @@ fn reason_text(reason: error.Reason) -> String {
     error.SameTail(expected, given) ->
       "(same_tail " <> mono(expected) <> " " <> mono(given) <> ")"
     error.Todo -> "(UNSUPPORTED Reason Todo)"
-    error.MissingBuiltin(name) -> "(UNSUPPORTED Reason MissingBuiltin " <> quote(name) <> ")"
+    error.MissingBuiltin(name) ->
+      "(UNSUPPORTED Reason MissingBuiltin " <> quote(name) <> ")"
     error.MissingDictionary(class:, head:) ->
       "(UNSUPPORTED Reason MissingDictionary " <> class <> " " <> head <> ")"
     error.AmbiguousDictionary(class:, head:, ids:) ->
       "(UNSUPPORTED Reason AmbiguousDictionary "
-        <> class
-        <> " "
-        <> head
-        <> " "
-        <> string.join(ids, " ")
-        <> ")"
+      <> class
+      <> " "
+      <> head
+      <> " "
+      <> string.join(ids, " ")
+      <> ")"
     error.UndeterminedDictionary(class:) ->
       "(UNSUPPORTED Reason UndeterminedDictionary " <> class <> ")"
     error.DictionaryMismatch(class:, reason: _) ->
       "(UNSUPPORTED Reason DictionaryMismatch " <> class <> ")"
     error.DictionaryNotAMember(class:, instance:, reason: _) ->
-      "(UNSUPPORTED Reason DictionaryNotAMember " <> class <> " " <> instance <> ")"
+      "(UNSUPPORTED Reason DictionaryNotAMember "
+      <> class
+      <> " "
+      <> instance
+      <> ")"
     error.IllFormedClass(class:, problem:) ->
       "(UNSUPPORTED Reason IllFormedClass " <> class <> " " <> problem <> ")"
     error.AnnotatedTreeMismatch -> "(UNSUPPORTED Reason AnnotatedTreeMismatch)"
@@ -520,7 +562,10 @@ fn scope(entries: List(#(String, binding.Poly))) -> String {
   case entries {
     [] -> "(sc)"
     _ ->
-      "(sc " <> list.map(entries, fn(entry) { entry.0 <> ":" <> poly(entry.1) }) |> string.join(" ") <> ")"
+      "(sc "
+      <> list.map(entries, fn(entry) { entry.0 <> ":" <> poly(entry.1) })
+      |> string.join(" ")
+      <> ")"
   }
 }
 
@@ -529,7 +574,15 @@ fn selection_text(selection: e.Selection) -> String {
     e.InScope -> "in-scope"
     e.Published(value) -> reference(value)
   }
-  "(instance " <> selection.class <> " " <> selection.instance <> " " <> selection.head <> " " <> origin <> ")"
+  "(instance "
+  <> selection.class
+  <> " "
+  <> selection.instance
+  <> " "
+  <> selection.head
+  <> " "
+  <> origin
+  <> ")"
 }
 
 fn problem_text(problem: e.IllFormedProblem) -> String {
@@ -548,25 +601,36 @@ fn failure_text(report: e.Failure(a)) -> String {
     // the candidates and leaves the cid spelling out of the comparison.
     e.Ambiguous(class:, head:, ids:) ->
       "(ambiguous "
-        <> class
-        <> " "
-        <> head
-        <> " "
-        <> list.map(ids, fn(id) { case string.split(id, "@") { [name, ..] -> name [] -> id } })
-        |> string.join(" ")
-        <> ")"
+      <> class
+      <> " "
+      <> head
+      <> " "
+      <> list.map(ids, fn(id) {
+        case string.split(id, "@") {
+          [name, ..] -> name
+          [] -> id
+        }
+      })
+      |> string.join(" ")
+      <> ")"
     e.Undetermined(class:) -> "(undetermined " <> class <> ")"
     e.ClassMismatch(class:, reason:) ->
       "(class_mismatch " <> class <> " " <> reason_text(reason) <> ")"
     e.NotAMember(class:, instance:, reason:) ->
-      "(not_a_member " <> class <> " " <> instance <> " " <> reason_text(reason) <> ")"
+      "(not_a_member "
+      <> class
+      <> " "
+      <> instance
+      <> " "
+      <> reason_text(reason)
+      <> ")"
     e.ClassIllFormed(class:, problem:) ->
       "(class_ill_formed " <> class <> " " <> problem_text(problem) <> ")"
     e.Unresolved(errors:) ->
       "(unresolved "
-        <> list.map(errors, fn(pair: #(a, error.Reason)) { reason_text(pair.1) })
-        |> string.join(" ")
-        <> ")"
+      <> list.map(errors, fn(pair: #(a, error.Reason)) { reason_text(pair.1) })
+      |> string.join(" ")
+      <> ")"
     e.Malformed -> "(malformed)"
   }
 }
@@ -575,7 +639,9 @@ fn failure_text(report: e.Failure(a)) -> String {
 pub fn body(one: Run) -> String {
   case one.outcome {
     Ok(#(rewritten, selections)) ->
-      list.append(list.map(selections, selection_text), ["rewritten " <> render_node(rewritten)])
+      list.append(list.map(selections, selection_text), [
+        "rewritten " <> render_node(rewritten),
+      ])
       |> string.join(" ")
     Error(failures) -> list.map(failures, failure_text) |> string.join(" ")
   }
@@ -602,15 +668,15 @@ fn first_pass_lines(one: Run) -> List(String) {
         Error(why) -> "(err " <> reason_text(why) <> ")"
       }
       "node "
-        <> render_node(node)
-        <> " "
-        <> outcome_text
-        <> " "
-        <> mono(type_)
-        <> " "
-        <> mono(effect_)
-        <> " "
-        <> scope(scope_)
+      <> render_node(node)
+      <> " "
+      <> outcome_text
+      <> " "
+      <> mono(type_)
+      <> " "
+      <> mono(effect_)
+      <> " "
+      <> scope(scope_)
     })
   let originals =
     e.nodes(analysis.original)
@@ -623,7 +689,12 @@ fn first_pass_lines(one: Run) -> List(String) {
 
 /// One line per case: the unit `formal/lean/check_corpus.sh` compares with the mirror.
 pub fn table(one: Run) -> String {
-  "CORPUS " <> one.spec.id <> " fp " <> string.join(first_pass_lines(one), " ; ") <> " res " <> body(one)
+  "CORPUS "
+  <> one.spec.id
+  <> " fp "
+  <> string.join(first_pass_lines(one), " ; ")
+  <> " res "
+  <> body(one)
 }
 
 /// The fixture text for one case: header, inputs, first pass, second-pass report. Written
@@ -643,31 +714,36 @@ pub fn record(one: Run) -> List(String) {
   let inputs =
     list.append(
       list.map(spec.classes, fn(class: canonical.Class) {
-        "class " <> class.label <> " " <> int.to_string(class.parameter) <> " " <> poly(class.dictionary)
+        "class "
+        <> class.label
+        <> " "
+        <> int.to_string(class.parameter)
+        <> " "
+        <> poly(class.dictionary)
       }),
       list.append(
         list.map(spec.cid_types, fn(entry: #(Int, binding.Poly)) {
           "reference " <> int.to_string(entry.0) <> " " <> poly(entry.1)
         }),
         list.append(
-          list.map(
-            spec.externals,
-            fn(entry: e.External) {
-              "external " <> entry.name <> " " <> reference(entry.reference)
-            },
-          ),
+          list.map(spec.externals, fn(entry: e.External) {
+            "external " <> entry.name <> " " <> reference(entry.reference)
+          }),
           ["src " <> render_node(source)],
         ),
       ),
     )
-  let chk =
-    case second_pass_errors(one) {
-      [] -> ["chk clean"]
-      reasons -> ["chk unresolved " <> list.map(reasons, reason_text) |> string.join(" ")]
-    }
-  list.append(header, list.append(inputs, list.append(first_pass_lines(one), chk)))
+  let chk = case second_pass_errors(one) {
+    [] -> ["chk clean"]
+    reasons -> [
+      "chk unresolved " <> list.map(reasons, reason_text) |> string.join(" "),
+    ]
+  }
+  list.append(
+    header,
+    list.append(inputs, list.append(first_pass_lines(one), chk)),
+  )
 }
-
 
 /// Print one line per case. `formal/lean/check_corpus.sh` captures this.
 pub fn main() {

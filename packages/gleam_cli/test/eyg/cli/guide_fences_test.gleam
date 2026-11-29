@@ -96,7 +96,11 @@ fn fences(text: String) -> List(Fence) {
                 })
                 |> list.map(fn(line) {
                   let trimmed = string.trim(line)
-                  string.trim(string.slice(trimmed, string.length(prefix), string.length(trimmed)))
+                  string.trim(string.slice(
+                    trimmed,
+                    string.length(prefix),
+                    string.length(trimmed),
+                  ))
                 })
               }
               let program =
@@ -107,21 +111,17 @@ fn fences(text: String) -> List(Fence) {
                   && !string.starts_with(trimmed, "// error:")
                 })
                 |> string.join("\n")
-              #(
-                index + 1,
-                table,
-                [
-                  Fence(
-                    line: fence_line(text, index),
-                    mode: mode,
-                    program: program,
-                    table: table,
-                    printed: record("// -> "),
-                    errors: record("// error:"),
-                  ),
-                  ..found,
-                ],
-              )
+              #(index + 1, table, [
+                Fence(
+                  line: fence_line(text, index),
+                  mode: mode,
+                  program: program,
+                  table: table,
+                  printed: record("// -> "),
+                  errors: record("// error:"),
+                ),
+                ..found
+              ])
             }
             _ -> next
           }
@@ -190,7 +190,10 @@ fn expect(condition: Bool, message: String) {
 
 /// A fence must say what happened: either lines it printed, or a failure it reported.
 fn has_a_recorded_result(fence: Fence) {
-  expect(fence.printed != [] || fence.errors != [], fence_label(fence) <> ": the fence records no result")
+  expect(
+    fence.printed != [] || fence.errors != [],
+    fence_label(fence) <> ": the fence records no result",
+  )
 }
 
 fn report(fence: Fence, message: String, printed: List(String)) {
@@ -198,7 +201,7 @@ fn report(fence: Fence, message: String, printed: List(String)) {
   list.each(fence.errors, fn(needle) {
     expect(
       string.contains(haystack, needle),
-      fence_label(fence) <> ": the command reports no `" <> needle <> "`"
+      fence_label(fence) <> ": the command reports no `" <> needle <> "`",
     )
   })
 }
@@ -207,15 +210,18 @@ fn expect_printed(fence: Fence, printed: List(String)) {
   expect(
     printed == fence.printed,
     fence_label(fence)
-    <> ": the fence records "
-    <> string.join(fence.printed, " | ")
-    <> " but the command printed "
-    <> string.join(printed, " | ")
+      <> ": the fence records "
+      <> string.join(fence.printed, " | ")
+      <> " but the command printed "
+      <> string.join(printed, " | "),
   )
 }
 
 fn expect_failed_as_recorded(fence: Fence) {
-  expect(fence.errors == [], fence_label(fence) <> ": a fence that records a failure must fail")
+  expect(
+    fence.errors == [],
+    fence_label(fence) <> ": a fence that records a failure must fail",
+  )
 }
 
 fn run_fence(fence: Fence) {
@@ -232,7 +238,8 @@ fn run_fence(fence: Fence) {
     Error(message) -> {
       expect(
         fence.errors != [],
-        fence_label(fence) <> ": the command failed but the fence records no error"
+        fence_label(fence)
+          <> ": the command failed but the fence records no error",
       )
       report(fence, message, printed)
     }
@@ -253,7 +260,8 @@ fn eval_fence(fence: Fence) {
     Error(message) -> {
       expect(
         fence.errors != [],
-        fence_label(fence) <> ": the command failed but the fence records no error"
+        fence_label(fence)
+          <> ": the command failed but the fence records no error",
       )
       report(fence, message, printed)
     }
@@ -274,7 +282,8 @@ fn check_fence(fence: Fence) {
     Error(message) -> {
       expect(
         fence.errors != [],
-        fence_label(fence) <> ": the command failed but the fence records no error"
+        fence_label(fence)
+          <> ": the command failed but the fence records no error",
       )
       // `check` reports each error on its own stdout line and returns Error(""), so the
       // needles are matched against the printed report.
@@ -287,7 +296,8 @@ fn elaborate_fence(fence: Fence) {
   has_a_recorded_result(fence)
   expect(
     fence.table != "",
-    fence_label(fence) <> ": an `elaborate` fence needs a json class table before it"
+    fence_label(fence)
+      <> ": an `elaborate` fence needs a json class table before it",
   )
   let assert #(sandbox.Returned(outcome), captured) =
     elaborate.execute(
@@ -306,16 +316,17 @@ fn elaborate_fence(fence: Fence) {
       expect(
         selection == fence.printed,
         fence_label(fence)
-        <> ": the fence records "
-        <> string.join(fence.printed, " | ")
-        <> " but the pass selected "
-        <> string.join(selection, " | ")
+          <> ": the fence records "
+          <> string.join(fence.printed, " | ")
+          <> " but the pass selected "
+          <> string.join(selection, " | "),
       )
     }
     Error(message) -> {
       expect(
         fence.errors != [],
-        fence_label(fence) <> ": the command failed but the fence records no error"
+        fence_label(fence)
+          <> ": the command failed but the fence records no error",
       )
       report(fence, message, printed)
     }
