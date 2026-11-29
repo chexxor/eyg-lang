@@ -1,6 +1,6 @@
 //// What the CLI still does with a class name today.
 ////
-//// `guides/class-dictionaries.md` claims that a program writing a class name where
+//// `guides/class_dictionaries.md` claims that a program writing a class name where
 //// a dictionary belongs fails in `check`, `eval` and `run` exactly as it always
 //// did, and that only the new `elaborate` command turns that name into a selection.
 //// These tests keep those claims true; `eyg elaborate` is pinned in

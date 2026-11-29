@@ -27,7 +27,7 @@ sides. The module is experimental: it has no published package name and its path
 and `elaborate` is not in a published `eyg` binary yet.
 
 The user-facing explanation, with the two programs that need this functionality, is in
-`guides/class-dictionaries.md`. Everything below is the design record: what is expressible
+`guides/class_dictionaries.md`. Everything below is the design record: what is expressible
 in the language today, what the spike demonstrates, and what is blocked on what.
 
 # Why

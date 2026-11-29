@@ -9,7 +9,7 @@ import gleeunit/should
 import multiformats/cid/v1
 import multiformats/hashes
 
-/// The monoid class of `guides/class-dictionaries.md`, spelled with the `fields`
+/// The monoid class of `guides/class_dictionaries.md`, spelled with the `fields`
 /// and `tail` sugar.
 const monoid_json: String = "[" <> monoid_entry <> "]"
 

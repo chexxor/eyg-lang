@@ -21,7 +21,7 @@ const showable_table: String =
   "[{\"label\": \"showable\", \"parameter\": 1, \"tail\": 2, \"fields\": "
   <> "[[\"show\", [\"fun\", [\"var\", 1], \"empty\", \"string\"]]]}]"
 
-/// Example 1 of `guides/class-dictionaries.md`, with class holes.
+/// Example 1 of `guides/class_dictionaries.md`, with class holes.
 const example_1: String =
   "let monoid_int = {empty: 0, append: (a, b) -> { !int_add(a, b) }}\n"
   <> "let monoid_string = {empty: \"\", append: (a, b) -> { !string_append(a, b) }}\n"

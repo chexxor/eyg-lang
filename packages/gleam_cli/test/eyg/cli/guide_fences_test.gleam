@@ -1,0 +1,288 @@
+//// Every ```eyg fence in guides/class_dictionaries.md is a program, and this test runs
+//// it.
+////
+//// The guide teaches the class-dictionary pass with examples. An example whose result is
+//// not recorded is an example nobody checked, so each fence carries its own protocol:
+////
+////   ```eyg
+////   // run              <- or // eval, or // elaborate
+////   <the program>       <- a complete, self-contained EYG program
+////   // -> 7             <- one line per line the command printed, in order
+////   // error: missing   <- the command failed, and its report contains this
+////   ```
+////
+//// A `// run` fence is executed by `eyg/cli/run.execute`, an `// eval` fence by
+//// `eyg/cli/eval.execute` - both against the sandbox, so the fence runs exactly what the
+//// CLI would run. An `// elaborate` fence is executed by `eyg/cli/elaborate.execute`
+//// against the class table in the nearest preceding ```json fence, because a class has no
+//// surface syntax and the table is data.
+////
+//// A successful elaboration prints one `<class> <head> -> <instance>` line per hole and
+//// then the rewritten program as one line of IR JSON; a fence records the selection lines
+//// and leaves the JSON out, since the CLI's own elaborate tests pin that JSON byte for
+//// byte. A failing command prints `error:` and `hint:` lines, and a fence records the
+//// failure with `// error:` needles instead of pretending it printed nothing.
+////
+//// A fence with no mode line, or with no recorded result, fails this test. That is the
+//// point: the guide cannot drift into "imagine this prints ...".
+
+import eyg/cli/elaborate
+import eyg/cli/eval
+import eyg/cli/helpers
+import eyg/cli/run
+import gleam/int
+import gleam/list
+import gleam/string
+import loam/sandbox
+import loam/source
+import simplifile
+
+const guide: String = "../../guides/class_dictionaries.md"
+
+type Fence {
+  Fence(
+    line: Int,
+    mode: String,
+    program: String,
+    table: String,
+    printed: List(String),
+    errors: List(String),
+  )
+}
+
+/// Split the guide into fences in reading order, remembering the class table that each
+/// `elaborate` fence is elaborated against.
+fn fences(text: String) -> List(Fence) {
+  let segments = string.split(text, "```")
+  // segments[0] is the prose before the first fence; then code, prose, code, prose...
+  let #(_, _, found) =
+    list.fold(segments, #(0, "", []), fn(acc, segment) {
+      let #(index, table, found) = acc
+      let next = #(index + 1, table, found)
+      case index % 2 {
+        0 -> next
+        _ -> {
+          let lines = string.split(segment, "\n")
+          let info = case lines {
+            [first, ..] -> first
+            [] -> ""
+          }
+          let body = case lines {
+            [_, ..rest] -> rest
+            [] -> []
+          }
+          case string.trim(info) {
+            "json" -> #(index + 1, string.trim(string.join(body, "\n")), found)
+            "eyg" -> {
+              let mode_line = case body {
+                [first, ..] -> string.trim(first)
+                [] -> ""
+              }
+              let mode = case mode_line {
+                "// run" -> "run"
+                "// eval" -> "eval"
+                "// elaborate" -> "elaborate"
+                _ -> "missing"
+              }
+              let record = fn(prefix) {
+                list.filter(body, fn(line) {
+                  string.starts_with(string.trim(line), prefix)
+                })
+                |> list.map(fn(line) {
+                  let trimmed = string.trim(line)
+                  string.trim(string.slice(trimmed, string.length(prefix), string.length(trimmed)))
+                })
+              }
+              let program =
+                list.filter(body, fn(line) {
+                  let trimmed = string.trim(line)
+                  trimmed != mode_line
+                  && !string.starts_with(trimmed, "// -> ")
+                  && !string.starts_with(trimmed, "// error:")
+                })
+                |> string.join("\n")
+              #(
+                index + 1,
+                table,
+                [
+                  Fence(
+                    line: fence_line(text, index),
+                    mode: mode,
+                    program: program,
+                    table: table,
+                    printed: record("// -> "),
+                    errors: record("// error:"),
+                  ),
+                  ..found,
+                ],
+              )
+            }
+            _ -> next
+          }
+        }
+      }
+    })
+  list.reverse(found)
+}
+
+/// The line of the guide the fence's opening ``` sits on, so a failure names the example.
+fn fence_line(text: String, segment_index: Int) -> Int {
+  let before =
+    string.split(text, "```")
+    |> list.take(segment_index)
+    |> string.join("```")
+  list.length(string.split(before, "\n")) - 1
+}
+
+pub fn every_fence_in_the_guide_runs_test() {
+  let assert Ok(text) = simplifile.read(guide)
+  let all = fences(text)
+  assert all != []
+  list.each(all, fn(fence) {
+    case fence.mode {
+      "run" -> run_fence(fence)
+      "eval" -> eval_fence(fence)
+      "elaborate" -> elaborate_fence(fence)
+      _ -> {
+        let message =
+          "guide line "
+          <> int.to_string(fence.line)
+          <> ": a fence must begin with `// run`, `// eval` or `// elaborate`"
+        panic as message
+      }
+    }
+  })
+}
+
+/// The stdout a fence produced, as the lines it printed.
+///
+/// The sandbox stores each write as one chunk, newest first. A program's own
+/// `perform StandardOut(text)` writes `text` verbatim, so newlines live inside a chunk;
+/// the CLI's own reports go through `system.stdout`, which is a line per chunk. Joining
+/// the chunks with a newline is therefore the line list both kinds of fence produce.
+fn output_lines(chunks: List(String)) -> List(String) {
+  let text = list.reverse(chunks) |> string.join("\n")
+  let lines = string.split(text, "\n")
+  case string.ends_with(text, "\n") {
+    True -> list.take(lines, list.length(lines) - 1)
+    False -> lines
+  }
+}
+
+fn fence_label(fence: Fence) -> String {
+  "guide line " <> int.to_string(fence.line)
+}
+
+/// Fail with a message that names the example, so a stale fence points at the fence.
+fn expect(condition: Bool, message: String) {
+  case condition {
+    True -> Nil
+    False -> panic as message
+  }
+}
+
+/// A fence must say what happened: either lines it printed, or a failure it reported.
+fn has_a_recorded_result(fence: Fence) {
+  expect(fence.printed != [] || fence.errors != [], fence_label(fence) <> ": the fence records no result")
+}
+
+fn report(fence: Fence, message: String, printed: List(String)) {
+  let haystack = message <> "\n" <> string.join(printed, "\n")
+  list.each(fence.errors, fn(needle) {
+    expect(
+      string.contains(haystack, needle),
+      fence_label(fence) <> ": the command reports no `" <> needle <> "`"
+    )
+  })
+}
+
+fn expect_printed(fence: Fence, printed: List(String)) {
+  expect(
+    printed == fence.printed,
+    fence_label(fence)
+    <> ": the command printed "
+    <> int.to_string(list.length(printed))
+    <> " lines, the fence records "
+    <> int.to_string(list.length(fence.printed))
+  )
+}
+
+fn expect_failed_as_recorded(fence: Fence) {
+  expect(fence.errors == [], fence_label(fence) <> ": a fence that records a failure must fail")
+}
+
+fn run_fence(fence: Fence) {
+  has_a_recorded_result(fence)
+  let assert #(sandbox.Returned(outcome), captured) =
+    run.execute(source.Code(fence.program), helpers.config)
+    |> sandbox.run(sandbox.sandbox())
+  let printed = output_lines(captured.stdout)
+  case outcome {
+    Ok(_) -> {
+      expect_failed_as_recorded(fence)
+      expect_printed(fence, printed)
+    }
+    Error(message) -> {
+      expect(
+        fence.errors != [],
+        fence_label(fence) <> ": the command failed but the fence records no error"
+      )
+      report(fence, message, printed)
+    }
+  }
+}
+
+fn eval_fence(fence: Fence) {
+  has_a_recorded_result(fence)
+  let assert #(sandbox.Returned(outcome), captured) =
+    eval.execute(source.Code(fence.program), helpers.config)
+    |> sandbox.run(sandbox.sandbox())
+  let printed = output_lines(captured.stdout)
+  case outcome {
+    Ok(_) -> {
+      expect_failed_as_recorded(fence)
+      expect_printed(fence, printed)
+    }
+    Error(message) -> {
+      expect(
+        fence.errors != [],
+        fence_label(fence) <> ": the command failed but the fence records no error"
+      )
+      report(fence, message, printed)
+    }
+  }
+}
+
+fn elaborate_fence(fence: Fence) {
+  has_a_recorded_result(fence)
+  expect(
+    fence.table != "",
+    fence_label(fence) <> ": an `elaborate` fence needs a json class table before it"
+  )
+  let assert #(sandbox.Returned(outcome), captured) =
+    elaborate.execute(
+      source.Code(fence.program),
+      source.Code(fence.table),
+      helpers.config,
+    )
+    |> sandbox.run(sandbox.sandbox())
+  let printed = output_lines(captured.stdout)
+  case outcome {
+    Ok(_) -> {
+      expect_failed_as_recorded(fence)
+      // The last line is the rewritten program as IR JSON; the fence records the
+      // selection lines that came before it.
+      expect(
+        list.take(printed, list.length(printed) - 1) == fence.printed,
+        fence_label(fence) <> ": the selection lines are not what the fence records"
+      )
+    }
+    Error(message) -> {
+      expect(
+        fence.errors != [],
+        fence_label(fence) <> ": the command failed but the fence records no error"
+      )
+      report(fence, message, printed)
+    }
+  }
+}

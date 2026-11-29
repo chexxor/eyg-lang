@@ -78,7 +78,7 @@ class-dictionary direction in `notes/classes-as-records.md`.
 - **A - do not reify.** Keep the row as the interface. Buy only the dictionary ergonomics
   from [record-merge](record-merge.md), and use nested `handle` for overrides.
 - **B - capability records as a library convention.** A record of plain functions passed
-  explicitly, which is what `guides/class-dictionaries.md` does now. No language change;
+  explicitly, which is what `guides/class_dictionaries.md` does now. No language change;
   the effects still go through `perform`, so the record is a naming convention, not the
   dispatch path.
 - **C - reify: a bulk `handle` over a record value.** Only worth doing after the row-level

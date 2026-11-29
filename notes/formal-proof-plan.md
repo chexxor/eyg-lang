@@ -864,7 +864,7 @@ for n in choose_iff_select elab_iff candidates_already_unique unify_needs_no_fue
 
 ## Guide programs, as checked literals — not built
 
-The plan asked for `Guide.lean`: the two programs from `guides/class-dictionaries.md` as
+The plan asked for `Guide.lean`: the two programs from `guides/class_dictionaries.md` as
 IR literals plus the class table as data, with their selection proved by `rfl`. They are
 cheap, and they are the one place the development touches a *literal* rather than a
 quantified variable, so a mismatch between the guide's prose and the encoding shows up as

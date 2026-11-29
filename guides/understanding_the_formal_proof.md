@@ -44,7 +44,7 @@ this page says so in as many words.
 Before any of the six questions can be answered, it helps to know what the pass is *for*.
 A class is an ordinary record type, an instance is an ordinary value of that record, and
 handing a dictionary to a function is ordinary application — that half is plain EYG and
-needs nothing new ([`guides/class-dictionaries.md`](../guides/class-dictionaries.md)):
+needs nothing new ([`guides/class_dictionaries.md`](../guides/class_dictionaries.md)):
 
 ```eyg
 // the class monoid(a) is the record type {empty: a, append: (a, a) -> a}
@@ -775,7 +775,7 @@ header is 16 + 13 + 0 + 11 + 4 + 8 + 4 + 8 + 24 = 88:
 | "The bridges: the rules and the functions are the same thing" | `:1576` | the `↔` between each relation and its function | 11 |
 | "Progress and preservation, stated as judgements" | `:1798` | the two provable halves, over `Elab` | 4 |
 | "Non-vacuity: literal witnesses" | `:1859` | a concrete input for which each relation fails, or holds | 8 |
-| "The guide's two programs, as literals" | `:1920` | the worked examples from `guides/class-dictionaries.md` as `Expr` values | 4 |
+| "The guide's two programs, as literals" | `:1920` | the worked examples from `guides/class_dictionaries.md` as `Expr` values | 4 |
 | "Group B - what `choose` can return" | `:2022` | the report shapes (thesis 2) and one-outcome-per-hole (thesis 3's progress half) | 8 |
 | "Group C: the rewrite pass (theses 5 and 6) and the naming index (thesis 7)" | `:2290` | shape/hygiene, fuel, the IR tree itself, and selection-by-fit | 24 |
 | "The audit block" | `:2968` | one `#print axioms` line per theorem | - |
@@ -1109,11 +1109,11 @@ Reason)`, and the witnesses hand Lean a specific one.
 ### The guide's two programs, as literals (4, block `:1920`)
 
 Two runs from
-[`guides/class-dictionaries.md`](../class-dictionaries.md) are written here as `Expr` values -
+[`guides/class_dictionaries.md`](../class_dictionaries.md) are written here as `Expr` values -
 the IR the pass actually consumes - together with the `FirstPass` data the base inference pass
-would have produced. The first is Example 1 (`class-dictionaries.md:103`), the dictionary in
+would have produced. The first is Example 1 (`class_dictionaries.md:287`), the dictionary in
 scope. The second is not Example 2; it is the published-instance run the same guide describes
-under "Instances the program does not have in scope" (`class-dictionaries.md:201`), where the
+under "Instances the program does not have in scope" (`class_dictionaries.md:352`), where the
 table entry carries a `content` id instead of a label, so the rewritten hole becomes a
 `Reference` node rather than a variable.
 
@@ -1253,8 +1253,8 @@ instance the program already has in scope, one hole. No hub and no network are i
 an in-scope instance is just a binding.
 
 Two documents are prerequisites for this section, and neither is on the three-file reading path
-above: [`guides/class-dictionaries.md`](../class-dictionaries.md) for the class table as data and
-the two instance kinds (Example 1 at `class-dictionaries.md:103`, the published-instance case at
+above: [`guides/class_dictionaries.md`](../class_dictionaries.md) for the class table as data and
+the two instance kinds (Example 1 at `class_dictionaries.md:287`, the published-instance case at
 `:201`), and
 [`class_/error.gleam`](../packages/gleam_analysis/src/eyg/analysis/class_/error.gleam) for the
 `Failure`/`Reason` vocabulary the reports below print.
@@ -1707,7 +1707,7 @@ grep -n '^## [1-7]\. ' notes/metatheory-class-dictionaries.md | cut -d: -f1   # 
 grep -nE ' {2,}\((WellFormed|Pin|Index|Specificity|Select|Fits|Elab)\b' notes/metatheory-class-dictionaries.md | cut -d: -f1 | tr '\n' ' '   # 88 104 120 124 129 153 160 — the rule labels "The seven rules, written out" copies, and the lines the Lean `Rules …` citations carry
 grep -n 'NotARecordRow, UnusedParameter' notes/metatheory-class-dictionaries.md | cut -d: -f1   # 92 — the (WellFormed) paragraph this page cites
 grep -n 'is the rule `candidates` adopted' notes/metatheory-class-dictionaries.md | cut -d: -f1   # 133 — the (Specificity) paragraph this page cites
-grep -nE '^## Example 1:|^### Instances the program does not have in scope' guides/class-dictionaries.md | cut -d: -f1 | tr '\n' ' '   # 103 201 — the two headings the "guide's two programs" section cites
+grep -nE '^## Example 1:|^### Instances the program does not have in scope' guides/class_dictionaries.md | cut -d: -f1 | tr '\n' ' '   # 287 352 — the two headings the "guide's two programs" section cites
 grep -n "The base system's own progress and preservation" notes/metatheory-class-dictionaries.md  # 381 — the start of the guide's 381-383 citation
 grep -n 'the row constrains the shape' notes/metatheory-class-dictionaries.md                      # 352 — the start of the guide's 352-353 citation
 grep -oE 'metatheory-class-dictionaries\.md:[0-9]+' guides/understanding_the_formal_proof.md | cut -d: -f2 | sort -u | tr '\n' ' '   # 104 120 124 129 133 153 160 171 187 222 240 297 323 332 352 381 88 92 — every line the guide cites in that note (the sort is lexical, which is why 88 and 92 land last); this set must equal the eighteen numbers the six greps above produce

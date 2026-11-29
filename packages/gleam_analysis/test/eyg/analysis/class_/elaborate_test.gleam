@@ -1023,7 +1023,7 @@ fn another_id() -> v1.Cid {
   )
 }
 
-/// The hole versions of the two programs in `guides/class-dictionaries.md`. The guide
+/// The hole versions of the two programs in `guides/class_dictionaries.md`. The guide
 /// is the user-facing document for this functionality and `eyg elaborate` runs these
 /// same sources, so the selections it claims are pinned here as well as printed there.
 pub fn the_guide_programs_select_as_documented_test() {

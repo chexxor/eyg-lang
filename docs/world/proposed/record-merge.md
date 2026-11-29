@@ -6,7 +6,7 @@ status: proposed
 verified_at: 2026-11-27
 verify: "eyg eval -c 'let p = {name: \"a\", age: 1} {age: 2, ..p}' | grep -q 'age: 2' && ! eyg eval -c 'let p = {name: \"a\"} {age: 2, ..p}' >/dev/null 2>&1 && ! grep -rq 'record_merge' packages/gleam_analysis/src spec/evaluation/builtins_suite.json"
 confidence: high
-sources: [guides/syntax.md, guides/builtins_reference.md, guides/class-dictionaries.md, packages/gleam_analysis/src/eyg/analysis/type_/isomorphic.gleam, packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam, packages/gleam_analysis/src/eyg/analysis/type_/binding/unify.gleam, packages/gleam_parser/src/eyg/parser/parser.gleam, packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam, packages/gleam_compiler/src/eyg/compiler/js.gleam, spec/evaluation/builtins_suite.json, notes/classes-as-records.md]
+sources: [guides/syntax.md, guides/builtins_reference.md, guides/class_dictionaries.md, packages/gleam_analysis/src/eyg/analysis/type_/isomorphic.gleam, packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam, packages/gleam_analysis/src/eyg/analysis/type_/binding/unify.gleam, packages/gleam_parser/src/eyg/parser/parser.gleam, packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam, packages/gleam_compiler/src/eyg/compiler/js.gleam, spec/evaluation/builtins_suite.json, notes/classes-as-records.md]
 supersedes: null
 superseded_by: null
 ---
@@ -18,7 +18,7 @@ decided. This page records the gap, what exists today, and what the change would
 
 ## Why
 
-A record of functions is how EYG spells a dictionary - `guides/class-dictionaries.md` and
+A record of functions is how EYG spells a dictionary - `guides/class_dictionaries.md` and
 `notes/classes-as-records.md` both pass one by hand. The recurring edit is "take the
 default dictionary, change two fields": a handler set, a test double, a config with
 defaults. Today that edit repeats every field of the base record, because `..` overwrites

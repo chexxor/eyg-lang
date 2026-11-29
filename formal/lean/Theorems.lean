@@ -1919,7 +1919,7 @@ theorem witness_not_elab_rejected {sels : List Selection} :
 
 /-! ### The guide's two programs, as literals
 
-`guides/class-dictionaries.md` walks two programs. They are written here as `Expr`
+`guides/class_dictionaries.md` walks two programs. They are written here as `Expr`
 literals - the IR the pass really eats - and the dictionary each one selects is checked
 by `rfl`. `chkEmpty` stands for the second pass, which reports nothing (obligation 9).
 -/
