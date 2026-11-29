@@ -3,7 +3,7 @@ id: surface-ir-bridge
 type: adr
 owner: delegate
 status: proposed
-verified_at: 2026-11-27
+verified_at: 2026-11-29
 verify: "! grep -q 'gleam_parser' formal/lean/Theorems.lean && grep -q 'No theorem connects source text to IR' formal/README.md && grep -q 'would be a \*parser\* theorem' guides/understanding_the_formal_proof.md"
 confidence: high
 sources: [formal/README.md, guides/understanding_the_formal_proof.md, formal/lean/Theorems.lean, packages/gleam_parser/src/eyg/parser/parser.gleam, spec/README.md, notes/formal-proof-plan.md, notes/metatheory-class-dictionaries.md]

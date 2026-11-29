@@ -1,0 +1,47 @@
+---
+id: guide.fence-gate
+type: entity
+owner: delegate
+status: current
+verified_at: 2026-11-29
+verify: 'G=guides/class_dictionaries.md; T=packages/gleam_cli/test/eyg/cli/guide_fences_test.gleam; test -f "$T" && [ "$(grep -cE "^.{3}eyg$" "$G")" = 19 ] && [ "$(grep -cE "^// (run|eval|check|elaborate)$" "$G")" = 19 ] && [ "$(grep -c "^// -> " "$G")" = 24 ] && [ "$(grep -c "^// error:" "$G")" = 6 ] && [ "$(grep -c "^// needs:" "$G")" = 7 ] && grep -q every_fence_in_the_guide_runs_test "$T" && grep -q guide_fences_test.gleam "$G" && grep -q "159 passed, no failures" "$G"'
+confidence: high
+sources: [guides/class_dictionaries.md, packages/gleam_cli/test/eyg/cli/guide_fences_test.gleam, README.md, guides/syntax.md]
+supersedes: null
+superseded_by: null
+---
+
+# guide.fence-gate
+
+Every `eyg` fence in `guides/class_dictionaries.md` is a complete program, and a test runs
+it. Measured 2026-11-29 on `modula`: the guide contains 19 `eyg` fences, each beginning with
+one of the mode lines `// run`, `// eval`, `// check` or `// elaborate`, and the fence records
+what the command actually did — 24 `// -> ` lines and 6 `// error:` lines. An `elaborate`
+fence also names the command that produced it in a `// needs:` line (7 of them).
+
+`packages/gleam_cli/test/eyg/cli/guide_fences_test.gleam` reads the guide, splits it into
+fences, and executes each one through the real CLI entry points: `eyg/cli/run.execute`,
+`eyg/cli/eval.execute`, `eyg/cli/check.execute`, or `eyg/cli/elaborate.execute` against the
+class table in the nearest preceding `json` fence. A fence with no mode line, a fence with no
+recorded result, a recorded output that differs from what the command printed, or a fence
+that fails without recording an error all fail the test.
+
+`gleam test --target javascript --runtime bun` in `packages/gleam_cli` prints
+`159 passed, no failures`, exit 0, at this revision.
+
+## Not this
+
+The gate proves that the outputs on the page are the outputs the commands produce. It says
+nothing about the Lean mirror: the guide's `elaborate` fences go through the Gleam pass, not
+the mirror. See [formal.corpus](formal.corpus.md) for the mirror comparison and
+[formal.mirror-coverage](formal.mirror-coverage.md) for what the mirror does not model.
+
+Reproduced 2026-11-29, drift-tested twice and restored:
+
+- changing a fence's recorded `// -> 7` to `// -> 8` printed
+  `guide line 103: the fence records 8 | 11,5 | 4,6 but the command printed 7 | 11,5 | 4,6`
+  and exited 1 with `158 passed, 1 failures`;
+- breaking a fence's type (rewriting `append: (a, b) ->` as `append: (a) ->`) printed
+  `guide line 74: the command failed but the fence records no error`, also exit 1.
+
+Both were restored; the suite is green again.

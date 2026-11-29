@@ -66,6 +66,10 @@ command's report really contains that needle. A fence with no mode line, or with
 recorded result, fails the gate. That is the point: nothing on this page can become
 "imagine this prints ...".
 
+At this revision `gleam test --target javascript --runtime bun` in `packages/gleam_cli`
+prints `159 passed, no failures` and exits 0, and that line is the whole gate: 19 fences,
+19 mode lines, 24 recorded outputs, 6 recorded errors, 7 `// needs:` lines.
+
 ## What is a class here
 
 EYG already has the pieces. A class is an ordinary **record type**, an instance is an
