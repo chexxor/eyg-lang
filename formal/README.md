@@ -153,7 +153,7 @@ file's own words quoted, is
    [`../packages/gleam_analysis/test/eyg/analysis/class_/corpus_harness.gleam`](../packages/gleam_analysis/test/eyg/analysis/class_/corpus_harness.gleam)
    runs the real pass over the same cases. `sh formal/lean/check_corpus.sh` compares the two tables.
    It is a gate of its own — it needs both toolchains, so `check.sh` does not call it — but
-   `check.sh:142` counts the theorems in `Driver.lean` (0) and scans it for the same forbidden
+   `check.sh:163` counts the theorems in `Driver.lean` (0) and scans it for the same forbidden
    patterns, so the driver cannot become a second proof file. Measured 2026-11-27:
 
    ```text
@@ -172,7 +172,10 @@ file's own words quoted, is
    [`../notes/mirror-seam-audit.md`](../notes/mirror-seam-audit.md), one line per finding with a
    disposition. `check.sh:132` counts those lines and fails while any finding is still `open`, and
    re-derives the register's summary line from the lines themselves. Measured 2026-11-27:
-   `audit findings (open / dispositioned)  0 / 9`.
+   `audit findings (open / dispositioned)  0 / 9`. The audit was calibrated before it was trusted:
+   two mutations were planted in a `git archive` scratch copy and both audit roles had to report
+   both, and `check.sh:153` fails if the transcripts of that seeded run, or the diff of what was
+   planted, are missing or name only one of the two mutations.
 
 ## Reading order
 
@@ -326,7 +329,7 @@ Rocq, Agda and Isabelle, is in
   where that name is declared (a citation that points at a section header naming the name is
   allowed, because the reading order cites headers). It folds a citation wrapped across two lines
   first, since a line-based grep would otherwise never see it. At this revision it prints
-  `OK citations: 266 name citations checked, 0 stale, 3059 lines / 88 theorems quoted by the notes and confirmed, 23 gate-script pointers landing on their @gate line, 20 coverage-boundary lines quoted verbatim by both reader documents`, and the `formal.proof-guide` claim runs it. It also re-reads the Lean counts the two notes quote in prose and frontmatter, because those went stale once and nothing else read them, and it compares the coverage-boundary block quoted in item 9 and in the guide against what `formal/lean/census.sh` prints right now, in both directions.
+  `OK citations: 266 name citations checked, 0 stale, 3059 lines / 88 theorems quoted by the notes and confirmed, 26 gate-script pointers landing on their @gate line, 20 coverage-boundary lines quoted verbatim by both reader documents`, and the `formal.proof-guide` claim runs it. It also re-reads the Lean counts the two notes quote in prose and frontmatter, because those went stale once and nothing else read them, and it compares the coverage-boundary block quoted in item 9 and in the guide against what `formal/lean/census.sh` prints right now, in both directions.
 - When a reader document points at a line **of a gate script** — the guide cites `check.sh:61` for the
   citation count and `check.sh:108` for the forbidden-pattern grep — the cited line must carry a
   trailing `# @gate <name>` mark, and every mark in `check.sh` and `census.sh` must be cited by some

@@ -1,0 +1,24 @@
+--- formal/lean/Theorems.lean	2026-11-29 19:23:56.421368629 -0600
++++ /tmp/audit-scratch-20261130/formal/lean/Theorems.lean	2026-11-29 22:11:10.189031231 -0600
+@@ -657,7 +657,7 @@
+   | i, Ty.union r => occursInRow i r
+   | i, Ty.rowExtend _ f r => occursIn i f || occursInRow i r
+   | i, Ty.effectExtend _ lift reply r => occursIn i lift || occursIn i reply || occursInRow i r
+-  | _, _ => false
++  | _, _ => true
+ where
+   occursInRow (i : Nat) (row : Poly) : Bool := match row with
+     | Ty.var _ j => i == j
+@@ -686,11 +686,11 @@
+ -- `Sum Unit IllFormed`.
+ def wellFormed (c : Class) : Sum Unit IllFormed :=
+   match c.dictionary with
++  | _ => .inr IllFormed.notARecordRow
+   | Ty.record _ =>
+     if !occursIn c.parameter c.dictionary then .inr IllFormed.unusedParameter
+     else if elemB (rowTailIndices c.dictionary []) c.parameter then .inr IllFormed.parameterIsRowTail
+     else .inl ()
+-  | _ => .inr IllFormed.notARecordRow
+ 
+ -- Mirrors `class_/elaborate.gleam#instantiate` - the class-parameter one, which is NOT
+ -- `binding.gleam#instantiate`: the parameter index becomes a known meta so the pass can read

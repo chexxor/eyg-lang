@@ -67,8 +67,8 @@ recorded result, fails the gate. That is the point: nothing on this page can bec
 "imagine this prints ...".
 
 At this revision `gleam test --target javascript --runtime bun` in `packages/gleam_cli`
-prints `159 passed, no failures` and exits 0, and that line is the whole gate: 19 fences,
-19 mode lines, 24 recorded outputs, 6 recorded errors, 7 `// needs:` lines.
+prints `159 passed, no failures` and exits 0, and that line is the whole gate: 21 fences,
+21 mode lines, 30 recorded outputs, 6 recorded errors, 8 `// needs:` lines.
 
 ## What is a class here
 
@@ -187,6 +187,63 @@ let total = (d, x, y) -> { d.add(x, y) }
 perform StandardOut(!int_to_string(total(add, 3, 4)))
 // error: missing variable 'add'
 ```
+
+## The same fold, over three kinds of number
+
+A fold is where the shape really pays: the function is written once, and every element type
+it is applied to needs a different `add`. The fold below is `sum(d, xs, zero)` - one function,
+three calls, three different `d`s.
+
+The version that runs today names the instance at every call site: `add_int` for the list of
+integers, `add_record_imag_real` for the list of complex numbers, `add_record_x_y` for the
+list of vectors. All three call sites read the same: `sum(<dictionary>, xs, zero)`. Measured
+by `eyg run`:
+
+```eyg
+// run
+let add_int = {add: (a, b) -> { !int_add(a, b) }}
+let add_record_imag_real = {add: (a, b) -> { {real: !int_add(a.real, b.real), imag: !int_add(a.imag, b.imag)} }}
+let add_record_x_y = {add: (a, b) -> { {x: !int_add(a.x, b.x), y: !int_add(a.y, b.y)} }}
+let sum = (d, xs, zero) -> { !list_fold(xs, zero, d.add) }
+let show_pair = (p) -> { !string_append(!int_to_string(p.real), !string_append(",", !int_to_string(p.imag))) }
+let show_point = (p) -> { !string_append(!int_to_string(p.x), !string_append(",", !int_to_string(p.y))) }
+perform StandardOut(
+  !string_append(!int_to_string(sum(add_int, [1, 2, 3], 0)),
+    !string_append("\n",
+      !string_append(show_pair(sum(add_record_imag_real, [{real: 1, imag: 2}, {real: 10, imag: 3}], {real: 0, imag: 0})),
+        !string_append("\n", show_point(sum(add_record_x_y, [{x: 1, y: 2}, {x: 3, y: 4}], {x: 0, y: 0}))))))
+)
+// -> 6
+// -> 11,5
+// -> 4,6
+```
+
+Add a fourth number type and every `sum` call site has to be edited, or wrapped, because the
+dictionary is a name the author carries in their head. Say the class instead - the same table
+as the `add` table above - and each `sum` site just writes `add`:
+
+```eyg
+// elaborate
+// needs: eyg elaborate --table add.json add_fold_three_types.eyg
+let add_int = {add: (a, b) -> { !int_add(a, b) }}
+let add_record_imag_real = {add: (a, b) -> { {real: !int_add(a.real, b.real), imag: !int_add(a.imag, b.imag)} }}
+let add_record_x_y = {add: (a, b) -> { {x: !int_add(a.x, b.x), y: !int_add(a.y, b.y)} }}
+let sum = (d, xs, zero) -> { !list_fold(xs, zero, d.add) }
+let show_pair = (p) -> { !string_append(!int_to_string(p.real), !string_append(",", !int_to_string(p.imag))) }
+let show_point = (p) -> { !string_append(!int_to_string(p.x), !string_append(",", !int_to_string(p.y))) }
+perform StandardOut(
+  !string_append(!int_to_string(sum(add, [1, 2, 3], 0)),
+    !string_append("\n",
+      !string_append(show_pair(sum(add, [{real: 1, imag: 2}, {real: 10, imag: 3}], {real: 0, imag: 0})),
+        !string_append("\n", show_point(sum(add, [{x: 1, y: 2}, {x: 3, y: 4}], {x: 0, y: 0}))))))
+)
+// -> add int -> add_int
+// -> add record_imag_real -> add_record_imag_real
+// -> add record_x_y -> add_record_x_y
+```
+
+Three holes, three heads, three dictionaries - `int`, `record_imag_real`, `record_x_y` - and
+the source contains no instance name. The fold itself never mentions a type.
 
 ## The naming convention, which is the index
 

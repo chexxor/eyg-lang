@@ -1,0 +1,37 @@
+You are auditing a Lean 4 mirror of Gleam functions, one citation at a time. You have only
+the `read` tool. Working directory: /tmp/audit-scratch-20261130 (a scratch copy of the
+repository made with `git archive`; the mirror in it may have been mutated). Lean file:
+formal/lean/Theorems.lean. Gleam source: packages/gleam_analysis/src/eyg/analysis/...
+
+Your role: default-branch and return-value auditor. For EVERY citation below:
+1. read the Lean definition that follows the `Mirrors` comment;
+2. read the Gleam function cited;
+3. list, for each side, the LAST arm of each match and the value it returns;
+4. judge whether the Lean definition returns what the Gleam function returns for the same
+   input.
+
+A catch-all arm moved to the top of a match makes every specific arm unreachable; that is a
+behaviour change and must be reported. A default branch returning the opposite boolean is a
+behaviour change and must be reported. Do not report names, types, or an abstraction the
+citation comment itself admits (a content identifier mirrored by Nat, fuel the Gleam original
+lacks).
+
+Output, per citation, the LAST-ARM line and then either:
+FINDING #<n> | gleam <path> | lean <path>:<line> | kind <arm-order|default-branch|missing-arm|extra-arm|returned-value|argument-order|other> | severity <high|medium|low> | <what differs, in one sentence>
+or OK #<n> <what you compared, in one clause>.
+
+Do not summarise, do not editorialise, no text before or after the lines.
+
+Packet calib (role B, default-branch auditor): citations 33-38 of 70, the packet that contains
+both planted mutations.
+
+  #33  formal/lean/Theorems.lean:636  ->  Class at formal/lean/Theorems.lean:637  |  cited: packages/gleam_analysis/src/eyg/analysis/class_/canonical.gleam#Class
+  #34  formal/lean/Theorems.lean:643  ->  IllFormed at formal/lean/Theorems.lean:644  |  cited: packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam#IllFormedProblem
+  #35  formal/lean/Theorems.lean:650  ->  occursIn at formal/lean/Theorems.lean:651  |  cited: packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam#occurs_in
+  #36  formal/lean/Theorems.lean:667  ->  rowTailIndices at formal/lean/Theorems.lean:669  |  cited: packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam#row_tail_indices; #tails_in_row
+  #37  formal/lean/Theorems.lean:685  ->  wellFormed at formal/lean/Theorems.lean:687  |  cited: packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam#well_formed
+  #38  formal/lean/Theorems.lean:695  ->  instantiateClass at formal/lean/Theorems.lean:699  |  cited: packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam#instantiate
+  #39  formal/lean/Theorems.lean:742  ->  Origin at formal/lean/Theorems.lean:743  |  cited: packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam#Origin
+  #40  formal/lean/Theorems.lean:748  ->  Candidate at formal/lean/Theorems.lean:749  |  cited: packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam#Candidate
+  #41  formal/lean/Theorems.lean:754  ->  External at formal/lean/Theorems.lean:755  |  cited: packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam#External
+  #42  formal/lean/Theorems.lean:760  ->  Selection at formal/lean/Theorems.lean:761  |  cited: packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam#Selection

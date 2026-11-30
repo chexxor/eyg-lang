@@ -24,12 +24,27 @@ header of `formal/lean/Theorems.lean`.
 
 ## Calibration: does the auditor find a planted divergence?
 
-Scratch copy made with `git archive` of HEAD `4b04ffe` at `/tmp/audit-scratch`, with two
-mutations planted in the mirror: `well_formed`'s catch-all arm moved before the `Record`
-arm, and `occurs_in`'s default branch flipped from `False` to `True`. Both were reported,
+The calibration is stored, not remembered. Under
+`formal/lean/audit/calibration/` (tracked, so a clone can read it; a working copy of the
+same files also sits in `.ai-work/understanding-the-formal-proof/audit/calibration/`):
+
+- `mutation.diff` - the exact two mutations planted in the mirror;
+- `calib-prompt-A.txt`, `calib-prompt-B.txt` - the prompts, verbatim;
+- `calib-A.txt`, `calib-B.txt` - each run's header (model id, prompt path, pi session id,
+  date, scratch path, HEAD sha, the command line) followed by the run's stdout.
+
+`formal/lean/check.sh` re-checks that those four files exist and that each transcript
+reports both planted citations (`#35` and `#37`); delete one transcript and the gate goes
+red. That is what makes "recall 2/2" inspectable rather than asserted.
+
+Run: HEAD `051c446`, scratch copy made with `git archive HEAD | tar -x -C
+/tmp/audit-scratch-20261130`. Two mutations planted: `well_formed`'s catch-all arm moved
+before the `Record` arm (citation #37, arm-order), and `occurs_in`'s default branch flipped
+from `false` to `true` (citation #35, default-branch). Both were reported by both roles,
 each with its citation id and a line pair: recall 2/2. One model was available
 (`strata/qwen3.8-flash-next-q2_0`), so independence came from two roles with no shared
-history, not from two models:
+history, not from two models - each ran as its own `pi --session-id` session with no prior
+context:
 
 - role A, divergence-hunter: compares the arm order of each mirrored function, packets `A1..A10`.
 - role B, obligation-auditor: asks whether a divergence is stated by an obligation or by the

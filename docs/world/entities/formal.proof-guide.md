@@ -19,6 +19,13 @@ memory. This claim is the freshness gate on that route: the counts printed in th
 the counts `formal/lean/Theorems.lean` currently holds, and the guide is reachable from the
 front door.
 
+Promoted from `suspect` to `current` by the page owner (the delegate) on 2026-11-30 at HEAD
+`051c446`: the status was set `suspect` while the guide's line citations into
+`guides/class_dictionaries.md` and `formal/README.md`'s gate-pointer count were stale; those were
+fixed, this claim's `verify` was re-run and reported `1 claim(s) checked, 0 failed`, and the map
+now prints `suspect right now: none`. `world_verify.mjs` only writes `verified_at`; promotion is
+the owner's action, and this sentence is that action's record.
+
 Measured 2026-11-25 on `modula`: `formal/README.md` quotes `check.sh`'s output verbatim, the
 guide's five name families partition the theorem set exactly, the six judgement relations and
 their six `Rules …:NNN (RuleName)` citations are present, and `README.md`,

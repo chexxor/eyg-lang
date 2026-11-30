@@ -131,6 +131,27 @@ declared=$(grep -oE 'Open findings: [0-9]+ of [0-9]+' "$audit" | head -1 | sed '
 [ "$open" = "0" ] || fail "$open of $findings audit findings have no disposition: grep 'open' in notes/mirror-seam-audit.md"
 say "audit findings (open / dispositioned)" "$open / $((findings - open))"   # @gate findings-open
 
+# --- the audit calibration: the audit was only trusted because a seeded mutation was
+# caught first. Two mutations were planted in a scratch copy made by `git archive`, and
+# both audit roles had to report both of them. The evidence is in the repository, not in a
+# session's scratch directory: the planted diff, the two prompts and the transcript of each
+# run. If any of them is missing, or a transcript names only one of the two mutations, the
+# "recall 2/2" the register claims is unevidenced and the gate fails.
+calib=$here/audit/calibration
+for f in mutation.diff calib-prompt-A.txt calib-prompt-B.txt calib-A.txt calib-B.txt; do
+  [ -f "$calib/$f" ] || fail "audit calibration evidence missing: $calib/$f"
+done
+for f in calib-A.txt calib-B.txt; do
+  for n in 35 37; do
+    grep -q "FINDING #${n} " "$calib/$f" \
+      || fail "$calib/$f does not report planted mutation #$n: the seeded-mutation run must name both"
+  done
+  grep -q '^recall: *2 of 2' "$calib/$f" || fail "$calib/$f has no recall line of the form 'recall: 2 of 2'"
+done
+planted=$(grep -c '^[-+]  | ' "$calib/mutation.diff" || true)
+[ "${planted:-0}" = "4" ] || fail "$calib/mutation.diff has $planted changed arm lines, expected 4 (two mutations, one removal and one addition each)"
+say "calibration transcripts / planted mutations / recall" "2 / 2 / 2 of 2"   # @gate calibration-evidence
+
 # --- the corpus driver: a checker, not a proof. Theorems live in exactly one file, so
 # Driver.lean must carry none, and it is held to the same discipline as Theorems.lean.
 [ -f Driver.lean ] || fail "Driver.lean is missing (the corpus gate needs it)"

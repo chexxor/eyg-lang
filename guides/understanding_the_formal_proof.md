@@ -1112,9 +1112,9 @@ Two runs from
 [`guides/class_dictionaries.md`](../class_dictionaries.md) are written here as `Expr` values -
 the IR the pass actually consumes - together with the `FirstPass` data the base inference pass
 would have produced. The first is the fence under `Example 1: one call site, behaviour chosen
-by type` (`class_dictionaries.md:318`), the dictionary in scope. The second is not Example 2; it
+by type` (`class_dictionaries.md:375`), the dictionary in scope. The second is not Example 2; it
 is the published-instance run the same guide describes under `Instances the program does not
-have in scope` (`class_dictionaries.md:384`), where the
+have in scope` (`class_dictionaries.md:441`), where the
 table entry carries a `content` id instead of a label, so the rewritten hole becomes a
 `Reference` node rather than a variable.
 
@@ -1256,8 +1256,8 @@ an in-scope instance is just a binding.
 Two documents are prerequisites for this section, and neither is on the three-file reading path
 above: [`guides/class_dictionaries.md`](../class_dictionaries.md) for the class table as data and
 the two instance kinds (`Example 1: one call site, behaviour chosen by type` at
-`class_dictionaries.md:318`, `Instances the program does not have in scope` at
-`class_dictionaries.md:384`), and
+`class_dictionaries.md:375`, `Instances the program does not have in scope` at
+`class_dictionaries.md:441`), and
 [`class_/error.gleam`](../packages/gleam_analysis/src/eyg/analysis/class_/error.gleam) for the
 `Failure`/`Reason` vocabulary the reports below print.
 
@@ -1581,7 +1581,7 @@ that `contextual` produced for it.
   and calls `class_/elaborate.gleam#elaborate` — the pass as it ships.
 - [`formal/lean/Driver.lean`](../formal/lean/Driver.lean) reads the same text into the mirror's
   `Expr`, `Class`, `Refs`, `FirstPass` and `Check` and calls the mirror's `elaborate`. It is a
-  checker, not a proof: it declares no theorems, and `check.sh:142` counts them to make sure of it.
+  checker, not a proof: it declares no theorems, and `check.sh:163` counts them to make sure of it.
 
 Both print one normalised line per case:
 
@@ -1641,7 +1641,11 @@ one asking whether each divergence is already stated. Every finding they produce
 carries a disposition: `fixed`, `new obligation`, `covered by a corpus case` or
 `not-an-issue`. `check.sh:132` counts the finding lines and the `open` ones and fails while
 any finding has no disposition; it also re-derives the register's own summary line from the
-lines, so the register cannot report a count it does not have. Nine findings, 0 open, measured
+lines, so the register cannot report a count it does not have. Before the register can be
+trusted at all, the auditor has to prove it can see a planted divergence: two mutations were
+seeded in a scratch copy and both roles had to report both, and `check.sh:153` fails if the
+transcript of that seeded run or the planted diff is missing, or if a transcript names only one
+of the two mutations. Nine findings, 0 open, measured
 2026-11-27:
 
 ```sh
@@ -1690,7 +1694,7 @@ awk '/^theorem /{ if (NR<1134) a++; else if (NR<1273) b++; else if (NR<1463) c++
 grep -nE '^theorem (wellFormed_iff|pin_iff|fits_iff|index_iff_candidates|candidates_already_unique|choose_iff_select|elab_iff)\b' formal/lean/Theorems.lean   # 1587, 1609, 1622, 1649, 1669, 1681, 1772
 grep -nE '^theorem (candidates_eq|t2_missing_shape|rewrite_pos)\b' formal/lean/Theorems.lean   # 1307, 2090, 2528
 grep -n ':= rfl' formal/lean/Theorems.lean    # 1311, 1795, 2283, 2288 — four lines, three of them theorems
-sh formal/lean/check_citations.sh               # 266 `name` :NNNN citations in this page, formal/README.md and notes/formal-proof-plan.md, 0 stale; the 23 pointers those three documents make into the gate scripts (`check.sh:61`, `check.sh:108`, `check.sh:132`, `check.sh:142`, `check_corpus.sh:51`, `check_corpus.sh:101`, `check_corpus.sh:125`, `census.sh:47`, `census.sh:48`) landing on a line marked `# @gate`, and every `# @gate` mark being cited by at least one of the three documents; the Lean counts the two notes quote (3059 lines, 88 theorems) confirmed against the file; and the 20 coverage-boundary lines of "The coverage boundary, printed by the gate" compared line-for-line with `sh formal/lean/census.sh`
+sh formal/lean/check_citations.sh               # 266 `name` :NNNN citations in this page, formal/README.md and notes/formal-proof-plan.md, 0 stale; the 26 pointers those three documents make into the gate scripts (`check.sh:61`, `check.sh:108`, `check.sh:132`, `check.sh:153`, `check.sh:163`, `check_corpus.sh:51`, `check_corpus.sh:101`, `check_corpus.sh:125`, `census.sh:47`, `census.sh:48`) landing on a line marked `# @gate`, and every `# @gate` mark being cited by at least one of the three documents; the Lean counts the two notes quote (3059 lines, 88 theorems) confirmed against the file; and the 20 coverage-boundary lines of "The coverage boundary, printed by the gate" compared line-for-line with `sh formal/lean/census.sh`
 
 # the audit register ("The audit register: a finding is only finished when it is dispositioned")
 awk -F'|' '/^- `#[0-9]+ \|/ {n++; d=$4; gsub(/^[[:space:]]+|[[:space:]]+$/,"",d); if (d=="open") o++} END{print n" findings, "o+0" open"}' notes/mirror-seam-audit.md   # 9 findings, 0 open
