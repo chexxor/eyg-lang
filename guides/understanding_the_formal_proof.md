@@ -1111,9 +1111,10 @@ Reason)`, and the witnesses hand Lean a specific one.
 Two runs from
 [`guides/class_dictionaries.md`](../class_dictionaries.md) are written here as `Expr` values -
 the IR the pass actually consumes - together with the `FirstPass` data the base inference pass
-would have produced. The first is Example 1 (`class_dictionaries.md:289`), the dictionary in
-scope. The second is not Example 2; it is the published-instance run the same guide describes
-under "Instances the program does not have in scope" (`class_dictionaries.md:354`), where the
+would have produced. The first is the fence under `Example 1: one call site, behaviour chosen
+by type` (`class_dictionaries.md:318`), the dictionary in scope. The second is not Example 2; it
+is the published-instance run the same guide describes under `Instances the program does not
+have in scope` (`class_dictionaries.md:384`), where the
 table entry carries a `content` id instead of a label, so the rewritten hole becomes a
 `Reference` node rather than a variable.
 
@@ -1254,8 +1255,9 @@ an in-scope instance is just a binding.
 
 Two documents are prerequisites for this section, and neither is on the three-file reading path
 above: [`guides/class_dictionaries.md`](../class_dictionaries.md) for the class table as data and
-the two instance kinds (Example 1 at `class_dictionaries.md:289`, the published-instance case at
-`:201`), and
+the two instance kinds (`Example 1: one call site, behaviour chosen by type` at
+`class_dictionaries.md:318`, `Instances the program does not have in scope` at
+`class_dictionaries.md:384`), and
 [`class_/error.gleam`](../packages/gleam_analysis/src/eyg/analysis/class_/error.gleam) for the
 `Failure`/`Reason` vocabulary the reports below print.
 

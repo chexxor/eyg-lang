@@ -3,7 +3,7 @@ id: formal.audit-register
 type: entity
 owner: delegate
 status: current
-verified_at: 2026-11-29
+verified_at: 2026-11-30
 verify: 'A=notes/mirror-seam-audit.md; [ "$(grep -cE "^[^#]*#[0-9]+ \| [a-z-]+ \| [a-z]+ \| (not-an-issue|new obligation|fixed|open) \|" "$A")" = 9 ] && grep -qE "^Open findings: 0 of 9" "$A" && grep -q @gate findings-open formal/lean/check.sh && grep -q "audit findings (open / dispositioned)" guides/understanding_the_formal_proof.md && grep -q "audit findings (open / dispositioned)" formal/README.md'
 confidence: high
 sources: [notes/mirror-seam-audit.md, formal/lean/check.sh, formal/lean/Theorems.lean, guides/understanding_the_formal_proof.md, formal/README.md]

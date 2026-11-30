@@ -3,7 +3,7 @@ id: formal.lean-proof
 type: entity
 owner: delegate
 status: current
-verified_at: 2026-11-29
+verified_at: 2026-11-30
 verify: "sh formal/lean/check.sh | tail -1 | grep -qx 'OK formal/lean: 88 theorems, 88 #print axioms lines, 70 citation lines, 0 sorry/axiom/variable/native_decide/trust, 0 sorryAx'"
 confidence: high
 sources: [formal/lean/Theorems.lean, formal/lean/check.sh, formal/lean/census.sh, formal/lean/lean-toolchain, notes/formal-proof-plan.md]

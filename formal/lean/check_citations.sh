@@ -117,6 +117,41 @@ if [ -s "$badpoint" ]; then
 fi
 rm -f "$badpoint"
 
+# Citations into the class-dictionary guide. That guide is prose rewritten more often than the
+# Lean file, so a line number into it is the least stable thing the reader documents quote. The
+# rule: every `class_dictionaries.md:NNN` citation must point at a section header in the guide,
+# and the sentence carrying it must name that header. A citation that lands mid-paragraph is a
+# line the guide can move without anyone noticing, which is exactly what this gate refuses.
+guide=guides/class_dictionaries.md
+badguide=$(for f in $docs; do fold "$f"; done | awk -v guide="$guide" '
+  BEGIN { while ((getline g < guide) > 0) { n++; head[n] = g } close(guide) }
+  { buf = buf $0 " " }
+  END {
+    tag = "class_dictionaries.md:"
+    pos = 1
+    while ((r = index(substr(buf, pos), tag)) > 0) {
+      start = pos + r - 1
+      rest = substr(buf, start + length(tag))
+      m = 0
+      while (m < length(rest) && substr(rest, m + 1, 1) >= "0" && substr(rest, m + 1, 1) <= "9") m++
+      ln = substr(rest, 1, m) + 0
+      pre = substr(buf, (start > 400 ? start - 400 : 1), 400)
+      if (head[ln] == "") print "class_dictionaries.md:" ln " cites a line the guide does not have"
+      else if (head[ln] !~ /^#/) print "class_dictionaries.md:" ln " (" head[ln] ") is not a section header"
+      else {
+        t = head[ln]; sub(/^#+ /, "", t)
+        if (index(pre, t) == 0) print "class_dictionaries.md:" ln " is the header \"" t "\" but the citing sentence does not name it"
+      }
+      pos = start + length(tag) + m
+    }
+  }')
+if [ -n "$badguide" ]; then
+  printf '%s\n' "$badguide"
+  echo "STALE: a line citation into guides/class_dictionaries.md no longer lands on the section it names"
+  exit 1
+fi
+guide_cites=$(for f in $docs; do fold "$f"; done | grep -ohE 'class_dictionaries\.md:[0-9]+' | grep -c . || true)
+
 # the corpus gate's two output lines, quoted by the reader documents, must be what the gate
 # actually prints right now. A fixture added or removed changes the count, and the page must change
 # with it.
@@ -171,4 +206,4 @@ if [ -n "$bad" ]; then
   echo "STALE: $(printf '%s\n' "$bad" | grep -c .) of $checked name citations point at the wrong line"
   exit 1
 fi
-echo "OK citations: $checked name citations checked, 0 stale, $live_lines lines / $live_theorems theorems quoted by the notes and confirmed, $pointer_count gate-script pointers landing on their @gate line, $census_lines coverage-boundary lines quoted verbatim by both reader documents, 2 corpus output lines quoted verbatim by both reader documents"
+echo "OK citations: $checked name citations checked, 0 stale, $live_lines lines / $live_theorems theorems quoted by the notes and confirmed, $pointer_count gate-script pointers landing on their @gate line, $guide_cites guide line citations anchored to a named section header, $census_lines coverage-boundary lines quoted verbatim by both reader documents, 2 corpus output lines quoted verbatim by both reader documents"

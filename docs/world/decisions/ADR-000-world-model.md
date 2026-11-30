@@ -3,7 +3,7 @@ id: ADR-000-world-model
 type: adr
 owner: human
 status: accepted
-verified_at: 2026-11-29
+verified_at: 2026-11-30
 verify: "test -d docs/world/entities && test -f .pi/settings.json"
 confidence: high
 sources: [docs/world/00-map.md, docs/world/invariants.md, .pi/settings.json]
@@ -42,5 +42,5 @@ registers the `world_model` tool, so the layout is loaded instead of rediscovere
 + The map is in front of the agent on every start; a claim that no longer holds fails
   `verify` instead of misleading the next session.
 + Upgrading the package is one path edit, not a re-copy.
-- The gate depends on a sibling checkout at `../pi-eyg-expressions/pi-simple-world-model`;
+- The gate depends on a sibling checkout at `../pi-eyg-codemode/pi-simple-world-model`;
   a clone without it loads no world model, and `invariant.world-model.project-local` fails.

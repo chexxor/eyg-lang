@@ -18,10 +18,11 @@ from `docs/world/`, and `action=verify` to run that claim's command; act only wh
 To check or repair the model:
 
 - gate (lint, index freshness, every claim): `pi --world-model-check`
-- lint only: `node ../pi-eyg-expressions/pi-simple-world-model/bin/world_lint.mjs`
-- regenerate the index: `node ../pi-eyg-expressions/pi-simple-world-model/bin/world_map.mjs`
+- lint only: `node ../pi-eyg-codemode/pi-simple-world-model/bin/world_lint.mjs`
+- regenerate the index: `node ../pi-eyg-codemode/pi-simple-world-model/bin/world_map.mjs`
 
-The package lives in a sibling checkout, `~/Git/pi-eyg-expressions/pi-simple-world-model`.
+The package lives in a sibling checkout, `~/Git/pi-eyg-codemode/pi-simple-world-model` (the
+workspace formerly named `pi-eyg-expressions`).
 The map's generated footer names `npm run world`, `world:lint` and `world:map`: this
 repository has no root `package.json`, so those are the package's commands, not ours; the
 commands above are the real ones. A change that makes a claim false updates that claim's

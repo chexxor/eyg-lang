@@ -194,7 +194,9 @@ For class `c` used at a type whose head constructor is `h`, the candidate is nam
 `c_h`. Heads are `int`, `string`, `binary`, `list`, `fun`, `promise`, `record` and `union`
 (the last two suffixed with the class' labels), and `any` for a type with no other head -
 so `c_any` is a class' blanket entry, one dictionary for every type the class has no exact
-entry for. See `head_of` in
+entry for. In the mirror the same nine cases are `intHead`, `stringHead`, `binaryHead`, `listHead`,
+`funHead`, `promiseHead`, `recordHead`, `unionHead` and `openHead` (`Theorems.lean:329`);
+`any` is `openHead`, the fall-through in `head_of` for a type whose head is none of the seven. See `head_of` in
 `packages/gleam_analysis/src/eyg/analysis/class_/canonical.gleam` and `head_name` in
 `elaborate.gleam`; the names, including `promise` (a type carrying an effect row - what
 `perform` gives you) and the sorted label order, are pinned by `head_naming_test`.
@@ -501,6 +503,16 @@ answering a question it cannot ask.
 `packages/gleam_analysis/src/eyg/analysis/type_/binding/debug.gleam` are what a CLI would
 print; `dictionary_reasons_test` and `the_class_pass_reasons_are_honest_test` pin these
 strings.
+
+Two vocabularies name the same events, and they are not the same type. The table below is
+`type_/binding/error.gleam#Reason`, the type error the second inference pass reports. The
+class pass's own outcome is `class_/elaborate.gleam#Failure`, and the corpus line printed by
+`check_corpus.sh` names those constructors in lower case: `missing` is the `Failure` for a
+hole with no candidate, whose *reason* is `MissingDictionary`; `ambiguous`,
+`class_ill_formed`, `class_mismatch`, `not_a_member` and `undetermined` likewise; `unresolved`
+means the rewritten program still fails to type-check; `ok` means a rewrite was accepted. The
+mirror adds two constructors the Gleam pass does not have, `stuck` and `malformed` (obligations
+3 and 1).
 
 | reason | message | hint |
 | --- | --- | --- |
