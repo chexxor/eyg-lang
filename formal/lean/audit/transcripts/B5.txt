@@ -1,0 +1,7 @@
+OBL #29 NOT COVERED | kind other | severity low | the same-tail branch's `io.println("same tails")` side effect is dropped by the mirror, and neither the comment nor any obligation mentions that the mirror is silent where Gleam prints
+OBL #30 NOT COVERED | kind other | severity low | the same-tail branch's `io.println("same effect tails")` side effect is dropped by the mirror, and neither the comment nor any obligation mentions that the mirror is silent where Gleam prints
+OBL #31 covered | obligation 3 | the unbounded tail-recursive `do_unify` is given a fuel, and fuel exhaustion inside a row/effect rewrite surfaces as `stuck` then `outOfFuel` instead of a Gleam `Result`
+OBL #32 covered | obligation 3 | the mirror threads a fuel into both `doUnifyF` and the `resolveF` re-resolution of the two reported vars, which the Gleam version runs without any fuel
+OBL #33 covered | obligation 7 | the class' `parameter: Int` becomes `Nat` and `dictionary: binding.Poly` becomes the single `Ty` type (obligation 5)
+OBL #34 covered | comment | the three constructors are exactly `NotARecordRow`/`UnusedParameter`/`ParameterIsRowTail`, so no arm is added or dropped
+OBL #35 covered | obligations 5, 7 | the Int index is mirrored by `Nat`, `Poly` by `Ty`, and the `_ -> False` catch-all exists on both sides

@@ -1,0 +1,7 @@
+OBL #57 covered | source obligation 9 | `Check.errorsOf` stands as an uninterpreted function for the second `j.check_with_references`/`j.all_errors` pass, which the mirror does not model
+OBL #58 NOT COVERED | kind representation | severity medium | the node's outcome is an `Option Reason` whose `some` carries the error reason, i.e. `some` = Gleam's `Error(error.MissingVariable(name))`, while obligation 5 fixes `Ok` = `inl`/success and reserves `Option` only for `Result(x, Nil)`
+OBL #59 covered | source comment | the fold carries a running counter and appends each hole's index in walk order, with `Nat` standing for the Gleam `Int` index (obligation 7) and `Option` for `Result(_, Nil)` (obligation 5)
+OBL #60 covered | source obligation 3 | `solveWalk` threads a `unifyFuel` the Gleam fold has no parameter for, and its monotonicity is proved so extra fuel cannot change the answer
+OBL #61 covered | source obligation 5 | Gleam's `Result(picked, failures)` is mirrored by `Sum` with `inl` = `Ok` and `inr` = `Error`, and the `Walk` accumulator keeps the store the Gleam fold drops
+OBL #62 covered | source obligation 3 | `solve` takes a `unifyFuel` argument that the Gleam `solve` does not have, bounded by proved fuel monotonicity rather than a proved bound
+OBL #63 covered | source obligation 9 | the second inference pass is not mirrored, it is supplied as the `Check` oracle applied to the rewritten `Expr`, with `FirstPass.tree`/`FirstPass.original` being the already-flattened `nodes` lists (obligation 11)

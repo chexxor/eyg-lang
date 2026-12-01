@@ -1,0 +1,7 @@
+OBL #15 covered | source obligation 4 | `dictSize` is `List.length` of the association list standing for the Gleam `Dict`, the distinct-key guarantee making it equal to `dict.size`
+OBL #16 covered | source obligation 5 | the fresh monotype is `Ty.var false (dictSize s)` where Gleam's `Mono` Var carries no flag at all, the index being a `Nat` for an `Int` (obligation 7)
+OBL #17 covered | source comment | the chase through `Bound` bindings is fuel-bounded and a missing key returns the type unchanged instead of panicking at the `let assert` (obligation 6)
+OBL #18 covered | source comment | the `subs` dict is a `Nat`-keyed association list mirroring the dictionary, `Result(Mono, Nil)` from `dict.get` mirrored by `Option` (obligation 5)
+OBL #19 covered | source obligation 5 | the trailing catch-all reproduces Gleam's explicit `Integer`/`Binary`/`String`/`Empty`/`Never` identity arms, and the poly/mono Var tuple is carried as the `var` flag of one shared `Ty`
+OBL #20 covered | source comment | `instantiate` is `do_inst` with an empty substitution list, returning only the mono and the store, with `doInst` re-evaluated (pure, so unchanged) to project both
+OBL #21 covered | source comment | the nine `Head` constructors correspond one-to-one, differing only in names and in the derived `DecidableEq`/`Repr`

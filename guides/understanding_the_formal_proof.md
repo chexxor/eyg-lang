@@ -414,7 +414,7 @@ build directory was already warm; a cold build (after clearing `LEAN_CACHE_DIR`)
 150–240 s ([`notes/formal-proof-plan.md`](../notes/formal-proof-plan.md)). Lean was chosen over
 Rocq, Agda and Isabelle for a practical reason rather than a logical one: the pass is written in
 a style that ports to plain Lean 4 with no library at all, and the comparison itself is in the
-same note. The file is 3124 lines and holds 90 `def`s, 22 `inductive` declarations and 92 `theorem`s
+same note. The file is 3125 lines and holds 90 `def`s, 22 `inductive` declarations and 92 `theorem`s
 (`wc -l < Theorems.lean`, `grep -c '^def '`, `grep -c '^inductive '`, `grep -c '^theorem '`).
 It depends on nothing: the header says "plain Lean 4 (no mathlib)"
 ([`Theorems.lean:4`](../formal/lean/Theorems.lean)), and `grep -c '^require' lakefile.lean`

@@ -1,0 +1,7 @@
+OBL #1 covered | source comment | Lean's built-in `compare` is used verbatim for `string.compare` on `String`, with no default branch or bound the Gleam function lacks
+OBL #2 covered | source comment | Gleam's structural `==` on `String` is represented by Lean's `String.beq`, spelled out in the citation's own comment
+OBL #3 covered | source comment | the inline `(== name)` predicate is lifted to a generic `[BEq α]` argument with the argument order flipped, stated as mirroring `list#any (== name)`
+OBL #4 covered | source 5 | Gleam's `filter_map` returning `Result(b, Nil)` is mirrored as `Option β`, the `Error(Nil)` arm becoming `none`
+OBL #5 covered | source 5 | `list.find`'s `Result(a, Nil)` is mirrored as `Option α`, so the `Error(Nil)` case is `none` rather than an inr
+OBL #6 covered | source comment | the catch-all `_, _ => none` arm is the length-mismatch `Error(Nil)`, and `Option` stands for `Result(_, Nil)`, both stated in the comment itself
+OBL #7 covered | source comment | the three-arm match is written out identically (`[] => ""`, `[only] => only`, `first :: rest`), no extra default where Gleam has none

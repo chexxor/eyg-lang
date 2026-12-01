@@ -1,0 +1,14 @@
+ARMS #8 gleam: True -> seen; False -> list.append(seen, [candidate]) | lean: if elemB seen c then seen else seen ++ [c]
+OK #8 both are left folds over the list with `[]` as the accumulator, `elemB` being the mirror's own `list#any (== candidate)` (Theorems.lean:153), and the two branches return the same values in the same order
+ARMS #9 gleam: Var(key: var); Fun(Type,Type,Type); Binary; Integer; String; List(Type); Record(Type); Union(Type); Empty; RowExtend(String,Type,Type); EffectExtend(String,#(Type,Type),Type); Never; Promise(Type) | lean: var Bool Nat; arrow Ty Ty Ty; binary; integer; string; empty; list Ty; record Ty; union Ty; rowExtend String Ty Ty; effectExtend String Ty Ty Ty; never; promise Ty
+OK #9 all 13 constructors of `Type` are present with the same arities (`effectExtend` uncurries the `#(Type,Type)` tuple), only the declaration order of the nullary `empty` differs, which changes nothing for an inductive type, and the Bool flag on `var` is the flag the comment states is mirrored
+ARMS #10 gleam: Var(i) -> Var(#(False,i)); Fun(a,e,r) -> Fun(to_poly…); List(a); Record(r); Union(r); Promise(a); RowExtend(l,f,r); EffectExtend(l,#(a,b),r); Integer; Binary; String; Empty; Never | lean: no arms — `toPoly t := t`
+OK #10 every arm of `to_poly` is structurally recursive with no change to the shape, and the only non-identity arm is the `Var` flag set to `False`, which the citation admits is already `false` on a monotype under obligation 5
+ARMS #11 gleam: Bound(Mono); Unbound(level: Int) | lean: bound Ty; unbound Nat
+OK #11 both constructors of `Binding` are present in the same order with the same payload shapes (`Mono` being `Ty` per line 189, `Int` level mirrored as `Nat`)
+ARMS #12 gleam: none quoted — the shape is `Dict(Int, binding.Binding)` | lean: none — `Store := List (Nat × Binding)`
+OK #12 the store is the association-list stand-in for `Dict(Int, Binding)` that the comment itself declares (obligation 4), with key and value in the same slots
+ARMS #13 gleam: none quoted — stdlib `dict.get` returns `None` when the key is absent | lean: [], _ => none; (k,b) :: rest, i => if k == i then some b else dictGet rest i
+OK #13 `dictGet` takes store then key and returns the binding for a matching key or `none`, which is `dict.get`'s behaviour on a store whose keys are distinct
+ARMS #14 gleam: none quoted — stdlib `dict.insert` replaces the value at a key | lean: no match arms — `s.filter (fun e => e.1 != i) ++ [(i, b)]`
+OK #14 `dictInsert` drops any existing entry for `i` and appends `(i, b)`, so the result has exactly one entry for `i` and the same size as Gleam's `dict.insert`

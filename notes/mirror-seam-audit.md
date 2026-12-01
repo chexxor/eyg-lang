@@ -14,8 +14,12 @@ The disposition is one of `fixed`, `new obligation`, `covered by a corpus case`,
 `not-an-issue`. A finding is **open** while its disposition field is `open`.
 `formal/lean/check.sh` counts the finding lines and the `open` ones, and fails while
 any is open; it also re-checks the summary line at the bottom against those counts, so
-the register cannot claim a number it does not have. Transcripts of the passes that
-produced it are under `.ai-work/understanding-the-formal-proof/audit/transcripts/`.
+the register cannot claim a number it does not have. The runs that produced these findings are
+in the repository: `formal/lean/audit/` holds the 20 packet transcripts, the two prompts and the
+`digest.tsv` that indexes them, and `formal/lean/check_audit.sh` - run by `check.sh` - fails if a
+finding in this register is not in a transcript with the same kind and severity, if a transcript
+reports a finding the register never listed, if a transcript's sha is not the one the digest
+records, or if the packets do not reach every `Mirrors` citation of the live mirror.
 
 A disposition is not a claim that the mirror is right. `not-an-issue` means the
 divergence is outside what the mirror is mirroring and is stated where it does not

@@ -10,7 +10,7 @@ It is still the **plan**: committed on `modula` at HEAD `6e6baed` on 2026-11-22,
 names the prover to use, records what was knowable about getting that prover onto
 this machine, and writes the encoding and the theorem statements down precisely
 enough that a later round could type them. The implementation rounds ran on
-2026-11-23, 2026-11-24 and 2026-11-25. **A prover is installed and 88 theorems are
+2026-11-23, 2026-11-24 and 2026-11-25. **A prover is installed and 92 theorems are
 checked**; the
 plan sections below are kept as the decision record, each marked with what became
 of it.

@@ -1,0 +1,20 @@
+ARMS #57 gleam: none quoted (citation names `j.all_errors`, no body given) | lean: none (structure `Check` with one field `errorsOf : Expr -> List (Expr × Reason)`, no match)
+OK #57 compared the mirror's `errorsOf` result type with the `j.all_errors(second)` value elaborate branches on (`[] -> Ok`, `errors -> Error`) — the citation admits it stands for a stdlib call, no arms to differ.
+
+ARMS #58 gleam: `ir.Variable(label), Error(error.MissingVariable(name)) if name == label` -> inner case `Ok(class) -> Ok(#(class, type_, scope))`; `Error(Nil) -> Error(Nil)`; `_, _ -> Error(Nil)` | lean: `Expr.var label, some (Reason.missingVariableName name)` -> guard `nameEq name label` then `some c => some (c, n.type_, n.scope)`; `none => none`, else `none`; `_, _ => none`
+OK #58 both put the specific var/missing-name arm with the `name == label` guard first and the catch-all last, and return class + node type + node scope on success.
+
+ARMS #59 gleam: fold step arms `Ok(entry) -> #(at + 1, list.append(found, [#(at, entry)]))`; `Error(Nil) -> #(at + 1, found)` (left fold, then `acc.1`) | lean: `some entry => (acc.1 + 1, acc.2 ++ [(acc.1, entry)])`; `none => (acc.1 + 1, acc.2)` (`foldl`, then `.2`)
+OK #59 same left fold, counter incremented on every pair, hole appended with the pre-increment position, holes kept in walk order.
+
+ARMS #60 gleam: fold arms `Error(failure) -> #(store, picked, failures ++ [failure])`; `Ok(#(store', selection)) -> #(store', picked ++ [(index, selection)], failures)` | lean: `[], _, s, _, _, _ => (s, ([], []))`; `h :: hs, lvl, s, refs, exts, unifyFuel => (rest.1, (one.2.1 ++ rest.2.1, one.2.2 ++ rest.2.2))`
+OK #60 base arm then cons arm (no catch-all preceding a specific one), store threaded from the step (which `solveStep` restores unchanged on failure), picked and failures concatenated in hole order with level/refs/externs in the Gleam order.
+
+ARMS #61 gleam: `[] -> Ok(picked)`; `_ -> Error(failures)` | lean: `[] => .inl w.2.1`; `errs => .inr errs`
+OK #61 empty-failures arm first, catch-all second, returning the picked selections on success and the collected failures otherwise.
+
+ARMS #62 gleam: fold arms `Error(failure) -> ...`; `Ok(...) -> ...`, then `[] -> Ok(picked)`; `_ -> Error(failures)` | lean: none at top level (`solve = finish (solveWalk holes lvl s refs exts unifyFuel)`)
+OK #62 same argument sequence holes/level/store/references/externals (plus the admitted unify fuel), fold-then-finish composition identical.
+
+ARMS #63 gleam: `Error(Nil) -> Error([Malformed])`; `Ok(pairs) -> fold holes, case solve { Error(failures) -> Error(failures); Ok(picked) -> rewrite, second check, case all_errors { [] -> Ok(#(rewritten, map picked .1)); errors -> Error([Unresolved(errors: errors)]) } }` | lean: `none => .inr [Failure.malformed]`; `some pairs => ...`; then `.inr failures`; `.inl picked` with `[] => .inl (out, picked.map (fun pair => pair.2))`; `errs => .inr [Failure.unresolved errs]`
+OK #63 zip-failure arm first then the pairs arm, solve failure short-circuits, rewrite starts at position 0, and the second check's empty/non-empty arms return the rewritten tree with the selections and the unresolved failure list respectively.

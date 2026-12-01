@@ -207,6 +207,8 @@ jobs:
         run: sh formal/lean/check.sh
       - name: "Citation gate: the line numbers the reader documents quote are current"
         run: sh formal/lean/check_citations.sh
+      - name: "Audit trail gate: the audit's transcripts, digest and packet coverage are in the tree"
+        run: sh formal/lean/check_audit.sh
       - name: Gleam deps for the corpus harness
         run: gleam deps download
         working-directory: packages/gleam_analysis

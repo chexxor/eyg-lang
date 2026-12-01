@@ -64,6 +64,7 @@ counts=$(sed -nE 's/.*Theorems\.lean \(([0-9]+) lines, ([0-9]+) theorems.*/\1 \2
   notes/formal-proof-plan.md notes/metatheory-class-dictionaries.md)
 live_lines=$(wc -l < "$lean")
 live_theorems=$(grep -c '^theorem ' "$lean")
+live_citations=$(grep -c 'Mirrors ' "$lean")
 badcounts=$(printf '%s\n' "$counts" | while read -r l t; do
   [ -z "$t" ] && continue
   if [ "$l" -gt 0 ] && [ "$l" != "$live_lines" ]; then
@@ -200,10 +201,125 @@ if [ -n "$badcensus" ]; then
 fi
 rm -rf "$census_dir"
 
+# the reader documents state the Lean file's own size, theorem count and block boundaries in
+# prose. Line citations of the form `name` :NNNN are re-derived above; a sentence like "the whole
+# development: 3059 lines, 88 theorems" or a table row `| Group C | :2290 | 24 |` is not a name
+# citation, so nothing else reads it. Every such number is re-derived here against the file.
+docbad=$(awk -v lean="$lean" -v lines="$live_lines" -v thms="$live_theorems" -v cites="$live_citations" '
+  function nextnum() {
+    if (match(rest, /[0-9]+/)) { v = substr(rest, RSTART, RLENGTH) + 0; rest = substr(rest, RSTART + RLENGTH); return v }
+    return -1
+  }
+  BEGIN {
+    n = 0
+    while ((getline l < lean) > 0) {
+      n++
+      head[n] = (l ~ /^\/-! /)
+      if (l ~ /^def /) nd++
+      if (l ~ /^inductive /) ni++
+      if (l ~ /^theorem /) nt++
+    }
+    close(lean)
+  }
+  {
+    if (match($0, /whole development: [0-9]+ lines, [0-9]+ theorems/)) {
+      rest = substr($0, RSTART, RLENGTH)
+      a = nextnum(); b = nextnum()
+      if (a != lines) print FILENAME ": says the mirror has " a " lines, the file has " lines
+      if (b != thms) print FILENAME ": says the mirror has " b " theorems, the file has " thms
+    }
+    if (match($0, /^[0-9]+ theorems, in the blocks the file itself is written in/)) {
+      rest = substr($0, RSTART, RLENGTH)
+      a = nextnum()
+      if (a != thms) print FILENAME ": says " a " theorems in the blocks, the file has " thms
+    }
+    if (match($0, /The file is [0-9]+ lines and holds [0-9]+ `def`s, [0-9]+ `inductive` declarations and [0-9]+ `theorem`s/)) {
+      rest = substr($0, RSTART, RLENGTH)
+      a = nextnum(); b = nextnum(); c = nextnum(); d = nextnum()
+      if (a != lines) print FILENAME ": says the file is " a " lines, it has " lines
+      if (b != nd) print FILENAME ": says " b " defs, the file has " nd
+      if (c != ni) print FILENAME ": says " c " inductives, the file has " ni
+      if (d != nt) print FILENAME ": says " d " theorems, the file has " nt
+    }
+    if (match($0, /installed and [0-9]+ theorems are/)) {
+      rest = substr($0, RSTART, RLENGTH)
+      a = nextnum()
+      if (a != thms) print FILENAME ": says " a " theorems are checked, the file has " thms
+    }
+    if (match($0, /OK formal\/lean: [0-9]+ theorems, [0-9]+ #print axioms lines, [0-9]+ citation lines/)) {
+      rest = substr($0, RSTART, RLENGTH)
+      a = nextnum(); b = nextnum(); c = nextnum()
+      if (a != thms) print FILENAME ": quotes " a " theorems, the gate counts " thms
+      if (b != thms) print FILENAME ": quotes " b " #print axioms lines for " thms " theorems"
+      if (c != cites) print FILENAME ": quotes " c " citation lines, the file has " cites
+    }
+    if (match($0, /[0-9]+ lines \/ [0-9]+ theorems quoted by the notes/)) {
+      rest = substr($0, RSTART, RLENGTH)
+      a = nextnum(); b = nextnum()
+      if (a != lines) print FILENAME ": quotes " a " lines, the file has " lines
+      if (b != thms) print FILENAME ": quotes " b " theorems, the file has " thms
+    }
+  }
+' formal/README.md guides/understanding_the_formal_proof.md notes/formal-proof-plan.md notes/metatheory-class-dictionaries.md) # @gate document-counts
+if [ -n "$docbad" ]; then
+  printf '%s\n' "$docbad"
+  echo "STALE: a reader document quotes a count of the Lean file that is not the file's count"
+  exit 1
+fi
+
+# the block table in formal/README.md: each row's start line must be a `/-!` section header in
+# the mirror, and each row's theorem count must be what the file has between that header and the
+# next row's start. The rows are read in document order; their starts must be increasing and must
+# account for every theorem in the file.
+blockbad=$(awk -v lean="$lean" '
+  BEGIN {
+    n = 0
+    while ((getline l < lean) > 0) { n++; head[n] = (l ~ /^\/-! /); th[n] = (l ~ /^theorem /) }
+    close(lean)
+  }
+  /^\| [^|]* \| \[`?:[0-9]+\]\(\.\/lean\/Theorems\.lean\) \| [0-9]+ \|/ {
+    split($0, f, "|")
+    s = f[2]; gsub(/[^0-9]/, "", s)
+    c = f[3]; gsub(/[^0-9]/, "", c)
+    m++
+    start[m] = s + 0
+    count[m] = c + 0
+  }
+  END {
+    for (i = 1; i <= m; i++) {
+      if (!head[start[i]]) print "row " i " starts at " start[i] ", which is not a section header in the mirror"
+      hi = (i < m ? start[i + 1] - 1 : n)
+      k = 0
+      for (j = start[i]; j <= hi; j++) if (th[j]) k++
+      if (k != count[i]) print "row " i " (:" start[i] ") claims " count[i] " theorems, the file has " k " between :" start[i] " and :" (i < m ? start[i + 1] - 1 : n)
+    }
+  }
+' formal/README.md) # @gate block-table
+if [ -n "$blockbad" ]; then
+  printf '%s\n' "$blockbad"
+  echo "STALE: the block table in formal/README.md no longer matches the shape of the mirror"
+  exit 1
+fi
+
+# the audit-trail gate's summary line, quoted by formal/README.md, must be what it prints now.
+audit_out=$(sh formal/lean/check_audit.sh) || { echo "STALE: the audit trail gate does not pass, so nothing it quotes can be confirmed"; exit 1; }
+audit_ok=$(printf '%s\n' "$audit_out" | grep -m1 '^OK audit: ')
+badaudit=$( {
+  [ -n "$audit_ok" ] || echo "check_audit.sh prints no OK audit line"
+  grep -qF "$audit_ok" formal/README.md || echo "formal/README.md does not quote the audit-trail line the gate prints"
+} )
+if [ -n "$badaudit" ]; then
+  printf '%s\n' "$badaudit"
+  echo "STALE: the audit trail quoted in formal/README.md is not what check_audit.sh reports"
+  exit 1
+fi
+
 checked=$(printf '%s\n' "$pairs" | grep -c .)
 if [ -n "$bad" ]; then
   printf '%s\n' "$bad"
   echo "STALE: $(printf '%s\n' "$bad" | grep -c .) of $checked name citations point at the wrong line"
   exit 1
 fi
-echo "OK citations: $checked name citations checked, 0 stale, $live_lines lines / $live_theorems theorems quoted by the notes and confirmed, $pointer_count gate-script pointers landing on their @gate line, $guide_cites guide line citations anchored to a named section header, $census_lines coverage-boundary lines quoted verbatim by both reader documents, 2 corpus output lines quoted verbatim by both reader documents"
+ok_line="OK citations: $checked name citations checked, 0 stale, $live_lines lines / $live_theorems theorems quoted by the notes and confirmed, $pointer_count gate-script pointers landing on their @gate line, $guide_cites guide line citations anchored to a named section header, $census_lines coverage-boundary lines quoted verbatim by both reader documents, 2 corpus output lines quoted verbatim by both reader documents, 1 audit-trail line quoted verbatim by formal/README.md"
+grep -qF "$ok_line" formal/README.md || { echo "formal/README.md quotes a result of this gate that is not the current one"; exit 1; }
+echo "$ok_line"

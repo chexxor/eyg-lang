@@ -1,0 +1,7 @@
+OBL #36 covered | source 7 | the tail indices and the threaded accumulator are `Nat` where Gleam threads `Int`, and the `_ => acc` branch mirrors Gleam's own `_ -> acc`
+OBL #37 covered | source 5 | `Result(Nil, IllFormedProblem)` is mirrored as `Sum Unit IllFormed`, and `c.parameter` is a `Nat` for Gleam's `Int` index
+OBL #38 NOT COVERED | kind default-branch | severity low | the catch-all `| t, _, _, _, s => (t, s)` silently stands for the five primitive `Poly` constructors Gleam names explicitly (`Integer`, `Binary`, `String`, `Empty`, `Never`), a mapping obligation 8 states only for `Expr`'s `other`
+OBL #39 covered | source 2 | `published` carries a `Ref` whose `content`/`pinned` payload is an opaque `Nat` standing for a content identifier
+OBL #40 covered | source comment | no divergence: the same two fields, `name` and `origin`, in the same order
+OBL #41 covered | source 2 | the `reference` field holds a `Ref` whose cid is a `Nat` standing for an opaque content identifier
+OBL #42 covered | source comment | the four fields match Gleam's `Selection`, with only `inst` renamed from `instance` per the comment

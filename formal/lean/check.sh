@@ -206,6 +206,11 @@ todos=$(grep -cE '^[[:space:]]*--[^-].*TODO' Theorems.lean || true)
 [ "${todos:-0}" = "0" ] || fail "$todos TODO comment lines"
 say "TODO comment lines" 0
 
+# --- the audit trail: the register is only as good as the runs behind it, so the transcripts,
+# the digest that indexes them and the coverage they claim are checked by their own script.
+# Its FAIL lines are the report; a non-zero exit stops the gate.
+if ! sh "$here/check_audit.sh"; then exit 1; fi
+
 # --- build: lake must accept it, warnings-as-errors style (no output but the audit)
 build_log=$(mktemp); build_err=$(mktemp)
 if "$lake_bin" build > "$build_log" 2> "$build_err"; then

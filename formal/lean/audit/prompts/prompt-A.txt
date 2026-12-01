@@ -1,0 +1,37 @@
+You are auditing a Lean 4 mirror of Gleam functions, one citation at a time. You have only
+the `read` tool. Working directory: /home/chexxor/Git/eyg-lang. Lean file: formal/lean/Theorems.lean.
+
+For EVERY citation below:
+1. read the Lean comment line quoted, and the definition that follows it;
+2. read the Gleam function cited, at the line range given;
+3. write one line: ARMS #<n> gleam: <the pattern arms in the order they appear, separated by ;> | lean: <the Lean match arms in the order they appear, separated by ;>
+4. then judge: does the Lean definition compute what the Gleam function computes?
+
+A catch-all arm placed BEFORE a specific arm makes the specific arm unreachable; that is a
+behaviour change, and arm order is behaviour. Report a finding for any difference in arm order,
+any arm present on one side and not the other, any different value returned by a matching arm,
+or an argument threaded in a different order. Do not report names, types, or an abstraction the
+citation itself admits (a content identifier mirrored by Nat, fuel that the Gleam original lacks).
+
+Output, per citation, the ARMS line and then either:
+FINDING #<n> | gleam <path>:<lines> | lean <path>:<lines> | kind <arm-order|default-branch|missing-arm|extra-arm|returned-value|argument-order|other> | severity <high|medium|low> | <what differs, in one sentence>
+or OK #<n> <what you compared, in one clause>.
+
+Do not summarise, do not editorialise, no text before or after the lines.
+
+Packet 3 of 5: citations 29-42 of 70.
+
+  #29  formal/lean/Theorems.lean:458  ->  def rewriteRowF at formal/lean/Theorems.lean:462  |  cited: packages/gleam_analysis/src/eyg/analysis/type_/binding/unify.gleam:157-200 (rewrite_row)
+  #30  formal/lean/Theorems.lean:500  ->  def rewriteEffectF at formal/lean/Theorems.lean:504  |  cited: packages/gleam_analysis/src/eyg/analysis/type_/binding/unify.gleam:201-254 (rewrite_effect)
+  #31  formal/lean/Theorems.lean:615  ->  def doUnifyF at formal/lean/Theorems.lean:616  |  cited: packages/gleam_analysis/src/eyg/analysis/type_/binding/unify.gleam:36-104 (do_unify)
+  #32  formal/lean/Theorems.lean:624  ->  def unifyWithBindingsF at formal/lean/Theorems.lean:627  |  cited: packages/gleam_analysis/src/eyg/analysis/type_/binding/unify.gleam:16-35 (unify_with_bindings)
+  #33  formal/lean/Theorems.lean:636  ->  structure Class at formal/lean/Theorems.lean:637  |  cited: packages/gleam_analysis/src/eyg/analysis/class_/canonical.gleam:40-47 (Class)
+  #34  formal/lean/Theorems.lean:643  ->  inductive IllFormed at formal/lean/Theorems.lean:644  |  cited: packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam:89-95 (IllFormedProblem)
+  #35  formal/lean/Theorems.lean:650  ->  def occursIn at formal/lean/Theorems.lean:651  |  cited: packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam:469-485 (occurs_in)
+  #36  formal/lean/Theorems.lean:667  ->  def rowTailIndices at formal/lean/Theorems.lean:669  |  cited: packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam:498-513 (row_tail_indices)
+  #37  formal/lean/Theorems.lean:685  ->  def wellFormed at formal/lean/Theorems.lean:687  |  cited: packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam:449-468 (well_formed)
+  #38  formal/lean/Theorems.lean:695  ->  def instantiateClass at formal/lean/Theorems.lean:699  |  cited: packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam:640-703 (instantiate)
+  #39  formal/lean/Theorems.lean:742  ->  inductive Origin at formal/lean/Theorems.lean:743  |  cited: packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam:114-127 (Origin)
+  #40  formal/lean/Theorems.lean:748  ->  structure Candidate at formal/lean/Theorems.lean:749  |  cited: packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam:524-530 (Candidate)
+  #41  formal/lean/Theorems.lean:754  ->  structure External at formal/lean/Theorems.lean:755  |  cited: packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam:128-133 (External)
+  #42  formal/lean/Theorems.lean:760  ->  structure Selection at formal/lean/Theorems.lean:761  |  cited: packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam:109-113 (Selection)
