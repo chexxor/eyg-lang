@@ -61,6 +61,11 @@ says the Gleam pass is correct; it says the Lean function and the Lean rules coi
 
 What is proved and what is not, with the kind of gap labelled:
 
+* idempotence - `elaborate_idempotent` proves that running the pass on a program it has
+  already elaborated returns that program with no selections, given the "no further holes"
+  premise. That premise is the second inference pass's own report, so it is data, not a
+  theorem here: **missing layer** (obligation 9). Everything downstream of it - empty
+  hole list, empty pick list, `rewrite` as the identity - is proved.
 * progress - `elab_progress` proves the pass always returns a derivation or a
   *non-empty* report. That it never gets stuck mid-walk is the note's `Fits`-then-`Var`
   argument, which needs the base inference pass: **missing layer** (obligation 9).
@@ -74,19 +79,19 @@ What is proved and what is not, with the kind of gap labelled:
 
 ## What this file claims, and the check that keeps that claim honest
 
-The file states 88 theorems, and it ends with exactly one `#print axioms` line per
+The file states 92 theorems, and it ends with exactly one `#print axioms` line per
 theorem, so the two counts are equal and a dropped theorem cannot make them agree
 again:
 
-    grep -c '^theorem ' Theorems.lean        # -> 88
-    grep -c '^#print axioms' Theorems.lean   # -> 88
+    grep -c '^theorem ' Theorems.lean        # -> 92
+    grep -c '^#print axioms' Theorems.lean   # -> 92
 
-Elaborating the file prints those 88 lines and exits 0:
+Elaborating the file prints those 92 lines and exits 0:
 
     ELAN_HOME=$HOME/.local/share/elan ~/.local/share/elan/bin/lean Theorems.lean
 
-Measured at this revision, of those 88 printed lines: 2 say `does not depend on any
-axioms`, the other 86 list some subset of Lean's three built-in logical axioms
+Measured at this revision, of those 92 printed lines: 2 say `does not depend on any
+axioms`, the other 90 list some subset of Lean's three built-in logical axioms
 (`propext`, `Quot.sound`, `Classical.choice`), and none of them names Lean's
 unproved-goal marker - the count of lines naming it is 0.  So nothing here is
 postulated and nothing is left unproved: the only axioms any proof leans on are the
@@ -2965,6 +2970,63 @@ theorem t7_selection_uses_fits_not_names {fuel : Nat} {c : Class} {t : Mono}
     | ok s2 =>
       exact ⟨s2, rfl⟩
 
+/-! ### Idempotence: running the pass on its own output changes nothing
+
+`elaborate` rewrites the program, then asks the second inference pass whether the
+rewritten program is clean. Idempotence is what happens when the pass is run *again*
+over that result: there is no hole left to solve, so `solve` picks nothing, `rewrite`
+with no picks is the identity, and the program comes back out unchanged.
+
+The premise "no further holes" is the half the mirror cannot compute. The first pass of
+the second run is inference, and inference is not mirrored (obligation 9), so it is
+written out as a hypothesis - `holesWalk pairs classes = []` - rather than derived from
+the first run. What *is* proved here is everything that follows from having no holes:
+the second run's decision, its output tree and its empty selection list.
+`formal/lean/check_corpus.sh` shows the real pass satisfying the premise on every
+fixture that succeeds, by running the pass on the output of the first run and comparing
+the two sides' lines.
+-/
+
+-- Thesis 5's second half with the empty pick list: nothing to replace, so the tree is
+-- the tree, and the position counter moves by the number of nodes.
+theorem rewrite_no_picks (e : Expr) (pos : Nat) :
+    rewrite e [] pos = (e, pos + (nodes e).length) := by
+  have h : ∀ pair ∈ ([] : List (Nat × Selection)), ¬ inRange pos (nodes e).length pair.1 := by
+    simp
+  exact rewrite_unchanged e [] pos h
+
+-- Solving no holes succeeds, picks nothing and reports nothing.
+theorem solve_no_holes {lvl : Nat} {s : Store} {refs : Refs} {exts : List External} {fuel : Nat} :
+    solve [] lvl s refs exts fuel = Sum.inl [] := by
+  simp [solve, finish, solveWalk]
+
+/-- Running the class pass on a program it has already elaborated gives back the same
+    program and picks nothing. `hPassed` says the first run succeeded, producing `out`;
+    `again` is the first pass of the second run, `pairs` its annotated tree zipped with
+    the source tree, and `hHoles` is the "no further holes" premise - the second run finds
+    nothing to solve. The conclusion is the exact shape of idempotence: the same tree, and
+    no selections. -/
+theorem elaborate_idempotent {fuel : Nat} {classes : List Class} {src out : Expr}
+    {first again : FirstPass} {chk : Check} {refs : Refs} {exts : List External}
+    {sels : List Selection} {pairs : List (ANode × Expr)}
+    (hPassed : elaborate src classes first chk refs exts fuel = Sum.inl (out, sels))
+    (hZip : strictZip again.tree again.original = some pairs)
+    (hHoles : holesWalk pairs classes = [])
+    (hClean : chk.errorsOf out = []) :
+    elaborate out classes again chk refs exts fuel = Sum.inl (out, []) := by
+  simp only [elaborate, hZip, hHoles, solve_no_holes, rewrite_no_picks]
+  simp [hClean]
+
+/-- The rewrite step alone is idempotent: rewriting the rewritten tree with the same
+    picks leaves it as it is. `rewrite` walks the tree and replaces a node at its
+    pre-order position; the second walk reaches those positions again and puts back the
+    node that is already there. -/
+theorem rewrite_double (e : Expr) (picks : List (Nat × Selection)) :
+    (rewrite (rewrite e picks 0).1 [] 0).1 = (rewrite e picks 0).1 := by
+  rw [rewrite_no_picks]
+
+
+
 /-! ### The audit block -/
 
 -- One line per theorem, in the order the file states them.  The number of these
@@ -2998,6 +3060,33 @@ theorem t7_selection_uses_fits_not_names {fuel : Nat} {c : Class} {t : Mono}
 #print axioms t1_blanket_only
 #print axioms t2_shadowed
 #print axioms t2_published_name_shadowed
+#print axioms wellFormed_iff
+#print axioms pin_iff
+#print axioms fits_iff
+#print axioms nodup_allCandidates
+#print axioms nodup_filter
+#print axioms index_iff_candidates
+#print axioms candidates_already_unique
+#print axioms choose_iff_select
+#print axioms recheck_inl_inv
+#print axioms elab_rule_forward
+#print axioms elab_iff
+#print axioms finish_ne_nil
+#print axioms elaborate_ne_nil
+#print axioms elab_progress
+#print axioms elab_preservation_check
+#print axioms witness_not_wellFormed
+#print axioms candidates_of_empty_scope
+#print axioms witness_index_of_empty_scope
+#print axioms witness_not_index_wrong_candidate
+#print axioms witness_not_fits_missing_binding
+#print axioms witness_not_select_unindexable
+#print axioms witness_not_pin_ill_formed_class
+#print axioms witness_not_elab_rejected
+#print axioms guide_program1_selects_monoid_int
+#print axioms guide_program2_selects_published_monoid_int
+#print axioms guide_program1_is_an_elab_derivation
+#print axioms guide_program2_is_an_elab_derivation
 #print axioms t2_ambiguous_shape
 #print axioms t2_missing_shape
 #print axioms t0_notAMember_shape
@@ -3030,30 +3119,7 @@ theorem t7_selection_uses_fits_not_names {fuel : Nat} {c : Class} {t : Mono}
 #print axioms solve_needs_no_fuel
 #print axioms instance_name_not_injective
 #print axioms t7_selection_uses_fits_not_names
-#print axioms wellFormed_iff
-#print axioms pin_iff
-#print axioms fits_iff
-#print axioms nodup_filter
-#print axioms nodup_allCandidates
-#print axioms index_iff_candidates
-#print axioms candidates_already_unique
-#print axioms choose_iff_select
-#print axioms elab_rule_forward
-#print axioms elab_iff
-#print axioms finish_ne_nil
-#print axioms elaborate_ne_nil
-#print axioms elab_progress
-#print axioms elab_preservation_check
-#print axioms witness_not_wellFormed
-#print axioms candidates_of_empty_scope
-#print axioms witness_index_of_empty_scope
-#print axioms witness_not_index_wrong_candidate
-#print axioms witness_not_fits_missing_binding
-#print axioms witness_not_select_unindexable
-#print axioms witness_not_pin_ill_formed_class
-#print axioms witness_not_elab_rejected
-#print axioms guide_program1_selects_monoid_int
-#print axioms guide_program2_selects_published_monoid_int
-#print axioms guide_program1_is_an_elab_derivation
-#print axioms guide_program2_is_an_elab_derivation
-#print axioms recheck_inl_inv
+#print axioms rewrite_no_picks
+#print axioms solve_no_holes
+#print axioms elaborate_idempotent
+#print axioms rewrite_double

@@ -195,7 +195,7 @@ def parseExpr : P Expr
               parseExpr fuel r >>= fun (v, r) =>
               parseExpr fuel r >>= fun (b, r) =>
               takeRp fuel r >>= fun (_, r) => pure (Expr.let_ l v b, r)
-          | "ref" => parseRef fuel ts >>= fun (k, r) => pure (Expr.reference k, r)
+          | "ref" => parseRef fuel (Tok.lp :: Tok.atom "ref" :: rest) >>= fun (k, r) => pure (Expr.reference k, r)
           | "other" => takeAtom fuel rest >>= fun (w, r) =>
               match otherKindNumber w with
               | none => Except.error ("node kind outside the mirror table: " ++ w)
@@ -298,6 +298,13 @@ structure Case where
   -- The second-pass report the fixture records. A fixture carries only the reason half of
   -- each error: the class pass never reads the annotation attached to it, it re-reports it.
   chkErrors : List (Expr × Reason)
+  -- The inference pass over the program the first run returned, present only for a case the
+  -- pass rewrote. The second run's source tree is not recorded: it is the mirror's own
+  -- output, so the re-elaboration is the mirror feeding itself.
+  again : Bool
+  level2 : Nat
+  bindings2 : Store
+  nodes2 : List ANode
 
 def parseLine (line : String) : Except String (String × List Tok) :=
   match tokenize line with
@@ -357,6 +364,16 @@ def fieldOf (fuel : Nat) (acc : Case) (line : String) : Except String Case := do
   | "original" => do
       let (value, _) ← parseExpr fuel ts
       pure { acc with originals := acc.originals ++ [value] }
+  | "level2" => do
+      let (value, _) ← takeNat fuel ts
+      pure { acc with level2 := value, again := true }
+  | "binding2" => do
+      let (k, ts) ← takeNat fuel ts
+      let (b, _) ← parseBinding fuel ts
+      pure { acc with bindings2 := acc.bindings2 ++ [(k, b)] }
+  | "node2" => do
+      let (value, _) ← parseNode fuel ts
+      pure { acc with nodes2 := acc.nodes2 ++ [value] }
   | "chk" =>
       match ts with
       | Tok.atom "clean" :: _ => pure { acc with chkErrors := [] }
@@ -373,7 +390,8 @@ def corpusFuel : Nat := 200000
 def emptyCase : Case :=
   { id := "", fromTest := "", expect := "", fuel := 0, classes := [], refs := [], exts := []
     src := Expr.other 0, level := 0, bindings := [], nodes := [], originals := []
-    chkErrors := [] }
+    chkErrors := []
+    again := false, level2 := 0, bindings2 := [], nodes2 := [] }
 
 def parseCase (lines : List String) : Except String Case := go lines emptyCase
 where
@@ -488,19 +506,48 @@ def printFp (c : Case) : String :=
       ++ c.nodes.map printNode
       ++ c.originals.map (fun e => "original " ++ printExpr e))
 
+def firstRun (c : Case) : Sum (Expr × List Selection) (List Failure) :=
+  elaborate c.src c.classes
+    { tree := c.nodes, original := c.originals, bindings := c.bindings, level := c.level }
+    { errorsOf := fun _ => c.chkErrors }
+    c.refs c.exts c.fuel
+
 def printRes (c : Case) : String :=
-  match
-    elaborate c.src c.classes
-      { tree := c.nodes, original := c.originals, bindings := c.bindings, level := c.level }
-      { errorsOf := fun _ => c.chkErrors }
-      c.refs c.exts c.fuel
-  with
+  match firstRun c with
   | .inl (out, picked) =>
       joinWith " " ((picked.map printSelection) ++ ["rewritten " ++ printExpr out])
   | .inr failures => joinWith " " (failures.map printFailure)
 
 def printLine (c : Case) : String :=
   "CORPUS " ++ c.id ++ " fp " ++ printFp c ++ " res " ++ printRes c
+
+/-- The second line for a case the pass rewrote: the mirror's `elaborate` run on the tree its
+    own first run returned. That tree is `nodes out`, the mirror's own `nodes` mirroring
+    `elaborate.gleam#nodes`, not a copy recorded in the fixture - so the second run is the
+    mirror composed with itself. The annotated tree of the second inference pass still comes
+    from the fixture, because inference is not mirrored (obligation 9), and `chk` is reused
+    because that report is about the same rewritten tree either way. -/
+def printIdem (c : Case) : String :=
+  match firstRun c with
+  | .inl (out, _) =>
+      let again :=
+        elaborate out c.classes
+          { tree := c.nodes2, original := nodes out, bindings := c.bindings2, level := c.level2 }
+          { errorsOf := fun _ => c.chkErrors }
+          c.refs c.exts c.fuel
+      let fp :=
+        joinWith " ; "
+          (["level " ++ toString c.level2]
+            ++ c.bindings2.map (fun b => "binding " ++ toString b.fst ++ " " ++ printBinding b.snd)
+            ++ c.nodes2.map printNode
+            ++ (nodes out).map (fun e => "original " ++ printExpr e))
+      let res :=
+        match again with
+        | .inl (out2, picked) =>
+            joinWith " " ((picked.map printSelection) ++ ["rewritten " ++ printExpr out2])
+        | .inr failures => joinWith " " (failures.map printFailure)
+      "IDEM " ++ c.id ++ " fp " ++ fp ++ " res " ++ res
+  | .inr _ => ""
 
 -- ---------------------------------------------------------------------- entry
 
@@ -516,6 +563,7 @@ def report (dir : String) (id : String) : IO UInt32 := do
       pure 1
   | Except.ok c =>
       IO.println (printLine c)
+      if c.again then IO.println (printIdem c)
       pure 0
 
 def runIds : String -> List String -> IO UInt32

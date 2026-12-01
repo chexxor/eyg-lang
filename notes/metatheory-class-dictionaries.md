@@ -427,7 +427,7 @@ the implementation round must not do (no `sorry`, no `axiom`, no `native_decide`
 
 The implementation round ran on 2026-11-23 and 2026-11-24 with the installed Lean 4.36.0, and
 the file has grown since; the current counts are those the plan note quotes and
-`sh formal/lean/check.sh` prints, 3059 lines and 88 theorems at this revision. The file is
+`sh formal/lean/check.sh` prints, 3125 lines and 92 theorems at this revision. The file is
 built and checked the same way: one `#print axioms` per
 theorem, none naming the unproved-goal marker, and every definition citing the Gleam
 function it mirrors. Which of the seven theorems above that covers, and which it does not,

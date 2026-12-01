@@ -50,18 +50,33 @@ pub type Case {
   )
 }
 
+pub type Outcome =
+  Result(
+    #(ir.Node(#(Int, Int)), List(e.Selection)),
+    List(e.Failure(#(Int, Int))),
+  )
+
 pub type Run {
   Run(
     spec: Case,
     analysis: j.Analysis(#(Int, Int)),
     context: j.Context,
     references: dict.Dict(v1.Cid, binding.Poly),
-    outcome: Result(
-      #(ir.Node(#(Int, Int)), List(e.Selection)),
-      List(e.Failure(#(Int, Int))),
-    ),
+    outcome: Outcome,
+    // The same pass run again over what the first run returned. `none` when the first run
+    // reported a failure, because then there is no rewritten program to feed back in.
+    again: MaybeAgain,
   )
 }
+
+/// One re-elaboration: the inference pass over the rewritten program and the class pass'
+/// decision on it. This is the data behind the `IDEM` line `table` prints.
+pub type Again {
+  Again(analysis: j.Analysis(#(Int, Int)), outcome: Outcome)
+}
+
+pub type MaybeAgain =
+  Result(Again, Nil)
 
 // ------------------------------------------------------------- the case table
 
@@ -326,19 +341,42 @@ pub fn run(spec: Case) -> Run {
       dict.insert(table, cid(entry.0), entry.1)
     })
   let context = j.pure()
+  let analysis = j.check_with_references(context, references, source)
+  let outcome =
+    e.elaborate(source, spec.classes, context, references, spec.externals)
   Run(
     spec: spec,
-    analysis: j.check_with_references(context, references, source),
+    analysis: analysis,
     context: context,
     references: references,
-    outcome: e.elaborate(
-      source,
-      spec.classes,
-      context,
-      references,
-      spec.externals,
-    ),
+    outcome: outcome,
+    again: again_run(spec, context, references, outcome),
   )
+}
+
+// Elaborating the program the pass just produced. Only reached when the first run rewrote
+// something; a program the pass refused has no rewritten half to feed back, so `table`
+// prints no second line for it.
+fn again_run(
+  spec: Case,
+  context: j.Context,
+  references: dict.Dict(v1.Cid, binding.Poly),
+  outcome: Outcome,
+) -> MaybeAgain {
+  case outcome {
+    Ok(#(rewritten, _)) ->
+      Ok(Again(
+        analysis: j.check_with_references(context, references, rewritten),
+        outcome: e.elaborate(
+          rewritten,
+          spec.classes,
+          context,
+          references,
+          spec.externals,
+        ),
+      ))
+    Error(_) -> Error(Nil)
+  }
 }
 
 /// The errors the second inference pass reported, taken from the pass's own report rather
@@ -647,11 +685,11 @@ pub fn body(one: Run) -> String {
   }
 }
 
-/// The first inference pass as canonical text: level, store, annotated tree, source tree.
-/// The mirror is handed this text because inference is not mirrored; the pass recomputes it,
-/// so one line of it disagreeing means the fixture no longer describes the real analysis.
-fn first_pass_lines(one: Run) -> List(String) {
-  let analysis = one.analysis
+/// The inference pass over a tree, as canonical text: level, store, annotated tree, source
+/// tree. The mirror is handed this text because inference is not mirrored (obligation 9);
+/// the pass recomputes it, so one line of it disagreeing means the fixture no longer
+/// describes the real analysis. Used for the first run and for the re-elaboration.
+fn pass_lines(analysis: j.Analysis(#(Int, Int)), level: Int) -> List(String) {
   let store =
     analysis.bindings
     |> dict.to_list
@@ -682,26 +720,76 @@ fn first_pass_lines(one: Run) -> List(String) {
     e.nodes(analysis.original)
     |> list.map(fn(node) { "original " <> render_node(node) })
   list.append(
-    ["level " <> int.to_string(one.context.level)],
+    ["level " <> int.to_string(level)],
     list.append(store, list.append(annotated, originals)),
   )
 }
 
-/// One line per case: the unit `formal/lean/check_corpus.sh` compares with the mirror.
+/// One line per case, and a second line for every case the pass rewrote: the same pass run
+/// again on the program it produced. `formal/lean/check_corpus.sh` compares each line with
+/// the mirror's.
 pub fn table(one: Run) -> String {
-  "CORPUS "
-  <> one.spec.id
-  <> " fp "
-  <> string.join(first_pass_lines(one), " ; ")
-  <> " res "
-  <> body(one)
+  let first =
+    "CORPUS "
+    <> one.spec.id
+    <> " fp "
+    <> string.join(pass_lines(one.analysis, one.context.level), " ; ")
+    <> " res "
+    <> body(one)
+  case one.again {
+    Ok(again) ->
+      first
+      <> "\n"
+      <> "IDEM "
+      <> one.spec.id
+      <> " fp "
+      <> string.join(pass_lines(again.analysis, one.context.level), " ; ")
+      <> " res "
+      <> body_of(again.outcome)
+    Error(_) -> first
+  }
 }
 
-/// The fixture text for one case: header, inputs, first pass, second-pass report. Written
-/// to `formal/lean/corpus/<id>.txt`; the Lean driver reads it back. To regenerate the
-/// fixtures after changing a case, print these lines from a temporary test the way
-/// `formal/lean/corpus/README.md` describes, then delete the printing test again: the
-/// records are long, and the package suite's output is read by people.
+/// What a run decided, in the canonical text. `body` is the same function applied to the
+/// first run's outcome.
+fn body_of(outcome: Outcome) -> String {
+  case outcome {
+    Ok(#(rewritten, selections)) ->
+      list.append(list.map(selections, selection_text), [
+        "rewritten " <> render_node(rewritten),
+      ])
+      |> string.join(" ")
+    Error(failures) -> list.map(failures, failure_text) |> string.join(" ")
+  }
+}
+
+/// The fixture text for one case: header, inputs, first pass, second-pass report, and - for
+/// a case the pass rewrote - the inference pass over the rewritten program. Written to
+/// `formal/lean/corpus/<id>.txt`; the Lean driver reads it back. `check_corpus.sh` rebuilds
+/// these records from the harness and fails if a fixture on disk is not what the harness
+/// generates, so regenerating is a gate, not a chore.
+/// The re-elaboration fields, with a `2` suffix: the inference pass over the program the
+/// first run returned. The fixture carries no `src2` and no `original2` line: the second
+/// run's source tree is whatever the mirror's own `elaborate` returned, so recording it
+/// would let the mirror be compared against a copy of its own output rather than against
+/// its output.
+fn again_fields(one: Run) -> List(String) {
+  case one.again {
+    Ok(again) ->
+      pass_lines(again.analysis, one.context.level)
+      |> list.filter(fn(line) { !string.starts_with(line, "original ") })
+      |> list.map(fn(line) {
+        case line {
+          "level " <> rest -> "level2 " <> rest
+          "binding " <> rest -> "binding2 " <> rest
+          "node " <> rest -> "node2 " <> rest
+          other -> other
+        }
+      })
+    Error(_) -> []
+  }
+}
+
 pub fn record(one: Run) -> List(String) {
   let spec = one.spec
   let assert Ok(source) = parser.all_from_string(spec.source)
@@ -741,11 +829,26 @@ pub fn record(one: Run) -> List(String) {
   }
   list.append(
     header,
-    list.append(inputs, list.append(first_pass_lines(one), chk)),
+    list.append(
+      inputs,
+      list.append(
+        list.append(pass_lines(one.analysis, one.context.level), chk),
+        again_fields(one),
+      ),
+    ),
   )
 }
 
-/// Print one line per case. `formal/lean/check_corpus.sh` captures this.
+/// Print one line per case, plus the fixture records `check_corpus.sh` compares against the
+/// files in `formal/lean/corpus/`. The records are printed in the same run, so the gate that
+/// checks them needs no second compile.
 pub fn main() {
-  list.each(cases(), fn(spec) { io.println(table(run(spec))) })
+  let runs = list.map(cases(), run)
+  list.each(runs, fn(one) { io.println(table(one)) })
+  io.println("BEGIN FIXTURES")
+  list.each(runs, fn(one) {
+    io.println("BEGIN FIXTURE " <> one.spec.id)
+    list.each(record(one), io.println)
+    io.println("END FIXTURE " <> one.spec.id)
+  })
 }

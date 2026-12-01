@@ -94,6 +94,17 @@ header=$(grep -oE 'The file states [0-9]+ theorems' Theorems.lean | grep -oE '[0
 [ "$header" = "$theorems" ] || fail "header says $header theorems, grep counts $theorems"
 [ "$theorems" = "$print_axioms" ] || fail "$theorems theorems but $print_axioms #print axioms lines"
 
+# the audit block says "one line per theorem, in the order the file states them". Equal
+# counts alone would still pass if a line were moved or attached to the wrong theorem, so the
+# two sequences are compared position by position.
+tn=$(mktemp); pn=$(mktemp)
+grep -oE '^theorem [A-Za-z0-9_]+' Theorems.lean | sed 's/^theorem //' > "$tn"
+grep -oE '^#print axioms [A-Za-z0-9_]+' Theorems.lean | sed 's/^#print axioms //' > "$pn"
+misaligned=$(paste "$tn" "$pn" | awk '$1 != $2 { n++ } END { print n + 0 }')   # @gate print-order
+rm -f "$tn" "$pn"
+[ "$misaligned" = "0" ] || fail "$misaligned #print axioms lines are not in the order the theorems are stated"
+say "audit block aligned with theorem order (misaligned lines)" 0
+
 # --- the mirror seam and the coverage boundary live in their own script, so a reader and
 # the docs gate can re-derive the same numbers without the Lean toolchain. Its own FAIL
 # lines are the report; a non-zero exit stops the gate.

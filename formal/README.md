@@ -47,17 +47,17 @@ here conditional on a base system rather than assuming one.
 | block | lines | theorems | what it establishes |
 | --- | --- | --- | --- |
 | list and membership lemmas | [`:1134`](./lean/Theorems.lean) | 16 | Lean-only bridges from the boolean `List.any`/`filter_map` style of the mirror to `∈`, plus `unique` idempotence and `List.Nodup`. No Gleam counterpart |
-| Group A — the candidate list | [`:1273`](./lean/Theorems.lean) | 13 | thesis 0 (the candidate list is the rule's candidate set; selection is by fit, not by name), thesis 1 (an exact instance hides the blanket one), and the two thesis-2 lemmas that sit in this block: `t2_shadowed` [`:1426`](./lean/Theorems.lean) and `t2_published_name_shadowed` [`:1451`](./lean/Theorems.lean) |
-| The judgement layer | [`:1463`](./lean/Theorems.lean) | 0 | six `inductive … -> Prop` sequent relations — `WellFormed` `:1492`, `Pin` `:1503`, `Index` `:1516`, `Fits` `:1535`, `Select` `:1547`, `Elab` `:1563` — a constructor for every rule in the metatheory note, two for `(Index)` (`exact` and `blanket`) |
-| The bridges | [`:1576`](./lean/Theorems.lean) | 11 | each relation agrees with the function that computes it: `wellFormed_iff` `:1587`, `pin_iff` `:1609`, `fits_iff` `:1622`, `index_iff_candidates` `:1649`, `candidates_already_unique` `:1669`, `choose_iff_select` `:1681`, `elab_iff` `:1772`, plus the helpers those proofs call (`nodup_allCandidates` `:1640`, `nodup_filter` `:1646`, `recheck_inl_inv` `:1745`, `elab_rule_forward` `:1759`). Six are `↔`, one per relation, and none of those six is proved by
-     `rfl`; `candidates_already_unique` `:1669` is an equality between two function calls, proved by
+| Group A — the candidate list | [`:1273`](./lean/Theorems.lean) | 13 | thesis 0 (the candidate list is the rule's candidate set; selection is by fit, not by name), thesis 1 (an exact instance hides the blanket one), and the two thesis-2 lemmas that sit in this block: `t2_shadowed` [`:1431`](./lean/Theorems.lean) and `t2_published_name_shadowed` [`:1456`](./lean/Theorems.lean) |
+| The judgement layer | [`:1463`](./lean/Theorems.lean) | 0 | six `inductive … -> Prop` sequent relations — `WellFormed` `:1497`, `Pin` `:1508`, `Index` `:1521`, `Fits` `:1540`, `Select` `:1552`, `Elab` `:1568` — a constructor for every rule in the metatheory note, two for `(Index)` (`exact` and `blanket`) |
+| The bridges | [`:1576`](./lean/Theorems.lean) | 11 | each relation agrees with the function that computes it: `wellFormed_iff` `:1592`, `pin_iff` `:1614`, `fits_iff` `:1627`, `index_iff_candidates` `:1654`, `candidates_already_unique` `:1674`, `choose_iff_select` `:1686`, `elab_iff` `:1777`, plus the helpers those proofs call (`nodup_allCandidates` `:1645`, `nodup_filter` `:1651`, `recheck_inl_inv` `:1750`, `elab_rule_forward` `:1764`). Six are `↔`, one per relation, and none of those six is proved by
+     `rfl`; `candidates_already_unique` `:1674` is an equality between two function calls, proved by
      `rw [candidates_eq]` and a duplicate-free argument rather than by `rfl`, and its job is to stop
      `unique` hiding a second match |
-| Progress and preservation as judgements | [`:1798`](./lean/Theorems.lean) | 4 | the halves the mirror can reach: `finish_ne_nil` `:1805`, `elaborate_ne_nil` `:1810`, `elab_progress` `:1836`, `elab_preservation_check` `:1853` |
+| Progress and preservation as judgements | [`:1798`](./lean/Theorems.lean) | 4 | the halves the mirror can reach: `finish_ne_nil` `:1810`, `elaborate_ne_nil` `:1815`, `elab_progress` `:1841`, `elab_preservation_check` `:1858` |
 | Non-vacuity witnesses | [`:1859`](./lean/Theorems.lean) | 8 | a literal input for which each relation provably fails (and one for which it holds) |
 | The guide's two programs | [`:1920`](./lean/Theorems.lean) | 4 | Example 1 and the published-instance run from `guides/class_dictionaries.md`, as `Expr` literals, machine-checked |
 | Group B — what `choose` can return | [`:2022`](./lean/Theorems.lean) | 8 | the rest of thesis 2 (the report shapes: `ambiguous` only when two candidates survive, `missing` only when none does) and thesis 3 (determinism, three parts) |
-| Group C — the rewrite, the IR tree, the fuel, the naming index | [`:2290`](./lean/Theorems.lean) | 24 | thesis 5 (hygiene: the rewrite keeps the shape, changes only a holed `var` node — `replaceNode_written` [`:2414`](./lean/Theorems.lean) — and invents no binder, no gensym label, no new reference), the IR tree's own invariants (`nodes_eq_children` [`:2506`](./lean/Theorems.lean), `rewrite_nodes_length` [`:2461`](./lean/Theorems.lean)), thesis 6 (the fuel never binds the pass: `rewrite` and `solve` agree with their fuelled versions once the fuel reaches every node), thesis 7 (the instance name is an index, not a test; a selection carries a replayable `fits`) |
+| Group C — the rewrite, the IR tree, the fuel, the naming index | [`:2290`](./lean/Theorems.lean) | 24 | thesis 5 (hygiene: the rewrite keeps the shape, changes only a holed `var` node — `replaceNode_written` [`:2419`](./lean/Theorems.lean) — and invents no binder, no gensym label, no new reference), the IR tree's own invariants (`nodes_eq_children` [`:2511`](./lean/Theorems.lean), `rewrite_nodes_length` [`:2466`](./lean/Theorems.lean)), thesis 6 (the fuel never binds the pass: `rewrite` and `solve` agree with their fuelled versions once the fuel reaches every node), thesis 7 (the instance name is an index, not a test; a selection carries a replayable `fits`) |
 
 Two numberings are in use in this repository, and mixing them up is the easiest way to misread
 a theorem name. The file uses the objective's: thesis **0** selection by fit, **1** exact beats
@@ -66,20 +66,20 @@ note [`notes/formal-proof-plan.md`](../notes/formal-proof-plan.md) heads its own
 Progress = 1, Preservation = 2, Determinism = 3, Coherence = 4, Hygiene = 5, Termination = 6,
 Naming = 7. They cross over: the note's 4 is the file's 2, and the file never states a thesis 4.
 Here is the whole bridge, with the line of each theorem in the file. A theorem can appear in
-two rows, because one lemma can serve two properties: `t2_missing_shape` [`:2090`](./lean/Theorems.lean)
+two rows, because one lemma can serve two properties: `t2_missing_shape` [`:2095`](./lean/Theorems.lean)
 is a report-shape theorem (thesis 2) and also the "never silent" half of progress.
 
 | the property | the note calls it | the file calls it | proved by |
 | --- | --- | --- | --- |
-| the candidate list is the rule's candidate set | Theorem 0, "the mirror is the rules" | thesis 0, observable half only | `candidates_eq` [`:1307`](./lean/Theorems.lean), `t0_allCandidates_names` [`:1345`](./lean/Theorems.lean), `t0_candidate_names` [`:1358`](./lean/Theorems.lean), `t0_allCandidates_origin` [`:1369`](./lean/Theorems.lean), `t0_candidate_origin` [`:1385`](./lean/Theorems.lean), `t0_notAMember_shape` [`:2143`](./lean/Theorems.lean) |
-| an exact instance hides the blanket one | (no heading of its own) | thesis 1 | `t1_exact_hides_blanket` [`:1399`](./lean/Theorems.lean), `t1_blanket_only` [`:1416`](./lean/Theorems.lean) |
-| the pass never gets stuck — where "stuck" means the mirror-only `Failure.stuck`, a report that the fuel ran out, not a program that stops making progress; see the guide's `Failure` row | Theorem 1, Progress | thesis 3, lemma half | `solveStep_sizes` [`:2250`](./lean/Theorems.lean), `t3_solveWalk_one_outcome` [`:2264`](./lean/Theorems.lean), `t2_missing_shape` [`:2090`](./lean/Theorems.lean) |
-| the rewrite does not break the type | Theorem 2, Preservation | thesis 7, replay half | `t7_selection_uses_fits_not_names` [`:2946`](./lean/Theorems.lean) — the other half is item 2 of "What is not proved": inference on the rewritten tree is not mirrored |
-| selection is a function | Theorem 3, Determinism | thesis 3 | `t3_chooseF_deterministic` [`:2280`](./lean/Theorems.lean), `t3_elaborate_deterministic` [`:2285`](./lean/Theorems.lean), `rewrite_pos` [`:2528`](./lean/Theorems.lean), `nodes_length_pos` [`:2517`](./lean/Theorems.lean), `nodes_length_lambda` [`:2543`](./lean/Theorems.lean), `nodes_length_apply` [`:2547`](./lean/Theorems.lean), `nodes_length_let_` [`:2552`](./lean/Theorems.lean) |
-| one dictionary per (class, head) in a scope | Theorem 4, Coherence | thesis 2 | `t2_shadowed` [`:1426`](./lean/Theorems.lean), `t2_published_name_shadowed` [`:1451`](./lean/Theorems.lean), `t2_ambiguous_shape` [`:2036`](./lean/Theorems.lean), `t2_missing_shape` [`:2090`](./lean/Theorems.lean), `t2_choose_success_singleton` [`:2197`](./lean/Theorems.lean) |
-| nothing is invented, nothing is captured | Theorem 5, Hygiene | thesis 5 | `replaceNode_snd` [`:2397`](./lean/Theorems.lean), `rewrite_shape` [`:2437`](./lean/Theorems.lean), `rewrite_unchanged` [`:2559`](./lean/Theorems.lean), `rewrite_new_labels` [`:2634`](./lean/Theorems.lean), `no_gensym` [`:2693`](./lean/Theorems.lean), `rewrite_no_new_reference` [`:2711`](./lean/Theorems.lean) |
-| the fuel never binds the pass | Theorem 6, Termination | thesis 6 | `visitedCount_le` [`:2775`](./lean/Theorems.lean), `visitedCount_eq` [`:2798`](./lean/Theorems.lean), `rewriteF_pos` [`:2834`](./lean/Theorems.lean), `rewrite_needs_no_fuel` [`:2868`](./lean/Theorems.lean), `solveWalkF_eq_solveWalk` [`:2903`](./lean/Theorems.lean), `solve_needs_no_fuel` [`:2923`](./lean/Theorems.lean) |
-| the instance name is an index, not a key | Theorem 7, Naming index | thesis 7 | `instance_name_not_injective` [`:2938`](./lean/Theorems.lean), `t7_selection_uses_fits_not_names` [`:2946`](./lean/Theorems.lean) |
+| the candidate list is the rule's candidate set | Theorem 0, "the mirror is the rules" | thesis 0, observable half only | `candidates_eq` [`:1312`](./lean/Theorems.lean), `t0_allCandidates_names` [`:1350`](./lean/Theorems.lean), `t0_candidate_names` [`:1363`](./lean/Theorems.lean), `t0_allCandidates_origin` [`:1374`](./lean/Theorems.lean), `t0_candidate_origin` [`:1390`](./lean/Theorems.lean), `t0_notAMember_shape` [`:2148`](./lean/Theorems.lean) |
+| an exact instance hides the blanket one | (no heading of its own) | thesis 1 | `t1_exact_hides_blanket` [`:1404`](./lean/Theorems.lean), `t1_blanket_only` [`:1421`](./lean/Theorems.lean) |
+| the pass never gets stuck — where "stuck" means the mirror-only `Failure.stuck`, a report that the fuel ran out, not a program that stops making progress; see the guide's `Failure` row | Theorem 1, Progress | thesis 3, lemma half | `solveStep_sizes` [`:2255`](./lean/Theorems.lean), `t3_solveWalk_one_outcome` [`:2269`](./lean/Theorems.lean), `t2_missing_shape` [`:2095`](./lean/Theorems.lean) |
+| the rewrite does not break the type | Theorem 2, Preservation | thesis 7, replay half | `t7_selection_uses_fits_not_names` [`:2951`](./lean/Theorems.lean) — the other half is item 2 of "What is not proved": inference on the rewritten tree is not mirrored |
+| selection is a function | Theorem 3, Determinism | thesis 3 | `t3_chooseF_deterministic` [`:2285`](./lean/Theorems.lean), `t3_elaborate_deterministic` [`:2290`](./lean/Theorems.lean), `rewrite_pos` [`:2533`](./lean/Theorems.lean), `nodes_length_pos` [`:2522`](./lean/Theorems.lean), `nodes_length_lambda` [`:2548`](./lean/Theorems.lean), `nodes_length_apply` [`:2552`](./lean/Theorems.lean), `nodes_length_let_` [`:2557`](./lean/Theorems.lean) |
+| one dictionary per (class, head) in a scope | Theorem 4, Coherence | thesis 2 | `t2_shadowed` [`:1431`](./lean/Theorems.lean), `t2_published_name_shadowed` [`:1456`](./lean/Theorems.lean), `t2_ambiguous_shape` [`:2041`](./lean/Theorems.lean), `t2_missing_shape` [`:2095`](./lean/Theorems.lean), `t2_choose_success_singleton` [`:2202`](./lean/Theorems.lean) |
+| nothing is invented, nothing is captured | Theorem 5, Hygiene | thesis 5 | `replaceNode_snd` [`:2402`](./lean/Theorems.lean), `rewrite_shape` [`:2442`](./lean/Theorems.lean), `rewrite_unchanged` [`:2564`](./lean/Theorems.lean), `rewrite_new_labels` [`:2639`](./lean/Theorems.lean), `no_gensym` [`:2698`](./lean/Theorems.lean), `rewrite_no_new_reference` [`:2716`](./lean/Theorems.lean) |
+| the fuel never binds the pass | Theorem 6, Termination | thesis 6 | `visitedCount_le` [`:2780`](./lean/Theorems.lean), `visitedCount_eq` [`:2803`](./lean/Theorems.lean), `rewriteF_pos` [`:2839`](./lean/Theorems.lean), `rewrite_needs_no_fuel` [`:2873`](./lean/Theorems.lean), `solveWalkF_eq_solveWalk` [`:2908`](./lean/Theorems.lean), `solve_needs_no_fuel` [`:2928`](./lean/Theorems.lean) |
+| the instance name is an index, not a key | Theorem 7, Naming index | thesis 7 | `instance_name_not_injective` [`:2943`](./lean/Theorems.lean), `t7_selection_uses_fits_not_names` [`:2951`](./lean/Theorems.lean) |
 
 Every theorem is stated in words, one row each, in
 ["The theorems, in words"](../guides/understanding_the_formal_proof.md#the-theorems-in-words).
@@ -124,8 +124,8 @@ file's own words quoted, is
    (obligation 3). What *is* proved is monotonicity in the fuel and that the fuelled and
    unfuelled walks agree.
 6. **That the judgement relations hold for every well-typed input.** The relations and their
-   bridges are proved — `candidates_already_unique` [`:1669`](./lean/Theorems.lean),
-   `choose_iff_select` [`:1681`](./lean/Theorems.lean), `elab_iff` [`:1772`](./lean/Theorems.lean).
+   bridges are proved — `candidates_already_unique` [`:1674`](./lean/Theorems.lean),
+   `choose_iff_select` [`:1686`](./lean/Theorems.lean), `elab_iff` [`:1777`](./lean/Theorems.lean).
    What is *not* proved is the note's `Fits`-then-`Var` argument that a well-typed hole always
    gets a dictionary: that needs the base inference pass, which is not mirrored (obligation 9).
    Labelled **missing layer**, not "tried and failed".
@@ -153,7 +153,7 @@ file's own words quoted, is
    [`../packages/gleam_analysis/test/eyg/analysis/class_/corpus_harness.gleam`](../packages/gleam_analysis/test/eyg/analysis/class_/corpus_harness.gleam)
    runs the real pass over the same cases. `sh formal/lean/check_corpus.sh` compares the two tables.
    It is a gate of its own — it needs both toolchains, so `check.sh` does not call it — but
-   `check.sh:188` counts the theorems in `Driver.lean` (0) and scans it for the same forbidden
+   `check.sh:199` counts the theorems in `Driver.lean` (0) and scans it for the same forbidden
    patterns, so the driver cannot become a second proof file. Measured 2026-11-27:
 
    ```text
@@ -170,11 +170,11 @@ file's own words quoted, is
 11. **That every audit finding is answered.** The mirror-seam audit read all 70 `Mirrors` citations
    in two passes and wrote its findings into
    [`../notes/mirror-seam-audit.md`](../notes/mirror-seam-audit.md), one line per finding with a
-   disposition. `check.sh:157` counts those lines and fails while any finding is still `open`, and
+   disposition. `check.sh:168` counts those lines and fails while any finding is still `open`, and
    re-derives the register's summary line from the lines themselves. Measured 2026-11-27:
    `audit findings (open / dispositioned)  0 / 9`. The audit was calibrated before it was trusted:
    two mutations were planted in a `git archive` scratch copy and both audit roles had to report
-   both, and `check.sh:178` fails if the transcripts of that seeded run, or the diff of what was
+   both, and `check.sh:189` fails if the transcripts of that seeded run, or the diff of what was
    planted, are missing or name only one of the two mutations.
 
 ## Reading order
@@ -342,7 +342,7 @@ Rocq, Agda and Isabelle, is in
   first, since a line-based grep would otherwise never see it. At this revision it prints
   `OK citations: 266 name citations checked, 0 stale, 3059 lines / 88 theorems quoted by the notes and confirmed, 26 gate-script pointers landing on their @gate line, 20 coverage-boundary lines quoted verbatim by both reader documents`, and the `formal.proof-guide` claim runs it. It also re-reads the Lean counts the two notes quote in prose and frontmatter, because those went stale once and nothing else read them, and it compares the coverage-boundary block quoted in item 9 and in the guide against what `formal/lean/census.sh` prints right now, in both directions.
 - When a reader document points at a line **of a gate script** — the guide cites `check.sh:86` for the
-  citation count and `check.sh:133` for the forbidden-pattern grep — the cited line must carry a
+  citation count and `check.sh:144` for the forbidden-pattern grep — the cited line must carry a
   trailing `# @gate <name>` mark, and every mark in `check.sh` and `census.sh` must be cited by some
   document. That is what keeps "see check.sh:NN" pointing at the check it names: add a line above a
   marked check and the gate prints `check.sh:86 lands on a line with no @gate mark; check.sh marks

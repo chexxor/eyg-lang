@@ -75,6 +75,14 @@ gleam_found=$(grep -c '^CORPUS ' "$gleam_lines")
 [ "$gleam_found" = "$count" ] \
   || fail "the Gleam harness printed $gleam_found cases, the corpus has $count fixtures"
 
+# The fixture records the harness generates in the same run, held aside to compare with the
+# files on disk: the corpus is reproducible from a clone with nothing but gleam and lean.
+recorded=$(mktemp)
+sed -n '/^BEGIN FIXTURES/,$p' "$gleam_out" > "$recorded"
+recorded_count=$(grep -c '^BEGIN FIXTURE ' "$recorded")
+[ "$recorded_count" = "$count" ] \
+  || fail "the harness generated records for $recorded_count cases, the corpus has $count fixtures"
+
 # --- the Lean half: the mirror, over the same fixtures
 lean_out=$(mktemp)
 lean_err=$(mktemp)
@@ -90,9 +98,20 @@ lean_found=$(grep -c '^CORPUS ' "$lean_lines")
 [ "$lean_found" = "$count" ] \
   || fail "Driver.lean printed $lean_found cases for $count fixtures"
 
+idem_lines=$(mktemp)
+grep -o '^IDEM .*' "$gleam_out" > "$idem_lines" || true
+lean_idem=$(mktemp)
+grep -o '^IDEM .*' "$lean_out" > "$lean_idem" || true
+lean_idem_found=$(grep -c '^IDEM ' "$lean_idem")
+GLEAM_IDEM_FOUND=$(grep -c '^IDEM ' "$idem_lines")
+[ "$GLEAM_IDEM_FOUND" = "$lean_idem_found" ] \
+  || fail "the pass printed $GLEAM_IDEM_FOUND re-elaboration lines, the mirror printed $lean_idem_found"   # @gate corpus-idem-count
+
 # --- one comparison per case, plus the expectation check
 differ=0
 agree=0
+again_runs=0
+fixed=0
 for id in $ids; do
   gleam_line=$(grep -m1 "^CORPUS $id " "$gleam_lines")
   lean_line=$(grep -m1 "^CORPUS $id " "$lean_lines")
@@ -125,11 +144,60 @@ for id in $ids; do
   # @gate corpus-expect
   [ "$expected" = "$kind" ] \
     || fail "case $id expects $expected but the pass reported $kind"
+
+  # the fixture file on disk has to be the record the harness just generated for this case
+  generated=$(awk -v id="$id" '
+    $0 == "BEGIN FIXTURE " id { on = 1; next }
+    $0 == "END FIXTURE " id { exit }
+    on { print }
+  ' "$recorded")
+  on_disk=$(cat "$corpus/$id.txt")   # @gate corpus-record
+  if [ "$generated" != "$on_disk" ]; then
+    echo "FAIL case $id: the fixture file is not what the harness generates"
+    diff <(printf '%s\n' "$generated") "$corpus/$id.txt" | grep '^[<>]' | head -6 | sed 's/^/  /'
+    fail "regenerate it with: gleam run --target javascript --module eyg/analysis/class_/corpus_harness"
+  fi
+
+  # idempotence: the pass run again on the program the first run returned. A case the pass
+  # reported has no rewritten program, so it has no second line and is skipped here.
+  gleam_again=$(grep -m1 "^IDEM $id " "$idem_lines")
+  lean_again=$(grep -m1 "^IDEM $id " "$lean_idem")
+  [ -n "$gleam_again" ] || continue   # @gate corpus-idem-line
+  [ -n "$lean_again" ] || fail "case $id was rewritten by the pass but the mirror printed no re-elaboration line"
+  if [ "$gleam_again" != "$lean_again" ]; then
+    differ=$((differ + 1))
+    echo "FAIL case $id: the pass and the mirror disagree on the re-elaboration"
+    echo "  pass   ${gleam_again#* res }"
+    echo "  mirror ${lean_again#* res }"
+    continue
+  fi
+  again_runs=$((again_runs + 1))
+  first_tree=${gleam_line#* rewritten }
+  again_tree=${gleam_again#* rewritten }
+  again_res=${gleam_again#* res }
+  case "$again_res" in
+    "(instance "*)
+      echo "FAIL case $id: re-elaborating found a hole the first run did not"
+    ;;
+    "(unresolved "*|"(missing "*|"(ambiguous "*)
+      echo "FAIL case $id: re-elaborating reported a failure the first run did not"
+    ;;
+    *)
+      if [ "$first_tree" != "$again_tree" ]; then
+        echo "FAIL case $id: re-elaborating changed the tree"
+        echo "  first  ${first_tree:0:80}"
+        echo "  again  ${again_tree:0:80}"
+      else
+        fixed=$((fixed + 1))
+      fi
+  esac
 done
 
 kinds=$(for id in $ids; do grep -m1 '^expect ' "$corpus/$id.txt" | sed 's/^expect //'; done | sort -u)
 echo "report kinds covered by the corpus: $(echo $kinds | tr ' ' ',')"
+[ "$fixed" = "$again_runs" ] || { echo "FAIL $again_runs re-elaborations, only $fixed are fixed points"; exit 1; }
+echo "idempotence: $again_runs cases re-elaborated, $fixed fixed points, 0 differing"
 [ "$differ" = "0" ] || { echo "FAIL $differ of $count cases disagree"; exit 1; }
 echo "OK corpus: $count cases, $agree agree, $differ differ"
 
-rm -f "$gleam_out" "$gleam_err" "$gleam_lines" "$lean_out" "$lean_lines"
+rm -f "$gleam_out" "$gleam_err" "$gleam_lines" "$lean_out" "$lean_lines" "$idem_lines" "$lean_idem" "$recorded"
