@@ -3,7 +3,7 @@ id: formal.mirror-coverage
 type: entity
 owner: delegate
 status: current
-verified_at: 2026-11-30
+verified_at: 2026-12-01
 verify: 'C=$(sh formal/lean/census.sh) && [ "$(printf "%s\n" "$C" | grep -c "blob sha current:")" = 6 ] && [ "$(printf "%s\n" "$C" | grep -c "mirrored Gleam files, each blob sha equal to git hash-object 6")" = 1 ] && [ "$(printf "%s\n" "$C" | grep -cE "ir/tree.gleam#Expression constructors, live 21")" = 1 ] && [ "$(printf "%s\n" "$C" | grep -cE "packages/gleam_parser \(files, lines\) +6 1432")" = 1 ] && [ "$(printf "%s\n" "$C" | grep -cE "of those, mirrored by this file +0 \(no surface-syntax theorem")" = 1 ] && [ "$(printf "%s\n" "$C" | grep -cE "contextual.gleam, not mirrored \(obligation 9\) 722 lines")" = 1 ]'
 confidence: high
 sources: [formal/lean/census.sh, formal/lean/check.sh, formal/lean/check_citations.sh, formal/lean/Theorems.lean, packages/gleam_ir/src/eyg/ir/tree.gleam, packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam, guides/understanding_the_formal_proof.md, formal/README.md]

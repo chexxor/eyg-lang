@@ -23,36 +23,61 @@ export ELAN_HOME=${ELAN_HOME:-$HOME/.local/share/elan}
 lean_bin=$ELAN_HOME/bin/lean
 lake_bin=$ELAN_HOME/bin/lake
 elan_bin=$ELAN_HOME/bin/elan
-toolchain=$HOME/.local/lib/lean4/lean-4.36.0-linux
 
 fail() { echo "FAIL $1"; exit 1; }
 
 say() { printf '%-42s %s\n' "$1" "$2"; }
 
-# --- toolchain: the install the plan says exists, and the run that was the unverified fact
+# --- toolchain: the version the project pins is the version the proofs are checked with.
+# The pin is read from the file rather than typed here, so a future toolchain bump cannot
+# leave this script asserting an old version.
+pin=$(cat lean-toolchain) || fail "lean-toolchain is unreadable"
+case "$pin" in
+  leanprover/lean4:v*) ;;
+  *) fail "lean-toolchain does not pin a leanprover/lean4 version: $pin" ;;
+esac
+pin_name=${pin##*:}                                     # v4.36.0
+pin_version=${pin_name#v}                               # 4.36.0
+elan_long_name=$(printf '%s' "$pin" | sed 's|/|--|g; s|:|---|g')   # leanprover--lean4---v4.36.0
+
 [ -x "$lean_bin" ] || fail "$lean_bin is not an executable (Lean is not installed where the note says it is)"
 [ -x "$lake_bin" ] || fail "$lake_bin is not an executable"
-[ -d "$toolchain" ] || fail "$toolchain does not exist"
-# The project pins `leanprover/lean4:v4.36.0` in lean-toolchain; that exact name has to be
-# linked to the extracted toolchain or elan downloads one. Both links are symlinks, so
-# there is still only one copy of the toolchain on disk.
-for name in v4.36.0 leanprover--lean4---v4.36.0; do
-  [ -e "$ELAN_HOME/toolchains/$name" ] || fail "$ELAN_HOME/toolchains/$name is not linked to the installed toolchain (elan would download one)"
-done
+
+# The host the plan describes keeps an *extracted* toolchain under ~/.local/lib/lean4 and
+# links it into ~/.local/share/elan under both names elan looks for, so elan never downloads
+# one and ~/.elan stays absent (notes/formal-proof-plan.md, "elan's root"). CI installs with
+# elan into its own root, where the download is expected and only the long name exists. Those
+# are facts about one machine, not about the proof: they are asserted only when ELAN_HOME is
+# the host root. What is asserted everywhere is the version match below.
+if [ "$ELAN_HOME" = "$HOME/.local/share/elan" ]; then
+  toolchain=$HOME/.local/lib/lean4/lean-$pin_version-linux
+  [ -d "$toolchain" ] || fail "$toolchain does not exist"
+  for name in "$pin_name" "$elan_long_name"; do
+    [ -e "$ELAN_HOME/toolchains/$name" ] || fail "$ELAN_HOME/toolchains/$name is not linked to the installed toolchain (elan would download one)"
+  done
+  say "toolchain path" "$toolchain"
+  [ -e "$HOME/.elan" ] && fail "$HOME/.elan exists: elan resolved a toolchain outside ~/.local (a download happened)"
+  say "~/.elan" "absent (no elan download)"
+fi
+
+# Wherever it came from, the pinned toolchain has to be on disk under ELAN_HOME, and elan has
+# to be resolving to it: otherwise `lean` would download a second, unpinned toolchain and the
+# gate would be proving something about a version the repository never named.
+[ -e "$ELAN_HOME/toolchains/$pin_name" ] || [ -e "$ELAN_HOME/toolchains/$elan_long_name" ] \
+  || fail "$ELAN_HOME/toolchains holds neither $pin_name nor $elan_long_name: elan has no toolchain pinned by lean-toolchain"
+say "ELAN_HOME toolchains" "$(ls -1 "$ELAN_HOME/toolchains" | tr '\n' ' ')"
+say "lean-toolchain pin" "$pin"
 
 version_out=$("$lean_bin" --version 2>&1) || fail "lean --version exited non-zero: $version_out"
 case "$version_out" in
-  *"4.36.0"*) say "lean --version" "$version_out" ;;
-  *) fail "lean --version does not report 4.36.0: $version_out" ;;
+  *"$pin_version"*) say "lean --version" "$version_out" ;;
+  *) fail "lean --version does not report the pinned $pin_version: $version_out" ;;
 esac
 lake_out=$("$lake_bin" --version 2>&1) || fail "lake --version exited non-zero: $lake_out"
 say "lake --version" "$lake_out"
 say "glibc (ldd --version)" "$(ldd --version | head -1)"
-say "toolchain path" "$toolchain"
 say "ELAN_HOME (exported)" "$ELAN_HOME"
 say "elan toolchain list" "$("$elan_bin" toolchain list | tr '\n' ' ')"
-[ -e "$HOME/.elan" ] && fail "$HOME/.elan exists: elan resolved a toolchain outside ~/.local (a download happened)"
-say "~/.elan" "absent (no elan download)"
 
 # --- counts the file's own header states, and the discipline patterns
 theorems=$(grep -c '^theorem ' Theorems.lean)

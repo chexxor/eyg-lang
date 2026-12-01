@@ -153,7 +153,7 @@ file's own words quoted, is
    [`../packages/gleam_analysis/test/eyg/analysis/class_/corpus_harness.gleam`](../packages/gleam_analysis/test/eyg/analysis/class_/corpus_harness.gleam)
    runs the real pass over the same cases. `sh formal/lean/check_corpus.sh` compares the two tables.
    It is a gate of its own — it needs both toolchains, so `check.sh` does not call it — but
-   `check.sh:163` counts the theorems in `Driver.lean` (0) and scans it for the same forbidden
+   `check.sh:188` counts the theorems in `Driver.lean` (0) and scans it for the same forbidden
    patterns, so the driver cannot become a second proof file. Measured 2026-11-27:
 
    ```text
@@ -170,11 +170,11 @@ file's own words quoted, is
 11. **That every audit finding is answered.** The mirror-seam audit read all 70 `Mirrors` citations
    in two passes and wrote its findings into
    [`../notes/mirror-seam-audit.md`](../notes/mirror-seam-audit.md), one line per finding with a
-   disposition. `check.sh:132` counts those lines and fails while any finding is still `open`, and
+   disposition. `check.sh:157` counts those lines and fails while any finding is still `open`, and
    re-derives the register's summary line from the lines themselves. Measured 2026-11-27:
    `audit findings (open / dispositioned)  0 / 9`. The audit was calibrated before it was trusted:
    two mutations were planted in a `git archive` scratch copy and both audit roles had to report
-   both, and `check.sh:153` fails if the transcripts of that seeded run, or the diff of what was
+   both, and `check.sh:178` fails if the transcripts of that seeded run, or the diff of what was
    planted, are missing or name only one of the two mutations.
 
 ## Reading order
@@ -221,18 +221,29 @@ environment; with `ELAN_HOME` set only as a shell variable they fall back to `~/
 download a second copy of the toolchain, and the gate fails on its own `~/.elan` check. The
 script installs nothing and writes only `.lake/` build output under `formal/lean/`.
 
-Measured 2026-11-26 on `modula`, on this host at this revision (exit 0; two warm runs timed 5.8 s and 6.9 s of `real`
+The same three gates run on every push and pull request in
+[`.github/workflows/test.yml`](../.github/workflows/test.yml) as the `test-formal` job. CI does not
+have this host's extracted toolchain: it installs elan from the elan release tarball and lets elan
+put the pinned toolchain in `~/.elan`, so the job exports `ELAN_HOME` accordingly. That is why the
+toolchain block in `check.sh` asserts the host layout only when `ELAN_HOME` is the host root, and
+asserts everywhere what actually matters for a proof: that `lean --version` reports the version
+`formal/lean/lean-toolchain` pins. Measured 2026-12-01 by running the job's commands with a fresh
+elan root (`ELAN_HOME=/tmp/ci-lean-test/elan`) on this machine:
+
+Measured 2026-12-01 on `modula`, on this host at this revision (exit 0; two warm runs timed 5.8 s and 6.9 s of `real`
 time with a populated `LEAN_CACHE_DIR`, 150–240 s after that cache is cleared; 0 bytes on
 stderr):
 
 ```text
+toolchain path                             /home/chexxor/.local/lib/lean4/lean-4.36.0-linux
+~/.elan                                    absent (no elan download)
+ELAN_HOME toolchains                       leanprover--lean4---v4.36.0 v4.36.0
+lean-toolchain pin                         leanprover/lean4:v4.36.0
 lean --version                             Lean (version 4.36.0, x86_64-unknown-linux-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)
 lake --version                             Lake version 5.0.0-src+611c117 (Lean version 4.36.0)
 glibc (ldd --version)                      ldd (GNU libc) 2.44
-toolchain path                             /home/chexxor/.local/lib/lean4/lean-4.36.0-linux
 ELAN_HOME (exported)                       /home/chexxor/.local/share/elan
 elan toolchain list                        leanprover/lean4:v4.36.0 v4.36.0
-~/.elan                                    absent (no elan download)
 grep -c '^theorem ' Theorems.lean          88
 grep -c '^#print axioms' Theorems.lean     88
 wc -l < Theorems.lean                      3059
@@ -330,13 +341,14 @@ Rocq, Agda and Isabelle, is in
   allowed, because the reading order cites headers). It folds a citation wrapped across two lines
   first, since a line-based grep would otherwise never see it. At this revision it prints
   `OK citations: 266 name citations checked, 0 stale, 3059 lines / 88 theorems quoted by the notes and confirmed, 26 gate-script pointers landing on their @gate line, 20 coverage-boundary lines quoted verbatim by both reader documents`, and the `formal.proof-guide` claim runs it. It also re-reads the Lean counts the two notes quote in prose and frontmatter, because those went stale once and nothing else read them, and it compares the coverage-boundary block quoted in item 9 and in the guide against what `formal/lean/census.sh` prints right now, in both directions.
-- When a reader document points at a line **of a gate script** — the guide cites `check.sh:61` for the
-  citation count and `check.sh:108` for the forbidden-pattern grep — the cited line must carry a
+- When a reader document points at a line **of a gate script** — the guide cites `check.sh:86` for the
+  citation count and `check.sh:133` for the forbidden-pattern grep — the cited line must carry a
   trailing `# @gate <name>` mark, and every mark in `check.sh` and `census.sh` must be cited by some
   document. That is what keeps "see check.sh:NN" pointing at the check it names: add a line above a
-  marked check and the gate prints `check.sh:108 lands on a line with no @gate mark; check.sh marks
-  its citable lines at 61 109` and exits 1 until the document is updated. Reproduced 2026-11-27 by
-  inserting one comment line, then removing it.
+  marked check and the gate prints `check.sh:86 lands on a line with no @gate mark; check.sh marks
+  its citable lines at 87 134 158 179 189` and exits 1 until the document is updated. Reproduced
+  2026-12-01 by inserting one comment line above the citation count, reading the gate's output, then
+  removing it.
 - Do not add `sorry`, `axiom`, `variable`, `native_decide` or `trust`. The gate greps for them,
   over the whole file **including comments** — the pattern is
   `(^|[^[:alnum:]_])(sorry|axiom|variable|native_decide|trust)[^[:alnum:]_]`, so a comment that

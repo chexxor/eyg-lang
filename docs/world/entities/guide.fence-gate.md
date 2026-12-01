@@ -3,7 +3,7 @@ id: guide.fence-gate
 type: entity
 owner: delegate
 status: current
-verified_at: 2026-11-30
+verified_at: 2026-12-01
 verify: 'G=guides/class_dictionaries.md; T=packages/gleam_cli/test/eyg/cli/guide_fences_test.gleam; test -f "$T" && [ "$(grep -cE "^.{3}eyg$" "$G")" = 21 ] && [ "$(grep -cE "^// (run|eval|check|elaborate)$" "$G")" = 21 ] && [ "$(grep -c "^// -> " "$G")" = 30 ] && [ "$(grep -c "^// error:" "$G")" = 6 ] && [ "$(grep -c "^// needs:" "$G")" = 8 ] && grep -q every_fence_in_the_guide_runs_test "$T" && grep -q guide_fences_test.gleam "$G" && grep -q "159 passed, no failures" "$G"'
 confidence: high
 sources: [guides/class_dictionaries.md, packages/gleam_cli/test/eyg/cli/guide_fences_test.gleam, README.md, guides/syntax.md]

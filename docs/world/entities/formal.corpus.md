@@ -3,7 +3,7 @@ id: formal.corpus
 type: entity
 owner: delegate
 status: current
-verified_at: 2026-11-30
+verified_at: 2026-12-01
 verify: 'C=$(sh formal/lean/check_corpus.sh) && [ "$(printf "%s\n" "$C" | grep -c "^OK corpus: 17 cases, 17 agree, 0 differ")" = 1 ] && [ "$(printf "%s\n" "$C" | grep -c "report kinds covered by the corpus: ambiguous,class_ill_formed,class_mismatch,missing,not_a_member,ok,undetermined,unresolved")" = 1 ] && [ "$(wc -l < formal/lean/corpus/ids.txt)" = 17 ] && [ "$(grep -c "^from_test " formal/lean/corpus/*.txt | awk -F: "{s+=\$2} END{print s}")" = 17 ]'
 confidence: high
 sources: [formal/lean/check_corpus.sh, formal/lean/Driver.lean, formal/lean/corpus/README.md, formal/lean/corpus/ids.txt, packages/gleam_analysis/test/eyg/analysis/class_/corpus_harness.gleam, packages/gleam_analysis/test/eyg/analysis/class_/corpus_harness_test.gleam, formal/lean/check.sh, guides/understanding_the_formal_proof.md, formal/README.md]
@@ -22,8 +22,9 @@ report kinds covered by the corpus: ambiguous,class_ill_formed,class_mismatch,mi
 OK corpus: 17 cases, 17 agree, 0 differ
 ```
 
-`formal/lean/check.sh:166` runs that script, so the corpus is part of the formal gate, not an
-optional extra.
+`formal/lean/check_citations.sh:158` runs that script, so the corpus is part of the citation gate,
+not an optional extra; `check.sh` deliberately does not run it because it needs a Gleam toolchain
+as well as Lean.
 
 ## What the corpus is
 

@@ -178,3 +178,66 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Run EYG package tests
         run: eyg script entry.eyg
+  test-formal:
+    # The Lean mirror and the documents that quote it. None of this proves the Gleam
+    # class pass: the gates re-check that the mirror still builds and proves what its own
+    # header says, that every `Mirrors` citation names a file still at the blob it cites,
+    # that the line numbers quoted in the guides still point where they claim, and that
+    # the Gleam pass and the mirror still agree fixture by fixture. See formal/README.md.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: "28.4"
+          gleam-version: "1.19.2"
+          rebar3-version: "3.25"
+      - name: Install the Lean toolchain pinned by formal/lean/lean-toolchain
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/elan.tar.gz" \
+            "https://github.com/leanprover/elan/releases/download/v4.5.0/elan-x86_64-unknown-linux-gnu.tar.gz"
+          tar -xzf "$RUNNER_TEMP/elan.tar.gz" -C "$RUNNER_TEMP"
+          # The tarball's binary is elan's own installer. ELAN_HOME is exported into the
+          # rest of the job so check.sh resolves this toolchain rather than its host default.
+          ELAN_HOME="$HOME/.elan" "$RUNNER_TEMP/elan-init" -y \
+            --default-toolchain "$(cat formal/lean/lean-toolchain)" --no-modify-path
+          echo "ELAN_HOME=$HOME/.elan" >> "$GITHUB_ENV"
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: "Lean gate: the mirror builds, and its axioms are Lean's own"
+        run: sh formal/lean/check.sh
+      - name: "Citation gate: the line numbers the reader documents quote are current"
+        run: sh formal/lean/check_citations.sh
+      - name: Gleam deps for the corpus harness
+        run: gleam deps download
+        working-directory: packages/gleam_analysis
+      - name: "Corpus gate: the real pass and the mirror agree on every fixture"
+        env:
+          GLEAM_BIN: gleam
+        run: sh formal/lean/check_corpus.sh
+      - name: Install the eyg CLI (some world-model claims verify by running it)
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL \
+            -o "$RUNNER_TEMP/bin/eyg-linux-x64" \
+            "https://github.com/CrowdHailer/eyg-lang/releases/download/${EYG_CLI_VERSION}/eyg-linux-x64"
+          curl -fsSL \
+            -o "$RUNNER_TEMP/SHA256SUMS" \
+            "https://github.com/CrowdHailer/eyg-lang/releases/download/${EYG_CLI_VERSION}/SHA256SUMS"
+          cd "$RUNNER_TEMP/bin"
+          sha256sum --check --ignore-missing "$RUNNER_TEMP/SHA256SUMS"
+          mv eyg-linux-x64 eyg
+          chmod +x eyg
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: "World model gate: schema, index freshness, every claim's verify command"
+        env:
+          GLEAM_BIN: gleam
+        run: |
+          # The world model tooling lives in a sibling package, declared project-locally in
+          # .pi/settings.json. CI pins the commit so a run never depends on that repo moving.
+          WM_REF=8fb24086c821bc95a2aa5e9c325d04cd87344a18
+          git clone https://github.com/chexxor/pi-eyg-codemode.git "$RUNNER_TEMP/world-model"
+          git -C "$RUNNER_TEMP/world-model" checkout "$WM_REF"
+          bin="$RUNNER_TEMP/world-model/pi-simple-world-model/bin"
+          node "$bin/world_lint.mjs" --root "$PWD"
+          node "$bin/world_map.mjs" --check --root "$PWD"
+          node "$bin/world_verify.mjs" --all --dry-run --root "$PWD"
