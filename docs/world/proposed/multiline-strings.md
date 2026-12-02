@@ -4,7 +4,7 @@ type: adr
 owner: delegate
 status: proposed
 verified_at: 2026-12-02
-verify: "grep -q 'StringBlock(raw: String, size: Int)' packages/gleam_parser/src/eyg/parser/token.gleam && grep -q 'fn string_block' packages/gleam_parser/src/eyg/parser/lexer.gleam && grep -q 't.StringBlock(raw, size)' packages/gleam_parser/src/eyg/parser/parser.gleam && grep -q 'UnderIndented' packages/gleam_parser/src/eyg/parser/block.gleam && grep -q 'string with line breaks' spec/ir_suite.json && ! grep -q 'MultiLineString' packages/gleam_parser/src/eyg/parser/token.gleam"
+verify: "grep -q 'StringBlock(raw: String, size: Int)' packages/gleam_parser/src/eyg/parser/token.gleam && grep -q 'fn string_block' packages/gleam_parser/src/eyg/parser/lexer.gleam && grep -q 't.StringBlock(raw, size)' packages/gleam_parser/src/eyg/parser/parser.gleam && grep -q 'UnderIndented' packages/gleam_parser/src/eyg/parser/block.gleam && grep -q 'string with line breaks' spec/ir_suite.json && ! grep -q 'MultiLineString' packages/gleam_parser/src/eyg/parser/token.gleam && grep -q 'pub fn blocks' packages/gleam_cli/src/eyg/cli/internal/opt_in.gleam && grep -q 'opt_in: OptIn' packages/gleam_cli/src/eyg/cli/internal/config.gleam && grep -q 'classes needs a class table' packages/gleam_cli/src/eyg/cli/args.gleam && grep -q 'parse_input_with' packages/loam/src/loam/source.gleam && grep -q 'string.quoted.triple.eyg' packages/vscode-eyg/syntaxes/eyg.tmLanguage.json && grep -q 'Multi-line strings' guides/syntax.md && grep -q 'multi_line_string_round_trip_test' packages/morph/test/morph/transform_test.gleam"
 confidence: high
 sources: [notes/multiline-string-designs.md, packages/gleam_parser/src/eyg/parser/lexer.gleam, packages/gleam_parser/src/eyg/parser/parser.gleam, packages/gleam_parser/src/eyg/parser/block.gleam, packages/gleam_parser/src/eyg/parser/token.gleam, packages/gleam_parser/test/eyg/parser/block_test.gleam, packages/gleam_ir/src/eyg/ir/tree.gleam, packages/gleam_ir/src/eyg/ir/dag_json.gleam, packages/gleam_cli/src/eyg/cli/args.gleam, packages/morph/src/morph/buffer.gleam, packages/vscode-eyg/syntaxes/eyg.tmLanguage.json, guides/syntax.md, guides/class_dictionaries.md, spec/README.md, spec/ir_suite.json]
 supersedes: null
@@ -52,11 +52,14 @@ the last three are the suites that run the rules this page decides on.
 | `cd packages/gleam_ir && gleam test --target javascript --runtime bun` | 0 | `25 passed, no failures`; the suite's new `string with line breaks` fixture hashes to `baguqeerayg43lflcnkop2haj7ze4knwfh2qyyl3xfas2bj4devhib4s5v64q` |
 | `cd packages/gleam_compiler && gleam test --target javascript --runtime bun` | 0 | `Spec: 129/129 fixtures passed across 4 suites` |
 
-The block rules are implemented in `packages/gleam_parser/src/eyg/parser/lexer.gleam:232`
+The block rules are implemented in `packages/gleam_parser/src/eyg/parser/lexer.gleam`
 (`string_block`) and `packages/gleam_parser/src/eyg/parser/block.gleam`, and the tests that
-run them are in `packages/gleam_parser/test/eyg/parser/block_test.gleam`. What is **not**
-done yet is the CLI flag: the syntax is reachable through `parser.all_from_string_with(src,
-True)` but not from `eyg run`, so `"""` in a file still fails with the released binary.
+run them are in `packages/gleam_parser/test/eyg/parser/block_test.gleam`. The CLI flag is
+wired: `--classes <table>` reaches the lexer through
+`packages/gleam_cli/src/eyg/cli/internal/opt_in.gleam` and `packages/loam/src/loam/source.gleam`(`parse_with` / `parse_input_with`). What is **not** done is shipping it: the released
+binary (`eyg v0.1.0`, checked 2026-12-02 by running it on a three-quote block, exit 1, "the
+expression is complete but there are leftover tokens") has no `elaborate` command and no
+`--classes` flag, so `"""` still fails there.
 
 ## Decision
 
@@ -145,14 +148,18 @@ they are today, including the accidental raw-newline literal. `elaborate` keeps 
   is a printing choice, not a data problem, because the node holds one string. The
   morph test pins which rendering the editor prints; the printed form must reparse to
   the same cid.
-- `packages/vscode-eyg/syntaxes/eyg.tmLanguage.json:31-40` defines one string scope
-  that begins and ends at a single `"`. It needs a second rule for the block, so that
-  the three-quote delimiter is not read as an empty string followed by an unterminated
-  one. The escape sub-rules stay the same.
-- `guides/syntax.md:42-57` currently lists only the five escapes and no block form;
-  the guide gains a fence, and fences in `guides/` are executed by the fence gate
-  (`packages/gleam_cli/test/eyg/cli/guide_fences_test.gleam`, see
-  `guides/class_dictionaries.md:52-63`), so any example printed there is a run.
+- `packages/vscode-eyg/syntaxes/eyg.tmLanguage.json` now has two string rules, tried in
+  order: `string.quoted.triple.eyg` (`begin: """`, `end: """`) before the ordinary
+  `string.quoted.double.eyg`, so the three-quote delimiter is not read as an empty string
+  followed by an unterminated one. Checked 2026-12-02 by tokenising a block with
+  `vscode-textmate` 9.4.0 and `vscode-oniguruma`: every content line of the block carries
+  the scope `string.quoted.triple.eyg`, and an ordinary literal still tokenises as
+  `string.quoted.double.eyg`. The escape sub-rules are the same in both.
+- `guides/syntax.md` has a "Multi-line strings" section with two fences: one run with the
+  flag off, recording the error it produces, and one run with `// run --classes []`,
+  recording the two lines the block printed. The fence gate
+  (`packages/gleam_cli/test/eyg/cli/guide_fences_test.gleam`) executes fences that carry a
+  mode line in either guide, so any example printed there is a run.
 
 ## Cost
 

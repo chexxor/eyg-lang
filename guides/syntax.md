@@ -57,6 +57,50 @@ let b = "line one\nline two"
 "she said \"hi\""
 ```
 
+### Multi-line strings
+
+A `"""` block is a string written across lines. The line break after the opening
+`"""` is not part of the value. The column the closing `"""` sits in is the
+indentation every content line must start with, and that indentation is removed from
+each line. Escapes are read after the layout rules, so a `\n` in the text is content,
+not layout.
+
+Both are opt-in. `"""` is lexed as a block only when the program is run with
+`--classes <table>`, the same flag that turns on the class-dictionary pass (see
+[class dictionaries](./class_dictionaries.md)). With the flag off, three quotes in a
+row are still what they always were - an empty string, a literal that happens to span
+lines, and another empty string:
+
+```eyg
+// run
+let sql = """
+  select 1
+  """
+perform StandardOut(sql)
+// error: unexpected
+```
+
+An empty table is enough to switch the syntax on, because there is no class to fill in:
+
+```json
+[]
+```
+
+```eyg
+// run --classes []
+let sql = """
+  select 1
+  from t
+  """
+perform StandardOut(sql)
+// -> select 1
+// -> from t
+```
+
+The block is an ordinary string the moment it is read: `"""` with the same resulting
+value is the same node as `"..."`, so it checks, hashes and prints exactly the same
+way.
+
 ---
 
 ## Variables

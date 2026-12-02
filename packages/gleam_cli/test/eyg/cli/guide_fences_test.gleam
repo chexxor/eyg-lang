@@ -34,21 +34,33 @@ import eyg/cli/check
 import eyg/cli/elaborate
 import eyg/cli/eval
 import eyg/cli/helpers
+import eyg/cli/internal/config
 import eyg/cli/run
 import gleam/int
 import gleam/list
+import gleam/option.{Some}
 import gleam/string
 import loam/sandbox
 import loam/source
 import simplifile
 
-const guide: String = "../../guides/class_dictionaries.md"
+const class_guide: String = "../../guides/class_dictionaries.md"
 
+const syntax_guide: String = "../../guides/syntax.md"
+
+/// Two guides, two policies.
+///
+/// `guides/class_dictionaries.md` is written entirely in runnable examples, so every
+/// `eyg` fence in it must carry a mode line; a fence without one is a mistake and this
+/// test says so. `guides/syntax.md` is a tour of the surface, most of it fragments -
+/// `let x = 42` is not a program - so there a fence is executed only when it declares a
+/// mode line. Either way, a fence that declares a mode must record what really happened.
 type Fence {
   Fence(
     line: Int,
     mode: String,
     program: String,
+    flag: String,
     table: String,
     printed: List(String),
     errors: List(String),
@@ -83,13 +95,7 @@ fn fences(text: String) -> List(Fence) {
                 [first, ..] -> string.trim(first)
                 [] -> ""
               }
-              let mode = case mode_line {
-                "// run" -> "run"
-                "// eval" -> "eval"
-                "// check" -> "check"
-                "// elaborate" -> "elaborate"
-                _ -> "missing"
-              }
+              let #(mode, flag) = mode_and_flag(mode_line)
               let record = fn(prefix) {
                 list.filter(body, fn(line) {
                   string.starts_with(string.trim(line), prefix)
@@ -116,6 +122,7 @@ fn fences(text: String) -> List(Fence) {
                   line: fence_line(text, index),
                   mode: mode,
                   program: program,
+                  flag: flag,
                   table: table,
                   printed: record("// -> "),
                   errors: record("// error:"),
@@ -131,6 +138,19 @@ fn fences(text: String) -> List(Fence) {
   list.reverse(found)
 }
 
+/// Split the mode line into the command and the opt-in flag it names, if any:
+/// `// run`, `// eval`, `// check`, `// elaborate`, or one of those followed by
+/// `--classes <table>` written inline. The flag in the mode line is the flag the fence
+/// was actually run with, so a guide can show both sides of the switch.
+fn mode_and_flag(mode_line: String) -> #(String, String) {
+  let words = string.split(mode_line, " ")
+  case words {
+    ["//", mode, "--classes", ..rest] -> #(mode, string.join(rest, " "))
+    ["//", mode] -> #(mode, "")
+    _ -> #("missing", "")
+  }
+}
+
 /// The line of the guide the fence's opening ``` sits on, so a failure names the example.
 fn fence_line(text: String, segment_index: Int) -> Int {
   let before =
@@ -141,7 +161,12 @@ fn fence_line(text: String, segment_index: Int) -> Int {
 }
 
 pub fn every_fence_in_the_guide_runs_test() {
-  let assert Ok(text) = simplifile.read(guide)
+  check_guide(class_guide, EveryFenceMustHaveAMode)
+  check_guide(syntax_guide, OnlyFencesWithAMode)
+}
+
+fn check_guide(path: String, policy: Policy) {
+  let assert Ok(text) = simplifile.read(path)
   let all = fences(text)
   assert all != []
   list.each(all, fn(fence) {
@@ -151,14 +176,36 @@ pub fn every_fence_in_the_guide_runs_test() {
       "check" -> check_fence(fence)
       "elaborate" -> elaborate_fence(fence)
       _ -> {
-        let message =
-          "guide line "
-          <> int.to_string(fence.line)
-          <> ": a fence must begin with `// run`, `// eval` or `// elaborate`"
-        panic as message
+        case policy {
+          OnlyFencesWithAMode -> Nil
+          EveryFenceMustHaveAMode -> {
+            let message =
+              "guide line "
+              <> int.to_string(fence.line)
+              <> ": a fence must begin with `// run`, `// eval`, `// check` or `// elaborate`"
+            panic as message
+          }
+        }
       }
     }
   })
+}
+
+type Policy {
+  EveryFenceMustHaveAMode
+  OnlyFencesWithAMode
+}
+
+/// The config a fence runs with. A fence that has a class table in front of it is a
+/// fence written under `--classes`, so it is run with the flag on: the class pass and
+/// the `"""` blocks are the same switch, and a guide that shows one has to mean the
+/// other. A fence with no table is run with it off, which is what a reader who has not
+/// named a table gets.
+fn fence_config(fence: Fence) -> config.Config {
+  case fence.flag {
+    "" -> helpers.config
+    _ -> config.with_classes(helpers.config, Some(source.Code(fence.flag)))
+  }
 }
 
 /// The stdout a fence produced, as the lines it printed.
@@ -227,7 +274,7 @@ fn expect_failed_as_recorded(fence: Fence) {
 fn run_fence(fence: Fence) {
   has_a_recorded_result(fence)
   let assert #(sandbox.Returned(outcome), captured) =
-    run.execute(source.Code(fence.program), helpers.config)
+    run.execute(source.Code(fence.program), fence_config(fence))
     |> sandbox.run(sandbox.sandbox())
   let printed = output_lines(captured.stdout)
   case outcome {
@@ -249,7 +296,7 @@ fn run_fence(fence: Fence) {
 fn eval_fence(fence: Fence) {
   has_a_recorded_result(fence)
   let assert #(sandbox.Returned(outcome), captured) =
-    eval.execute(source.Code(fence.program), helpers.config)
+    eval.execute(source.Code(fence.program), fence_config(fence))
     |> sandbox.run(sandbox.sandbox())
   let printed = output_lines(captured.stdout)
   case outcome {
@@ -271,7 +318,7 @@ fn eval_fence(fence: Fence) {
 fn check_fence(fence: Fence) {
   has_a_recorded_result(fence)
   let assert #(sandbox.Returned(outcome), captured) =
-    check.execute(source.Code(fence.program), helpers.config)
+    check.execute(source.Code(fence.program), fence_config(fence))
     |> sandbox.run(sandbox.sandbox())
   let printed = output_lines(captured.stdout)
   case outcome {

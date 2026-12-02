@@ -46,8 +46,9 @@ point at the pass without calling it.
 
 Every `eyg` fence on this page is a program, and the fence records what happened when it
 was run. The gate that checks this is
-`packages/gleam_cli/test/eyg/cli/guide_fences_test.gleam`; it reads this file, takes each
-fence, and executes it. A fence begins with one of three mode lines:
+`packages/gleam_cli/test/eyg/cli/guide_fences_test.gleam`; it reads this file and
+`guides/syntax.md`, takes each fence, and executes it. A fence on this page begins with one
+of four mode lines:
 
 | mode | what the gate runs | what the fence records |
 | --- | --- | --- |
@@ -66,9 +67,16 @@ command's report really contains that needle. A fence with no mode line, or with
 recorded result, fails the gate. That is the point: nothing on this page can become
 "imagine this prints ...".
 
+A mode line may name the opt-in flag the fence was run with, written inline: `// run
+--classes []`. A fence that names it is run with `--classes`, one that does not is run
+without it - the same switch a reader gets at the command line. `guides/syntax.md` is a
+tour written in fragments, so there only fences that carry a mode line are executed;
+here, as always, every fence must have one.
+
 At this revision `gleam test --target javascript --runtime bun` in `packages/gleam_cli`
-prints `159 passed, no failures` and exits 0, and that line is the whole gate: 21 fences,
-21 mode lines, 30 recorded outputs, 6 recorded errors, 8 `// needs:` lines.
+prints `173 passed, no failures` and exits 0, and that line is the whole gate: 21 fences
+on this page, 21 mode lines, 30 recorded outputs, 6 recorded errors, 8 `// needs:` lines,
+plus 2 fences in `guides/syntax.md` - 2 mode lines, 2 recorded outputs, 1 recorded error.
 
 ## What is a class here
 

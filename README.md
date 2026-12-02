@@ -24,13 +24,14 @@ Projects in this repo introduce extra contraints, over regular programming langu
 
 - For the full CLI reference see [`packages/gleam_cli/README.md`](./packages/gleam_cli/README.md).
 - To create, protect, and use publishing identities see [`guides/managing_signatories.md`](./guides/managing_signatories.md).
-- The language syntax is described in [`guides/syntax.md`](./guides/syntax.md).
+- The language syntax is described in [`guides/syntax.md`](./guides/syntax.md), including the opt-in `"""` string blocks.
 - Every `!builtin` is catalogued in [`guides/builtins_reference.md`](./guides/builtins_reference.md).
 - Full effect reference is in [`./guides/cli_effects_reference.md`](./guides/cli_effects_reference.md).
 - Write assertions and ordered effect expectations with [aok](./guides/writing_tests_with_aok.md).
 - File and import path resolution is explained in [`guides/file_resolution.md`](./guides/file_resolution.md).
 - To install from source see [`./guides/install_from_source.md`](./guides/install_from_source.md).
 - Class dictionaries (choosing a record by type) are described in [`guides/class_dictionaries.md`](./guides/class_dictionaries.md). Note that the `class monoid(a) { … }` spelling in that guide is documentation notation for a JSON class table: the parser has no `class` keyword, and only `eyg elaborate` runs the pass.
+- The class pass and the `"""` string blocks are both opt-in, switched on by one flag, `--classes <table>` (`--classes -` reads the table from stdin). Neither `elaborate` nor that flag is in the released CLI: the binary you get from `https://eyg.run/install` lexes and parses exactly as it did before, so anything that uses them runs from this repository.
 - To understand the machine-checked proof of that pass, start with [`guides/understanding_the_formal_proof.md`](./guides/understanding_the_formal_proof.md); the entry point at the proof itself is [`formal/README.md`](./formal/README.md).
 
 ## Packages
