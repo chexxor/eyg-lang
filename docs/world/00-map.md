@@ -36,12 +36,13 @@ the command that re-checks each one. Task state and session narrative do not bel
 | invariant.world-model.project-local | The world model package is declared project-locally in `.pi/settings.json`, so a session opened in this repository ... | human | 2026-12-02 |
 | ADR-000-world-model | ## Context Sessions start in this repository with no memory of the last one. | human | 2026-12-02 |
 | capability-records | Proposal under consideration: should an EYG program name the effects it needs as a *record value*, the way early ... | delegate | 2026-12-02 |
+| multiline-strings | ## Why Three facts, each from a command run while writing this page. | delegate | 2026-12-02 |
 | record-merge | Proposal: build one record from two, the second record's fields winning. | delegate | 2026-12-02 |
 | surface-ir-bridge | **Claim, not proved:** no theorem in `formal/lean/Theorems.lean` connects EYG source text to the IR, and no theorem in ... | delegate | 2026-12-02 |
 
 ## Where to look for a claim
 
-- entities: 8 · invariants: 3 · decisions: 4 · runbooks: 0 · traps: 3
+- entities: 8 · invariants: 3 · decisions: 5 · runbooks: 0 · traps: 3
 - suspect right now: none
 - re-check everything: `npm run world` · checks: `npm run world:lint` · regenerate this index: `npm run world:map`
 <!-- END GENERATED -->
