@@ -194,5 +194,13 @@
       }
     },
     "cid": "baguqeeranj6ckbez2utdhyks57fmzj46qsfd3doc4vopsa323izbi3tmnsja"
+  },
+  {
+    "name": "string with line breaks",
+    "source": {
+      "0": "s",
+      "v": "select 1\nfrom t"
+    },
+    "cid": "baguqeerayg43lflcnkop2haj7ze4knwfh2qyyl3xfas2bj4devhib4s5v64q"
   }
 ]

@@ -1,5 +1,6 @@
 import eyg/ir/integer
 import eyg/ir/tree as ir
+import eyg/parser/block
 import eyg/parser/token as t
 import gleam/int
 import gleam/list
@@ -37,6 +38,10 @@ pub type Reason {
   InvalidEscapeSequence(escape_char: String, position: Int)
   // Raised when an integer literal can't be represented exactly on the target.
   IntegerLiteralOutOfRange(raw: String, position: Int)
+  // Raised when a `"""` block is opened but not followed by a line terminator
+  BlockMissingNewline(position: Int)
+  // Raised when a line of a `"""` block is less indented than the closing `"""`
+  BlockIndentation(line: String, position: Int)
 }
 
 pub type Span =
@@ -250,6 +255,19 @@ pub fn expression(tokens) {
     t.String(value) -> {
       let span = #(start, start + string.byte_size(value) + 2)
       Ok(#(#(ir.String(value), span), rest))
+    }
+    // A `"""` block is the same IR node as an ordinary string: the layout and
+    // escape rules run here and produce one plain value.
+    t.StringBlock(raw, size) -> {
+      case block.value(raw) {
+        Ok(value) -> Ok(#(#(ir.String(value), #(start, start + size)), rest))
+        Error(block.MissingNewline) -> Error(BlockMissingNewline(start))
+        Error(block.UnderIndented(line, offset)) ->
+          Error(BlockIndentation(line, start + 3 + offset))
+        Error(block.BadEscape(char, offset)) ->
+          Error(InvalidEscapeSequence(char, start + 3 + offset))
+        Error(block.Unterminated) -> Error(UnterminatedStringLiteral(start))
+      }
     }
     t.LeftSquare -> do_list(rest, start, [])
     t.LeftBrace -> do_record(rest, start, [])

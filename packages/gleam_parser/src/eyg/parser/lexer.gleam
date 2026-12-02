@@ -5,13 +5,21 @@ import gleam/result
 import gleam/string
 
 pub fn lex(raw: String) -> List(#(t.Token, Int)) {
-  let bits = bit_array.from_string(raw)
-  loop(bits, 0, [])
+  lex_with(raw, False)
 }
 
-fn loop(raw, offset, acc) {
-  case pop(raw, offset) {
-    Ok(#(token, offset, rest)) -> loop(rest, offset, [token, ..acc])
+/// Lex with `blocks` turned on. The only difference is that a run of three `"`
+/// opens a multi-line string instead of lexing as an empty string followed by a
+/// leftover quote; every other character produces the token it produces with the
+/// flag off.
+pub fn lex_with(raw: String, blocks: Bool) -> List(#(t.Token, Int)) {
+  let bits = bit_array.from_string(raw)
+  loop(bits, 0, [], blocks)
+}
+
+fn loop(raw, offset, acc, blocks) {
+  case pop(raw, offset, blocks) {
+    Ok(#(token, offset, rest)) -> loop(rest, offset, [token, ..acc], blocks)
     Error(Nil) -> list.reverse(acc)
   }
 }
@@ -20,11 +28,12 @@ fn done(at start) {
   fn(t, size, rest) { Ok(#(#(t, start), start + size, rest)) }
 }
 
-fn pop(raw, start) {
+fn pop(raw, start, blocks) {
   let done = done(at: start)
 
   // If we track whitespace token then can always return original start
   case raw {
+    <<"\"\"\"", rest:bits>> if blocks -> string_block(<<>>, rest, done)
     <<"//", rest:bits>> -> comment(<<>>, rest, done)
     <<"\r\n", rest:bits>> -> whitespace(<<"\r\n">>, rest, done)
     <<"\r", rest:bits>> -> whitespace(<<"\r">>, rest, done)
@@ -212,6 +221,52 @@ fn string(buffer, length, rest, done) {
       let next_byte = bytes_take_first(rest)
       let rest = bytes_drop_first(rest)
       string(bit_array.append(buffer, next_byte), length + 1, rest, done)
+    }
+  }
+}
+
+// A `"""` block, captured raw. The escape pairs are kept as written so that the
+// layout rules in eyg/parser/block see exactly the source text; the only thing
+// this loop decides is where the block ends. An escape pair is consumed whole,
+// so `\"` cannot close the block.
+fn string_block(buffer, rest, done) {
+  case rest {
+    <<"\"\"\"", rest:bits>> ->
+      done(
+        t.StringBlock(to_string(buffer), bit_array.byte_size(buffer) + 6),
+        bit_array.byte_size(buffer) + 6,
+        rest,
+      )
+    <<"\\", rest:bits>> ->
+      case rest {
+        <<>> ->
+          done(
+            t.UnterminatedString(to_string(buffer)),
+            bit_array.byte_size(buffer) + 3,
+            <<>>,
+          )
+        _ -> {
+          let next_byte = bytes_take_first(rest)
+          string_block(
+            bit_array.append(bit_array.append(buffer, <<"\\">>), next_byte),
+            bytes_drop_first(rest),
+            done,
+          )
+        }
+      }
+    <<>> ->
+      done(
+        t.UnterminatedString(to_string(buffer)),
+        bit_array.byte_size(buffer) + 3,
+        <<>>,
+      )
+    _ -> {
+      let next_byte = bytes_take_first(rest)
+      string_block(
+        bit_array.append(buffer, next_byte),
+        bytes_drop_first(rest),
+        done,
+      )
     }
   }
 }

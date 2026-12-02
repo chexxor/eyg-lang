@@ -4,9 +4,9 @@ type: adr
 owner: delegate
 status: proposed
 verified_at: 2026-12-02
-verify: "grep -q 'String(value: String)' packages/gleam_ir/src/eyg/ir/tree.gleam && grep -q 't.String(value)' packages/gleam_parser/src/eyg/parser/parser.gleam && grep -q 'UnterminatedString' packages/gleam_parser/src/eyg/parser/lexer.gleam && ! grep -q 'MultiLineString' packages/gleam_parser/src/eyg/parser/token.gleam"
+verify: "grep -q 'StringBlock(raw: String, size: Int)' packages/gleam_parser/src/eyg/parser/token.gleam && grep -q 'fn string_block' packages/gleam_parser/src/eyg/parser/lexer.gleam && grep -q 't.StringBlock(raw, size)' packages/gleam_parser/src/eyg/parser/parser.gleam && grep -q 'UnderIndented' packages/gleam_parser/src/eyg/parser/block.gleam && grep -q 'string with line breaks' spec/ir_suite.json && ! grep -q 'MultiLineString' packages/gleam_parser/src/eyg/parser/token.gleam"
 confidence: high
-sources: [notes/multiline-string-designs.md, packages/gleam_parser/src/eyg/parser/lexer.gleam, packages/gleam_parser/src/eyg/parser/parser.gleam, packages/gleam_parser/src/eyg/parser/token.gleam, packages/gleam_ir/src/eyg/ir/tree.gleam, packages/gleam_ir/src/eyg/ir/dag_json.gleam, packages/gleam_cli/src/eyg/cli/args.gleam, packages/morph/src/morph/buffer.gleam, packages/vscode-eyg/syntaxes/eyg.tmLanguage.json, guides/syntax.md, guides/class_dictionaries.md, spec/README.md]
+sources: [notes/multiline-string-designs.md, packages/gleam_parser/src/eyg/parser/lexer.gleam, packages/gleam_parser/src/eyg/parser/parser.gleam, packages/gleam_parser/src/eyg/parser/block.gleam, packages/gleam_parser/src/eyg/parser/token.gleam, packages/gleam_parser/test/eyg/parser/block_test.gleam, packages/gleam_ir/src/eyg/ir/tree.gleam, packages/gleam_ir/src/eyg/ir/dag_json.gleam, packages/gleam_cli/src/eyg/cli/args.gleam, packages/morph/src/morph/buffer.gleam, packages/vscode-eyg/syntaxes/eyg.tmLanguage.json, guides/syntax.md, guides/class_dictionaries.md, spec/README.md, spec/ir_suite.json]
 supersedes: null
 superseded_by: null
 ---
@@ -41,17 +41,22 @@ rule; escapes are interpreted after the layout rules.
 ## Verification performed
 
 Each command below was run in the repository root on 2026-12-02 and its exit code is
-recorded. The commands are the ones the `verify` field re-runs, plus the two that pin
-the current behaviour the design is reacting to.
+recorded. The first two are the behaviour that exists today, in the released binary;
+the last three are the suites that run the rules this page decides on.
 
 | command | exit | what it shows |
 | --- | --- | --- |
 | `eyg eval -c '"a` + real newline + `b"'` | 0 | prints `"a\nb"`: a raw newline in an ordinary literal is already accepted |
-| `eyg eval -c '"""` + newline + `a` + newline + `"""'` | 1 | `"""` is not a delimiter; the report is "the expression is complete but there are leftover tokens" |
-| `grep -q 'String(value: String)' packages/gleam_ir/src/eyg/ir/tree.gleam` | 0 | the IR has one string node |
-| `grep -q 't.String(value)' packages/gleam_parser/src/eyg/parser/parser.gleam` | 0 | the parser maps a lexed literal straight into it |
-| `grep -q 'UnterminatedString' packages/gleam_parser/src/eyg/parser/lexer.gleam` | 0 | the unterminated-delimiter failure already has a home |
-| `grep -c 'MultiLineString' packages/gleam_parser/src/eyg/parser/token.gleam` | 1 | the block syntax is not implemented yet; this page is a proposal |
+| `eyg eval -c '"""` + newline + `a` + newline + `"""'` | 1 | `"""` is not a delimiter in the released binary; the report is "the expression is complete but there are leftover tokens" |
+| `cd packages/gleam_parser && gleam test --target javascript --runtime bun` | 0 | `97 passed, no failures`, including `unterminated_block_is_an_error_test`, `block_without_a_newline_is_an_error_test` and `under_indented_line_is_an_error_test` |
+| `cd packages/gleam_ir && gleam test --target javascript --runtime bun` | 0 | `25 passed, no failures`; the suite's new `string with line breaks` fixture hashes to `baguqeerayg43lflcnkop2haj7ze4knwfh2qyyl3xfas2bj4devhib4s5v64q` |
+| `cd packages/gleam_compiler && gleam test --target javascript --runtime bun` | 0 | `Spec: 129/129 fixtures passed across 4 suites` |
+
+The block rules are implemented in `packages/gleam_parser/src/eyg/parser/lexer.gleam:232`
+(`string_block`) and `packages/gleam_parser/src/eyg/parser/block.gleam`, and the tests that
+run them are in `packages/gleam_parser/test/eyg/parser/block_test.gleam`. What is **not**
+done yet is the CLI flag: the syntax is reachable through `parser.all_from_string_with(src,
+True)` but not from `eyg run`, so `"""` in a file still fails with the released binary.
 
 ## Decision
 
@@ -172,11 +177,14 @@ or compilation: they all see the string node they already see.
 ## Consequences
 
 - The accidental multi-line literal stays. Programs written before this exist keep
-  working, and the ADR does not retroactively make them errors.
+  working, and the ADR does not retroactively make them errors. The parser test
+  `the_flag_is_what_makes_it_a_block_test` pins both halves of that: with the flag off
+  `"""` plus a newline plus `"""` is three tokens - an empty string, a literal that
+  happens to span lines, and another empty string - and with it on it is one block.
 - A `"""` block is only ever a string. Any later raw, interpolated or tagged form is a
   new ADR that will need a second value and therefore a new IR node; this page is where
   that requirement first shows up.
-- The verify command on this page checks the preconditions the design rests on. When
-  the parser lands, the command is re-derived in the same commit to pin the behaviour
-  instead of the preconditions - the two spellings producing the same cid is the check
-  worth having then.
+- The verify command checks that the block is lexed as one token, that the layout rules
+  live in `block.gleam`, and that the spec suite carries the multi-line string fixture.
+  When the CLI flag lands, the command is re-derived in the same commit to pin the flag
+  instead of the prototype.

@@ -7,6 +7,10 @@ pub type Token {
   Uppername(String)
   Integer(String)
   String(String)
+  // A `"""` block. `raw` is the text between the delimiters as written; the
+  // layout and escape rules are applied by eyg/parser/block. `size` is the
+  // byte length of the whole literal, so the parser can give the node a span.
+  StringBlock(raw: String, size: Int)
   Let
   Match
   Perform
@@ -66,6 +70,7 @@ pub fn to_string(token) {
     Uppername(raw) -> raw
     Integer(raw) -> raw
     String(raw) -> "\"" <> raw <> "\""
+    StringBlock(raw, _) -> "\"\"\"" <> raw <> "\"\"\""
     Let -> "let"
     Match -> "match"
     Perform -> "perform"

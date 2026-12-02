@@ -2,7 +2,7 @@
 id: formal.mirror-coverage
 type: entity
 owner: delegate
-status: current
+status: suspect
 verified_at: 2026-12-02
 verify: 'C=$(sh formal/lean/census.sh) && [ "$(printf "%s\n" "$C" | grep -c "blob sha current:")" = 7 ] && [ "$(printf "%s\n" "$C" | grep -c "mirrored Gleam files, each blob sha equal to git hash-object 7")" = 1 ] && [ "$(printf "%s\n" "$C" | grep -cE "ir/tree.gleam#Expression constructors, live 21")" = 1 ] && [ "$(printf "%s\n" "$C" | grep -cE "packages/gleam_parser \(files, lines\) +6 1432")" = 1 ] && [ "$(printf "%s\n" "$C" | grep -cE "of those, mirrored by this file +0 \(no surface-syntax theorem")" = 1 ] && [ "$(printf "%s\n" "$C" | grep -cE "contextual.gleam, report side mirrored, do_infer not \(obligation 9\) 14 of 50 definitions cited here, 722 lines")" = 1 ] && [ "$(printf "%s\n" "$C" | sed -n "/^  blob sha current:/,/^inference\/levels_j/p" | grep -c .)" = 21 ]'
 confidence: high

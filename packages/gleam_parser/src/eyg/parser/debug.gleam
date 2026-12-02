@@ -28,6 +28,15 @@ pub fn describe(reason) {
       <> raw
       <> "` is out of range at position "
       <> int.to_string(position)
+    parser.BlockMissingNewline(position:) ->
+      "a multi-line string `\"\"\"` must be followed by a newline at position "
+      <> int.to_string(position)
+    parser.BlockIndentation(line:, position:) ->
+      "line `"
+      <> line
+      <> "` of the multi-line string is less indented than the closing `\"\"\"`"
+      <> " at position "
+      <> int.to_string(position)
     parser.MissingEquals(position:) ->
       "expected `=` after let binding name at position "
       <> int.to_string(position)
@@ -79,6 +88,11 @@ pub fn hint(reason) {
       "valid escapes are \\n (newline), \\t (tab), \\r (carriage return), \\\" (quote), \\\\ (backslash)"
     parser.IntegerLiteralOutOfRange(..) ->
       "on the JavaScript target integers must be within the safe range (-(2^53-1) to 2^53-1)"
+    parser.BlockMissingNewline(..) ->
+      "write the content on the line after the opening `\"\"\"`"
+    parser.BlockIndentation(..) ->
+      "indent every content line to at least the column the closing `\"\"\"` sits at, "
+      <> "or move the closing `\"\"\"` to column 1 to keep the indentation as written"
     parser.MissingEquals(..) ->
       "let bindings use the form `let name = expression`, names are lower snake_case such as `star_count`"
     parser.MissingArrow(..) -> "functions are written as `(arg) -> { body }`"

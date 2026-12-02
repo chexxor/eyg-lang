@@ -10,15 +10,25 @@ import gleam/result
 import gleam/string
 
 pub fn from_string(src) {
+  from_string_with(src, False)
+}
+
+/// `blocks` turns on the `"""` multi-line string syntax. With it off the parser
+/// is exactly the parser that ran before the syntax existed.
+pub fn from_string_with(src: String, blocks: Bool) {
   src
-  |> lexer.lex()
+  |> lexer.lex_with(blocks)
   |> token.drop_whitespace()
   |> token.drop_comments()
   |> parser.expression()
 }
 
 pub fn all_from_string(src) {
-  use #(source, remaining) <- result.try(from_string(src))
+  all_from_string_with(src, False)
+}
+
+pub fn all_from_string_with(src: String, blocks: Bool) {
+  use #(source, remaining) <- result.try(from_string_with(src, blocks))
   case remaining {
     [] -> Ok(source)
     [#(tok, at), ..] -> Error(parser.TrailingTokens(tok, at))
@@ -26,9 +36,13 @@ pub fn all_from_string(src) {
 }
 
 pub fn block_from_string(src) {
+  block_from_string_with(src, False)
+}
+
+pub fn block_from_string_with(src: String, blocks: Bool) {
   let parsed =
     src
-    |> lexer.lex()
+    |> lexer.lex_with(blocks)
     |> token.drop_whitespace()
     |> token.drop_comments()
     |> parser.block()
@@ -87,5 +101,7 @@ fn reason_position(reason: parser.Reason) -> option.Option(Int) {
     parser.UnterminatedStringLiteral(pos) -> Some(pos)
     parser.InvalidEscapeSequence(_, pos) -> Some(pos)
     parser.IntegerLiteralOutOfRange(_, pos) -> Some(pos)
+    parser.BlockMissingNewline(pos) -> Some(pos)
+    parser.BlockIndentation(_, pos) -> Some(pos)
   }
 }
