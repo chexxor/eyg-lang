@@ -16,7 +16,7 @@ re-asserts all of it.
 
 | path | what it is |
 | --- | --- |
-| [`lean/Theorems.lean`](./lean/Theorems.lean) | the whole development: 3674 lines, 123 theorems, one `#print axioms` line per theorem, 89 `Mirrors <file>#<fn>` citations — one per *mirrored Gleam function*, not one per Lean declaration (126 declarations; the guide gives the census) — and 6 `Rules notes/metatheory-class-dictionaries.md:NNN (RuleName)` citation lines, one per judgement relation (`Index`'s line names two rules, `(Index)` and `(Specificity)`, so the six lines carry seven rule citations) |
+| [`lean/Theorems.lean`](./lean/Theorems.lean) | the whole development: 3711 lines, 126 theorems, one `#print axioms` line per theorem, 89 `Mirrors <file>#<fn>` citations — one per *mirrored Gleam function*, not one per Lean declaration (109 `def`s, 7 `abbrev`s, 23 `inductive`s, 9 `structure`s and 126 `theorem`s); the guide gives the census — and 6 `Rules notes/metatheory-class-dictionaries.md:NNN (RuleName)` citation lines, one per judgement relation (`Index`'s line names two rules, `(Index)` and `(Specificity)`, so the six lines carry seven rule citations) |
 | [`lean/check.sh`](./lean/check.sh) | the gate. Re-runs the counts, the discipline patterns, `lake build`, `lean` and the axiom audit; fails loudly with the line that disagreed |
 | [`lean/check_audit.sh`](./lean/check_audit.sh) | the audit-trail gate: the transcripts, the digest that indexes them, the packet coverage and the findings register must all still agree; called by `check.sh` |
 | [`lean/audit/`](./lean/audit/) | the audit trail itself: the 20 packet transcripts, the two prompts, the calibration transcripts and planted diff, and `digest.tsv` |
@@ -43,27 +43,28 @@ the rewritten tree reported these errors" ([`Theorems.lean:1061-1062`](./lean/Th
 Neither is an `axiom` or a `variable`; they are arguments, which is what makes every theorem
 here conditional on a base system rather than assuming one.
 
-123 theorems, in the blocks the file itself is written in
+126 theorems, in the blocks the file itself is written in
 (the boundaries are the `/-! ###` section headers of the file, so this awk is a re-derivation, not
 a remembered count:
-`awk '/^theorem /{ if (NR<1151) a++; else if (NR<1290) b++; else if (NR<1480) c++; else if (NR<1593) d++; else if (NR<1815) e++; else if (NR<1876) f++; else if (NR<1937) g++; else if (NR<2039) h++; else if (NR<2307) i++; else if (NR<2985) j++; else if (NR<3043) k++; else l++ } END{print a+0,b+0,c+0,d+0,e+0,f+0,g+0,h+0,i+0,j+0,k+0,l+0,a+b+c+d+e+f+g+h+i+j+k+l}' formal/lean/Theorems.lean` → `0 16 13 0 11 4 8 4 8 24 4 31 123`):
+`awk '/^theorem /{ if (NR<1156) a++; else if (NR<1295) b++; else if (NR<1485) c++; else if (NR<1598) d++; else if (NR<1820) e++; else if (NR<1881) f++; else if (NR<1942) g++; else if (NR<2044) h++; else if (NR<2312) i++; else if (NR<2990) j++; else if (NR<3048) k++; else if (NR<3554) l++; else m++ } END{print a+0,b+0,c+0,d+0,e+0,f+0,g+0,h+0,i+0,j+0,k+0,l+0,m+0,a+b+c+d+e+f+g+h+i+j+k+l+m}' formal/lean/Theorems.lean` → `0 16 13 0 11 4 8 4 8 24 4 31 3 126`):
 
 | block | lines | theorems | what it establishes |
 | --- | --- | --- | --- |
-| list and membership lemmas | [`:1151`](./lean/Theorems.lean) | 16 | Lean-only bridges from the boolean `List.any`/`filter_map` style of the mirror to `∈`, plus `unique` idempotence and `List.Nodup`. No Gleam counterpart |
-| Group A — the candidate list | [`:1290`](./lean/Theorems.lean) | 13 | thesis 0 (the candidate list is the rule's candidate set; selection is by fit, not by name), thesis 1 (an exact instance hides the blanket one), and the two thesis-2 lemmas that sit in this block: `t2_shadowed [`1443`](./lean/Theorems.lean) and `t2_published_name_shadowed [`1468`](./lean/Theorems.lean) |
-| The judgement layer | [`:1480`](./lean/Theorems.lean) | 0 | six `inductive … -> Prop` sequent relations — `WellFormed `:1509`, `Pin `:1520`, `Index `:1533`, `Fits `:1552`, `Select `:1564`, `Elab `:1580` — a constructor for every rule in the metatheory note, two for `(Index)` (`exact` and `blanket`) |
-| The bridges | [`:1593`](./lean/Theorems.lean) | 11 | each relation agrees with the function that computes it: `wellFormed_iff `:1604`, `pin_iff `:1626`, `fits_iff `:1639`, `index_iff_candidates `:1666`, `candidates_already_unique `:1686`, `choose_iff_select `:1698`, `elab_iff `:1789`, plus the helpers those proofs call (`nodup_allCandidates `:1657`, `nodup_filter `:1663`, `recheck_inl_inv `:1762`, `elab_rule_forward `:1776`). Six are `↔`, one per relation, and none of those six is proved by
+| list and membership lemmas | [`:1156`](./lean/Theorems.lean) | 16 | Lean-only bridges from the boolean `List.any`/`filter_map` style of the mirror to `∈`, plus `unique` idempotence and `List.Nodup`. No Gleam counterpart |
+| Group A — the candidate list | [`:1295`](./lean/Theorems.lean) | 13 | thesis 0 (the candidate list is the rule's candidate set; selection is by fit, not by name), thesis 1 (an exact instance hides the blanket one), and the two thesis-2 lemmas that sit in this block: `t2_shadowed [`1443`](./lean/Theorems.lean) and `t2_published_name_shadowed [`1468`](./lean/Theorems.lean) |
+| The judgement layer | [`:1485`](./lean/Theorems.lean) | 0 | six `inductive … -> Prop` sequent relations — `WellFormed `:1509`, `Pin `:1520`, `Index `:1533`, `Fits `:1552`, `Select `:1564`, `Elab `:1580` — a constructor for every rule in the metatheory note, two for `(Index)` (`exact` and `blanket`) |
+| The bridges | [`:1598`](./lean/Theorems.lean) | 11 | each relation agrees with the function that computes it: `wellFormed_iff `:1604`, `pin_iff `:1626`, `fits_iff `:1639`, `index_iff_candidates `:1666`, `candidates_already_unique `:1686`, `choose_iff_select `:1698`, `elab_iff `:1789`, plus the helpers those proofs call (`nodup_allCandidates `:1657`, `nodup_filter `:1663`, `recheck_inl_inv `:1762`, `elab_rule_forward `:1776`). Six are `↔`, one per relation, and none of those six is proved by
      `rfl`; `candidates_already_unique `:1686` is an equality between two function calls, proved by
      `rw [candidates_eq]` and a duplicate-free argument rather than by `rfl`, and its job is to stop
      `unique` hiding a second match |
-| Progress and preservation as judgements | [`:1815`](./lean/Theorems.lean) | 4 | the halves the mirror can reach: `finish_ne_nil `:1822`, `elaborate_ne_nil `:1827`, `elab_progress `:1853`, `elab_preservation_check `:1870` |
-| Non-vacuity witnesses | [`:1876`](./lean/Theorems.lean) | 8 | a literal input for which each relation provably fails (and one for which it holds) |
-| The guide's two programs | [`:1937`](./lean/Theorems.lean) | 4 | Example 1 and the published-instance run from `guides/class_dictionaries.md`, as `Expr` literals, machine-checked |
-| Group B — what `choose` can return | [`:2039`](./lean/Theorems.lean) | 8 | the rest of thesis 2 (the report shapes: `ambiguous` only when two candidates survive, `missing` only when none does) and thesis 3 (determinism, three parts) |
-| Group C — the rewrite, the IR tree, the fuel, the naming index | [`:2307`](./lean/Theorems.lean) | 24 | thesis 5 (hygiene: the rewrite keeps the shape, changes only a holed `var` node — `replaceNode_written [`2431`](./lean/Theorems.lean) — and invents no binder, no gensym label, no new reference), the IR tree's own invariants (`nodes_eq_children [`2523`](./lean/Theorems.lean), `rewrite_nodes_length [`2478`](./lean/Theorems.lean)), thesis 6 (the fuel never binds the pass: `rewrite` and `solve` agree with their fuelled versions once the fuel reaches every node), thesis 7 (the instance name is an index, not a test; a selection carries a replayable `fits`) |
-| Idempotence | [`:2985`](./lean/Theorems.lean) | 4 | `rewrite` with no picks is the identity, and elaborating an already-elaborated program returns it unchanged with no selections — given the re-check report, which is data (obligation 9) |
-| The report side of inference | [`:3043`](./lean/Theorems.lean) | 31 | the context and analysis records, the reason resolver, the report builder, the expected-type check and the reference loop of `inference/levels_j/contextual.gleam`, plus progress and preservation over derivations for that half - `do_infer` is still the gap obligation 9 names |
+| Progress and preservation as judgements | [`:1820`](./lean/Theorems.lean) | 4 | the halves the mirror can reach: `finish_ne_nil `:1822`, `elaborate_ne_nil `:1827`, `elab_progress `:1853`, `elab_preservation_check `:1870` |
+| Non-vacuity witnesses | [`:1881`](./lean/Theorems.lean) | 8 | a literal input for which each relation provably fails (and one for which it holds) |
+| The guide's two programs | [`:1942`](./lean/Theorems.lean) | 4 | Example 1 and the published-instance run from `guides/class_dictionaries.md`, as `Expr` literals, machine-checked |
+| Group B — what `choose` can return | [`:2044`](./lean/Theorems.lean) | 8 | the rest of thesis 2 (the report shapes: `ambiguous` only when two candidates survive, `missing` only when none does) and thesis 3 (determinism, three parts) |
+| Group C — the rewrite, the IR tree, the fuel, the naming index | [`:2312`](./lean/Theorems.lean) | 24 | thesis 5 (hygiene: the rewrite keeps the shape, changes only a holed `var` node — `replaceNode_written [`2431`](./lean/Theorems.lean) — and invents no binder, no gensym label, no new reference), the IR tree's own invariants (`nodes_eq_children [`2523`](./lean/Theorems.lean), `rewrite_nodes_length [`2478`](./lean/Theorems.lean)), thesis 6 (the fuel never binds the pass: `rewrite` and `solve` agree with their fuelled versions once the fuel reaches every node), thesis 7 (the instance name is an index, not a test; a selection carries a replayable `fits`) |
+| Idempotence | [`:2990`](./lean/Theorems.lean) | 4 | `rewrite` with no picks is the identity, and elaborating an already-elaborated program returns it unchanged with no selections — given the re-check report, which is data (obligation 9) |
+| The report side of inference | [`:3048`](./lean/Theorems.lean) | 31 | the context and analysis records, the reason resolver, the report builder, the expected-type check and the reference loop of `inference/levels_j/contextual.gleam`, plus progress and preservation over derivations for that half - `do_infer` is still the gap obligation 9 names |
+| What the obligations leave to a theorem | [`:3554`](./lean/Theorems.lean) | 3 | the halves of three header obligations that could be said inside the mirror instead of in prose: `dictInsert_replaces [`3567`](./lean/Theorems.lean), `nodes_other_is_a_leaf [`3576`](./lean/Theorems.lean), `rewrite_other_unchanged [`3578`](./lean/Theorems.lean) |
 
 Two numberings are in use in this repository, and mixing them up is the easiest way to misread
 a theorem name. The file uses the objective's: thesis **0** selection by fit, **1** exact beats
@@ -159,7 +160,7 @@ file's own words quoted, is
    [`../packages/gleam_analysis/test/eyg/analysis/class_/corpus_harness.gleam`](../packages/gleam_analysis/test/eyg/analysis/class_/corpus_harness.gleam)
    runs the real pass over the same cases. `sh formal/lean/check_corpus.sh` compares the two tables.
    It is a gate of its own — it needs both toolchains, so `check.sh` does not call it — but
-   `check.sh:199` counts the theorems in `Driver.lean` (0) and scans it for the same forbidden
+   `check.sh:208` counts the theorems in `Driver.lean` (0) and scans it for the same forbidden
    patterns, so the driver cannot become a second proof file. Measured 2026-12-02:
 
    ```text
@@ -186,11 +187,11 @@ file's own words quoted, is
 11. **That every audit finding is answered.** The mirror-seam audit read all 70 `Mirrors` citations
    in two passes and wrote its findings into
    [`../notes/mirror-seam-audit.md`](../notes/mirror-seam-audit.md), one line per finding with a
-   disposition. `check.sh:168` counts those lines and fails while any finding is still `open`, and
+   disposition. `check.sh:177` counts those lines and fails while any finding is still `open`, and
    re-derives the register's summary line from the lines themselves. Measured 2026-11-27:
    `audit findings (open / dispositioned)  0 / 9`. The audit was calibrated before it was trusted:
    two mutations were planted in a `git archive` scratch copy and both audit roles had to report
-   both, and `check.sh:189` fails if the transcripts of that seeded run, or the diff of what was
+   both, and `check.sh:198` fails if the transcripts of that seeded run, or the diff of what was
    planted, are missing or name only one of the two mutations.
 12. **That the audit trail is in the repository.** The register and the calibration were only
    checkable as long as the session that produced them was around. The runs themselves are now
@@ -205,12 +206,25 @@ file's own words quoted, is
    ```text
    OK audit: 26 packet transcripts, 61622 bytes, coverage 1-89 by both roles, 9 findings traced to a transcript, 0 untraced, 0 orphans
    ```
+13. **That each obligation is discharged by something, not by prose.** The eleven header
+   obligations at [`Theorems.lean:10-64`](./lean/Theorems.lean) each end with
+   `[discharged: kind name]`, and [`lean/check_obligations.sh`](./lean/check_obligations.sh)
+   re-checks every one of them against the mirror and the Gleam sources as they sit on disk:
+   `type` means the mirror's own types leave no room for the misreading, `theorem` means a named
+   theorem in the file now carries the half that was prose, `gate` means only a structural count
+   over the Gleam source can do it. `check.sh:120` runs the script and reports the count, and
+   `check_obligations.sh:301` is the line that prints the summary; a tag with no check, or a check
+   whose subject has moved, exits 1. Measured 2026-12-02:
+
+   ```text
+   OK obligations: 11 header obligations, 11 discharged, 4 by a tighter mirror type, 4 by a named theorem, 3 by a structural gate
+   ```
 
 ## Reading order
 
-1. [`Theorems.lean:10-59`](./lean/Theorems.lean) — the eleven faithfulness obligations. Read
+1. [`Theorems.lean:10-64`](./lean/Theorems.lean) — the eleven faithfulness obligations. Read
    these first; they are the boundary of everything after them.
-2. [`Theorems.lean:54-79`](./lean/Theorems.lean) — the judgement floor: what the relations prove
+2. [`Theorems.lean:66-91`](./lean/Theorems.lean) — the judgement floor: what the relations prove
    and the halves they do not, with each gap labelled (missing layer / never attempted / settled
    by design).
 3. [`Theorems.lean:80-108`](./lean/Theorems.lean) — what the file claims about itself, and the
@@ -275,9 +289,9 @@ lake --version                             Lake version 5.0.0-src+611c117 (Lean 
 glibc (ldd --version)                      ldd (GNU libc) 2.44
 ELAN_HOME (exported)                       /home/chexxor/.local/share/elan
 elan toolchain list                        leanprover/lean4:v4.36.0 v4.36.0
-grep -c '^theorem ' Theorems.lean          123
-grep -c '^#print axioms' Theorems.lean     123
-wc -l < Theorems.lean                      3674
+grep -c '^theorem ' Theorems.lean          126
+grep -c '^#print axioms' Theorems.lean     126
+wc -l < Theorems.lean                      3711
 grep -c 'Mirrors ' Theorems.lean           89
 audit block aligned with theorem order (misaligned lines) 0
   blob sha current: packages/gleam_analysis/src/eyg/analysis/type_/binding.gleam 98d9737600511314a069eda363a46943b431ea95
@@ -304,6 +318,19 @@ inference/levels_j/contextual.gleam, report side mirrored, do_infer not (obligat
 unifier probes in corpus/unify/            23
   distinct unify.gleam functions pinned by a probe 5 of 6 unify definitions cited in the mirror
   distinct unifier arms exercised          23
+obligation 1 Reason: every mirrored case is a live error.gleam#Reason constructor 6 of 15
+obligation 2 Cid: Ref mirrors all live Reference constructors; content is Nat; no Cid type 5 / 5
+obligation 3 fuel: unify-side definitions bounded, outOfFuel arms, no-fuel theorems proved 5 / 3 / 2 (unifier bound proved: 0)
+obligation 4 store: dictInsert is filter-then-append, dictSize is length, replacement is a theorem 1 (dictInsert_replaces)
+obligation 5 polarity: Mono and Poly are Ty; success is Sum.inl, never Sum.inr (); bridge theorems 12
+obligation 6 divergence: panic branches named, diverging mirrored functions described 3 panics, 4 of 4 defaults written out
+obligation 7 Ints: no Int in the mirror; the only order applied to a level is int.min 0 Int, 3 int.min mirrored by min
+obligation 8 Expr: named constructors plus one inert catch-all 6 - 1 named, 1 other, 21 live
+obligation 9 inference: report side mirrored, do_infer not, progress/preservation over derivations 14 of 50 definitions, 2 theorems
+obligation 10 shadowing: the mirror reads the binding's level; probes that separate the two readings 6
+obligation 11 the flatten walk is a checked condition, not an assertion 2 theorems
+OK obligations: 11 header obligations, 11 discharged, 4 by a tighter mirror type, 4 by a named theorem, 3 by a structural gate
+faithfulness obligations in the header, all discharged 11
 grep -c 'Rules notes/metatheory-class-dictionaries.md:' Theorems.lean 6
 rule citation line numbers re-derived against the live note 88,104,120,124,129,153,160,171,187
 rules named by a citation (WellFormed Pin Index Specificity Select Fits Elab) 7
@@ -319,12 +346,12 @@ OK audit: 26 packet transcripts, 61622 bytes, coverage 1-89 by both roles, 9 fin
 lake build exit                            0
 lean Theorems.lean exit                    0
 lean stderr bytes                          0
-#print axioms lines printed                123
-  printing no axioms at all                3
-  listing Lean's built-in axioms only      120
+#print axioms lines printed                126
+  printing no axioms at all                4
+  listing Lean's built-in axioms only      122
   naming the unproved-goal marker sorryAx  0
   naming any other axiom                   0
-OK formal/lean: 123 theorems, 123 #print axioms lines, 89 citation lines, 0 sorry/axiom/variable/native_decide/trust, 0 sorryAx
+OK formal/lean: 126 theorems, 126 #print axioms lines, 89 citation lines, 0 sorry/axiom/variable/native_decide/trust, 0 sorryAx
 ```
 
 Reading that block: the six `blob sha current` lines are the gate resolving each
@@ -382,9 +409,9 @@ Rocq, Agda and Isabelle, is in
   where that name is declared (a citation that points at a section header naming the name is
   allowed, because the reading order cites headers). It folds a citation wrapped across two lines
   first, since a line-based grep would otherwise never see it. At this revision it prints
-  `OK citations: 149 name citations checked, 0 stale, 3674 lines / 123 theorems quoted by the notes and confirmed, 52 gate-script pointers landing on their @gate line, 4 guide line citations anchored to a named section header, 21 coverage-boundary lines quoted verbatim by both reader documents, 6 corpus output lines quoted verbatim by both reader documents, 1 audit-trail line quoted verbatim by formal/README.md`, and the `formal.proof-guide` claim runs it. It also re-reads the Lean counts the two notes quote in prose and frontmatter, because those went stale once and nothing else read them, re-reads every count of the mirror stated in the reader documents ("the whole development: 3674 lines, 123 theorems", the block table's per-block counts, the `OK formal/lean:` line it reproduces), re-checks the block table's boundaries against the file's `/-!` section headers, and compares the coverage-boundary block quoted in item 9 and in the guide against what `formal/lean/census.sh` prints right now, in both directions.
+  `OK citations: 149 name citations checked, 0 stale, 3711 lines / 126 theorems quoted by the notes and confirmed, 58 gate-script pointers landing on their @gate line, 4 guide line citations anchored to a named section header, 21 coverage-boundary lines quoted verbatim by both reader documents, 6 corpus output lines quoted verbatim by both reader documents, 1 audit-trail line quoted verbatim by formal/README.md`, and the `formal.proof-guide` claim runs it. It also re-reads the Lean counts the two notes quote in prose and frontmatter, because those went stale once and nothing else read them, re-reads every count of the mirror stated in the reader documents ("the whole development: 3711 lines, 126 theorems", the block table's per-block counts, the `OK formal/lean:` line it reproduces), re-checks the block table's boundaries against the file's `/-!` section headers, and compares the coverage-boundary block quoted in item 9 and in the guide against what `formal/lean/census.sh` prints right now, in both directions.
 - When a reader document points at a line **of a gate script** — the guide cites `check.sh:86` for the
-  citation count and `check.sh:144` for the forbidden-pattern grep — the cited line must carry a
+  citation count and `check.sh:153` for the forbidden-pattern grep — the cited line must carry a
   trailing `# @gate <name>` mark, and every mark in `check.sh` and `census.sh` must be cited by some
   document. That is what keeps "see check.sh:NN" pointing at the check it names: add a line above a
   marked check and the gate prints `check.sh:86 lands on a line with no @gate mark; check.sh marks

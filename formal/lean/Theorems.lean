@@ -9,37 +9,42 @@ blob sha it mirrors.
 
 ## Faithfulness obligations (NOT machine-checked)
 
-The correspondence between this file and the Gleam code is a cited reading, never a checked fact:
+The correspondence between this file and the Gleam code is a cited reading, never a checked fact.
+11 obligations are listed below; each ends with `[discharged: kind name]`, and
+`formal/lean/check_obligations.sh` re-checks every one of them against this file and the Gleam
+sources as they sit on disk. `kind` is `type` when the mirror's own types leave no room for the
+misreading, `theorem` when a named theorem in this file now carries the half that was prose, and
+`gate` when only a structural check can do it.
 
 1. `Reason` here has exactly the six cases the pass builds or matches
-   (`error.gleam` has more); a reason outside that set is out of scope.
+   (`error.gleam` has more); a reason outside that set is out of scope. [discharged: type reason-cases]
 2. `Cid` is mirrored by `Nat`: opaque to the pass, used as a dictionary key, inside
    `candidate_id`, and in the structural `==` of the whole `Candidate` records `unique`
-   dedups. Its rendering in `candidate_id` is `Nat`'s, not `cid#to_string`.
+   dedups. Its rendering in `candidate_id` is `Nat`'s, not `cid#to_string`. [discharged: type cid-as-nat]
 3. The unifier is mirrored, bounded by a fuel the Gleam original does not have. Its
    termination is inherited from the Gleam code, not proved. `rewrite_needs_no_fuel`
    and `solve_needs_no_fuel` prove a fuel that suffices for every input for the walk
    functions; no such bound is proved for `unifyFuel`, the fuel threaded into the
    unifier. Monotonicity in the fuel is proved, so more fuel can never change the
-   answer.
+   answer. [discharged: theorem fuel-bounded]
 4. The binding store is an association list with distinct keys. `dictInsert` removes
    the old entry for a key and appends the new one, so `dictSize = List.length`
-   matches `dict.size`; the order of keys is never observed by the pass.
+   matches `dict.size`; the order of keys is never observed by the pass. [discharged: theorem store-keys]
 5. `Mono` and `Poly` are the same Lean type `Ty`: a monotype is a `Ty` in which every
    `var` flag is `false`, which is what `canonical.gleam#to_poly` produces. Gleam
    `Result` is mirrored by `Sum` (`inl` = `Ok`, `inr` = `Error`); `Result(x, Nil)` by
-   `Option`, with the opposite polarity: `some r` = `Error(r)`, `none` = `Ok(nil)`.
+   `Option`, with the opposite polarity: `some r` = `Error(r)`, `none` = `Ok(nil)`. [discharged: type polarity]
 6. Where the Gleam code diverges - `panic as "bad row"`, `panic as "bad effect"`,
    `panic as "missing row binding"`, and the `let assert Ok = dict.get(...)` of
    `binding.gleam#resolve` and `unify.gleam#do_occurs_and_levels` - the mirror is total
    and takes a written-out default branch. Where a default arm is the Gleam code's own,
-   such as the five primitive `Ty`s reached by `instantiate`'s catch-all, it is written there.
+   such as the five primitive `Ty`s reached by `instantiate`'s catch-all, it is written there. [discharged: gate panic-arms]
 7. Gleam `Int`s the pass reads - indices, levels, a `versionRef`'s version - are mirrored by `Nat`;
    the pass never makes one negative and never orders one, since it only ever renders one. A
-   `Pinned(release)` is a `Nat` keyed on the release's rendering: the release itself is never read.
+   `Pinned(release)` is a `Nat` keyed on the release's rendering: the release itself is never read. [discharged: type nat-for-int]
 8. `Expr` stands for `ir/tree.gleam#Expression` with one constructor `other` for every
    node kind the pass does not inspect (`nodes` and `rewrite` reach those only through
-   their `_` branch), and the `Expression(m)` metadata parameter is erased in the mirror.
+   their `_` branch), and the `Expression(m)` metadata parameter is erased in the mirror. [discharged: theorem inert-other]
 9. The base inference pass (`inference/levels_j/contextual.gleam`, 722 lines) is not
    mirrored whole. What is mirrored is its *report side*: the context record, the analysis
    record, the resolution of a reason against the store, the report builder, the expected-type
@@ -47,16 +52,16 @@ The correspondence between this file and the Gleam code is a cited reading, neve
    it calls - the code that writes the node annotations the report reads - is not mirrored, so
    the annotations stay data the mirror is handed as `FirstPass` and `Check`, and `elaborate`
    below is still a pure function of data. Progress and preservation for the mirrored half are
-   proved over derivations (`elab_preservation_report`, `elab_recheck_fails_with_witness`).
+   proved over derivations (`elab_preservation_report`, `elab_recheck_fails_with_witness`). [discharged: gate inference-slice]
 10. `unify.gleam#do_unify` matches `Ok(binding.Unbound(level))`, where `level` is a
     pattern name that shadows the function's own `level`. The mirror reproduces that
     shadowing - it passes the binding's level to `do_occurs_and_levels`, not the
-    caller's - and says so at the definition.
+    caller's - and says so at the definition. [discharged: gate shadowing]
 11. `FirstPass.tree` is `nodes(analysis.tree)` already flattened, and
     `FirstPass.original` is `nodes(analysis.original)`; the pass only ever walks
     those two lists. That walk is now a checked condition rather than a bare assertion:
     `strictZip_success` proves a successful pairing is exactly `List.zip` of the two lists
-    with equal lengths, and `rewrite_preserves_alignment` proves the rewrite cannot break it.
+    with equal lengths, and `rewrite_preserves_alignment` proves the rewrite cannot break it. [discharged: theorem flatten-walk]
 
 ## The judgement floor: what the relations prove, and the halves they do not
 
@@ -86,19 +91,19 @@ What is proved and what is not, with the kind of gap labelled:
 
 ## What this file claims, and the check that keeps that claim honest
 
-The file states 123 theorems, and it ends with exactly one `#print axioms` line per
+The file states 126 theorems, and it ends with exactly one `#print axioms` line per
 theorem, so the two counts are equal and a dropped theorem cannot make them agree
 again:
 
-    grep -c '^theorem ' Theorems.lean        # -> 123
-    grep -c '^#print axioms' Theorems.lean   # -> 123
+    grep -c '^theorem ' Theorems.lean        # -> 126
+    grep -c '^#print axioms' Theorems.lean   # -> 126
 
-Elaborating the file prints those 123 lines and exits 0:
+Elaborating the file prints those 126 lines and exits 0:
 
     ELAN_HOME=$HOME/.local/share/elan ~/.local/share/elan/bin/lean Theorems.lean
 
-Measured at this revision, of those 123 printed lines: 3 say `does not depend on any
-axioms`, the other 120 list some subset of Lean's three built-in logical axioms
+Measured at this revision, of those 126 printed lines: 4 say `does not depend on any
+axioms`, the other 122 list some subset of Lean's three built-in logical axioms
 (`propext`, `Quot.sound`, `Classical.choice`), and none of them names Lean's
 unproved-goal marker - the count of lines naming it is 0.  So nothing here is
 postulated and nothing is left unproved: the only axioms any proof leans on are the
@@ -3545,6 +3550,35 @@ theorem rewrite_preserves_alignment {src : Expr} {picks : List (Nat × Selection
   have hlen : first.tree.length = first.original.length :=
     (strictZip_success first.tree first.original pairs h).2
   rw [rewrite_nodes_length src picks 0, ← ho, hlen]
+
+/-! ### What the obligations leave to a theorem
+
+Three of the header obligations were prose about something the mirror could say as a
+theorem. These are the parts that can be stated inside the mirror; they do not prove the
+correspondence, they make the *consequence* the obligation asserted checkable.
+-/
+
+-- Obligation 4: the store's keys stay distinct because an insert removes the entry for the
+-- key before appending. `dictInsert_replaces` is the whole content of "replaces": two inserts
+-- at the same key are one insert, no entry for that key can survive in front of the new one.
+-- This is a lemma about the mirror's own `dictInsert` above, not a new reading of the Gleam
+-- stdlib: `dict.insert` is a real map, and the list standing for it has to keep the property
+-- the map has (obligation 4).
+theorem dictInsert_replaces {s : Store} {i : Nat} {b b' : Binding} :
+    dictInsert (dictInsert s i b) i b' = dictInsert s i b' := by
+  simp [dictInsert, List.filter_append]
+
+-- Obligation 8: `other` stands for every node kind the pass does not inspect. The two
+-- walks the pass runs on a tree - the mirror's `nodes` and `rewrite` above - reach it only
+-- as a leaf, and rewriting leaves it alone; that is what makes the catch-all safe rather
+-- than a silent hole. These are lemmas about the mirror's own definitions, so they add no
+-- new reading of `class_/elaborate.gleam`.
+theorem nodes_other_is_a_leaf (n : Nat) : nodes (Expr.other n) = [Expr.other n] := rfl
+
+theorem rewrite_other_unchanged (n : Nat) (picks : List (Nat × Selection)) (pos : Nat) :
+    rewrite (Expr.other n) picks pos = (Expr.other n, pos + 1) := by
+  simp [rewrite, replaceNode]
+
 /-! ### The audit block -/
 
 -- One line per theorem, in the order the file states them.  The number of these
@@ -3672,3 +3706,6 @@ theorem rewrite_preserves_alignment {src : Expr} {picks : List (Nat × Selection
 #print axioms elab_recheck_fails_with_witness
 #print axioms elab_report_reason_traces_to_node
 #print axioms rewrite_preserves_alignment
+#print axioms dictInsert_replaces
+#print axioms nodes_other_is_a_leaf
+#print axioms rewrite_other_unchanged

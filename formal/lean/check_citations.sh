@@ -86,7 +86,7 @@ fi
 # trailing `# @gate <name>`; a citation must land on a marked line, and every mark must be cited by
 # at least one document, so the marked set is exactly the cited set.
 pointers=$(for f in $docs; do fold "$f"; done \
-  | grep -ohE '`(check\.sh|check_citations\.sh|census\.sh|check_corpus\.sh):[0-9]{1,4}' | tr -d '`' || true)
+  | grep -ohE '`(check\.sh|check_citations\.sh|census\.sh|check_corpus\.sh|check_obligations\.sh):[0-9]{1,4}' | tr -d '`' || true)
 badpoint=$(mktemp)
 while read -r p; do
   [ -n "$p" ] || continue
@@ -101,7 +101,7 @@ EOF
 # every mark must be cited: an uncited mark is a line the gate thinks a reader will look for
 # scanned over the scripts that carry citable marks; check_citations.sh's own prose about the
 # mechanism is not a mark, so it is not in this list
-for script in check.sh census.sh check_corpus.sh; do
+for script in check.sh census.sh check_corpus.sh check_obligations.sh; do
   path=formal/lean/$script
   grep -nE '# @gate [a-z-]+[[:space:]]*$' "$path" 2>/dev/null | cut -d: -f1 | while read -r ln; do
     if ! printf '%s\n' "$pointers" | grep -qx "$script:$ln"; then
@@ -300,6 +300,22 @@ blockbad=$(awk -v lean="$lean" '
 if [ -n "$blockbad" ]; then
   printf '%s\n' "$blockbad"
   echo "STALE: the block table in formal/README.md no longer matches the shape of the mirror"
+  exit 1
+fi
+
+# the obligation gate's summary line, quoted by the reader documents, must be what it prints
+# now: a tag removed from the header, or a check removed from the script, changes the line.
+oblig_out=$(sh formal/lean/check_obligations.sh) || { echo "STALE: the obligation gate does not pass, so nothing it quotes can be confirmed"; exit 1; }
+oblig_ok=$(printf '%s\n' "$oblig_out" | grep -m1 '^OK obligations: ')
+badaudit2=$( {
+  [ -n "$oblig_ok" ] || echo "check_obligations.sh prints no OK obligations line"
+  for f in formal/README.md guides/understanding_the_formal_proof.md; do
+    grep -qF "$oblig_ok" "$f" || echo "$f does not quote the obligation line the gate prints"
+  done
+} )
+if [ -n "$badaudit2" ]; then
+  printf '%s\n' "$badaudit2"
+  echo "STALE: the obligation count quoted by the reader documents is not what check_obligations.sh reports"
   exit 1
 fi
 

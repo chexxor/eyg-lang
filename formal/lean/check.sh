@@ -110,6 +110,15 @@ say "audit block aligned with theorem order (misaligned lines)" 0
 # lines are the report; a non-zero exit stops the gate.
 if ! sh "$here/census.sh"; then exit 1; fi
 
+# --- the header obligations: every one of them carries a `[discharged: kind name]` tag and has
+# a check of its own in check_obligations.sh. That script prints one line per obligation and a
+# summary line the reader documents quote; its FAIL lines are the report, and a non-zero exit
+# stops this gate too.
+oblig_out=$(sh "$here/check_obligations.sh") || exit 1
+printf '%s\n' "$oblig_out"
+obligations=$(printf '%s\n' "$oblig_out" | grep -m1 '^OK obligations:' | cut -d' ' -f3)
+say "faithfulness obligations in the header, all discharged" "$obligations"   # @gate obligation-count
+
 # --- the judgement floor: every relation constructor must cite a rule that still exists
 rules=$(grep -c 'Rules notes/metatheory-class-dictionaries.md:' Theorems.lean)
 say "grep -c 'Rules notes/metatheory-class-dictionaries.md:' Theorems.lean" "$rules"
