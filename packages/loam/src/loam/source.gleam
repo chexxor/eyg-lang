@@ -65,11 +65,22 @@ pub fn parse(
   code: String,
   origin: Origin,
 ) -> Result(ir.Node(Location), String) {
+  parse_with(code, origin, False)
+}
+
+/// The same parse, with the surface dialect chosen by the caller. `blocks` turns on
+/// the `"""` string blocks; it is the opt-in switch the CLI carries, and the default
+/// (`False` in `parse`) is the language as it has always read.
+pub fn parse_with(
+  code: String,
+  origin: Origin,
+  blocks: Bool,
+) -> Result(ir.Node(Location), String) {
   let code = strip_shebang(code)
   case json.parse(code, dag_json.decoder(Location(origin, Json))) {
     Ok(source) -> Ok(source)
     Error(_) ->
-      case parser.all_from_string(code) {
+      case parser.all_from_string_with(code, blocks) {
         Ok(source) -> {
           let source =
             ir.map_annotation(source, fn(span) {
@@ -85,6 +96,15 @@ pub fn parse(
 pub fn parse_input(code: String, input: Input) {
   let origin = input_origin(input)
   parse(code, origin)
+}
+
+pub fn parse_input_with(
+  code: String,
+  input: Input,
+  blocks: Bool,
+) -> Result(ir.Node(Location), String) {
+  let origin = input_origin(input)
+  parse_with(code, origin, blocks)
 }
 
 /// Input is valid input this doesn't include release or module, the origin type does.

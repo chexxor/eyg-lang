@@ -1,4 +1,5 @@
 import eyg/cli/internal/config
+import eyg/cli/internal/opt_in
 import eyg/hub/cache
 import loam/execute
 import loam/source
@@ -13,10 +14,11 @@ pub fn execute(
   use input <- system.try(source.normalize_input(cwd, input))
   use code <- system.then(source.read_input(input))
   use code <- system.try(code)
-  use source <- system.try(source.parse_input(code, input))
+  use program <- system.then(opt_in.program(code, input, config))
+  use program <- system.try(program)
 
   let state = execute.State(config.client.origin, cache.empty())
-  use #(result, _) <- system.map(execute.block(source, [], state))
+  use #(result, _) <- system.map(execute.block(program, [], state))
   case result {
     Ok(_) -> Ok(0)
     Error(#(reason, location, _, k)) -> {

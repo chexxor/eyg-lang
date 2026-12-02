@@ -1,15 +1,22 @@
+import gleam/list
 import gleam/option.{type Option, None, Some}
 import loam/source
 
+/// A parsed command line. The commands that read a program also carry the class table
+/// the caller opted in with; `None` means no `--classes` flag was given.
 pub type Args {
   Shell(Option(source.Input))
   Tui(Option(source.Input))
-  Run(input: source.Input)
-  Script(input: source.Input, arguments: List(String))
-  Eval(input: source.Input)
-  Check(input: source.Input)
-  Compile(input: source.Input)
-  Parse(input: source.Input)
+  Run(input: source.Input, classes: Option(source.Input))
+  Script(
+    input: source.Input,
+    arguments: List(String),
+    classes: Option(source.Input),
+  )
+  Eval(input: source.Input, classes: Option(source.Input))
+  Check(input: source.Input, classes: Option(source.Input))
+  Compile(input: source.Input, classes: Option(source.Input))
+  Parse(input: source.Input, classes: Option(source.Input))
   Elaborate(input: source.Input, table: source.Input)
   Share(input: source.Input)
   Fetch(cid: String)
@@ -23,7 +30,80 @@ pub type Args {
   Version
 }
 
-pub fn parse(args) {
+/// `--classes <table>` turns on the class-dictionary pass and, with it, the `"""`
+/// string blocks: one flag, both experiments, and without it a program means exactly
+/// what it meant before.
+///
+/// The flag is pulled out of the argument list before the command is read, so it may
+/// sit on either side of the program. For `elaborate`, which already names its table,
+/// `--classes` is a synonym of `--table`.
+pub fn parse(args: List(String)) -> Args {
+  case take_classes(args) {
+    Ok(#(rest, classes)) -> command(rest, classes)
+    Error(message) -> InvalidArguments(message)
+  }
+}
+
+fn take_classes(
+  args: List(String),
+) -> Result(#(List(String), Option(source.Input)), String) {
+  case args {
+    ["elaborate", ..rest] ->
+      Ok(#(
+        [
+          "elaborate",
+          ..list.map(rest, fn(arg) {
+            case arg {
+              "--classes" -> "--table"
+              _ -> arg
+            }
+          })
+        ],
+        None,
+      ))
+    _ -> pull(args, [])
+  }
+}
+
+fn pull(
+  args: List(String),
+  before: List(String),
+) -> Result(#(List(String), Option(source.Input)), String) {
+  case args {
+    [] -> Ok(#(list.reverse(before), None))
+    ["--classes", table, ..rest] ->
+      Ok(#(
+        list.append(list.reverse(before), rest),
+        Some(class_table_input(table)),
+      ))
+    ["--classes"] ->
+      Error("--classes needs a class table: --classes <file> or --classes -")
+    [first, ..rest] -> pull(rest, [first, ..before])
+  }
+}
+
+fn class_table_input(table: String) -> source.Input {
+  case table {
+    "-" -> source.Stdin
+    _ -> source.File(table)
+  }
+}
+
+/// The class table a parsed command line asked for, `None` when it named no flag. The
+/// commands that can take one are the ones that read a program.
+pub fn classes(parsed: Args) -> Option(source.Input) {
+  case parsed {
+    Run(input: _, classes: classes) -> classes
+    Script(input: _, arguments: _, classes: classes) -> classes
+    Eval(input: _, classes: classes) -> classes
+    Check(input: _, classes: classes) -> classes
+    Compile(input: _, classes: classes) -> classes
+    Parse(input: _, classes: classes) -> classes
+    _ -> option.None
+  }
+}
+
+fn command(args: List(String), classes: Option(source.Input)) -> Args {
   case args {
     [] -> Shell(None)
     ["shell", "-c", code] | ["shell", "--code", code] ->
@@ -39,43 +119,49 @@ pub fn parse(args) {
     ["tui", "#" <> _ as code] | ["tui", "@" <> _ as code] ->
       Tui(Some(source.Code(code)))
     ["tui", file] -> Tui(Some(source.File(file)))
-    ["run", "-c", code] | ["run", "--code", code] -> Run(source.Code(code))
-    ["run", "-"] | ["run", "--stdin"] -> Run(source.Stdin)
+    ["run", "-c", code] | ["run", "--code", code] ->
+      Run(source.Code(code), classes: classes)
+    ["run", "-"] | ["run", "--stdin"] -> Run(source.Stdin, classes: classes)
     ["run", "#" <> _ as code] | ["run", "@" <> _ as code] ->
-      Run(source.Code(code))
-    ["run", file] -> Run(source.File(file))
-    ["eval", "-c", code] | ["eval", "--code", code] -> Eval(source.Code(code))
-    ["eval", "-"] | ["eval", "--stdin"] -> Eval(source.Stdin)
+      Run(source.Code(code), classes: classes)
+    ["run", file] -> Run(source.File(file), classes: classes)
+    ["eval", "-c", code] | ["eval", "--code", code] ->
+      Eval(source.Code(code), classes: classes)
+    ["eval", "-"] | ["eval", "--stdin"] -> Eval(source.Stdin, classes: classes)
     ["eval", "#" <> _ as code] | ["eval", "@" <> _ as code] ->
-      Eval(source.Code(code))
-    ["eval", file] -> Eval(source.File(file))
+      Eval(source.Code(code), classes: classes)
+    ["eval", file] -> Eval(source.File(file), classes: classes)
     ["script", "-c", code, ..arguments]
     | ["script", "--code", code, ..arguments] ->
-      Script(source.Code(code), arguments)
+      Script(source.Code(code), arguments, classes: classes)
     ["script", "-", ..arguments] | ["script", "--stdin", ..arguments] ->
-      Script(source.Stdin, arguments)
+      Script(source.Stdin, arguments, classes: classes)
     ["script", "#" <> _ as code, ..arguments]
     | ["script", "@" <> _ as code, ..arguments] ->
-      Script(source.Code(code), arguments)
-    ["script", file, ..arguments] -> Script(source.File(file), arguments)
+      Script(source.Code(code), arguments, classes: classes)
+    ["script", file, ..arguments] ->
+      Script(source.File(file), arguments, classes: classes)
     ["check", "-c", code] | ["check", "--code", code] ->
-      Check(source.Code(code))
-    ["check", "-"] | ["check", "--stdin"] -> Check(source.Stdin)
+      Check(source.Code(code), classes: classes)
+    ["check", "-"] | ["check", "--stdin"] ->
+      Check(source.Stdin, classes: classes)
     ["check", "#" <> _ as code] | ["check", "@" <> _ as code] ->
-      Check(source.Code(code))
-    ["check", file] -> Check(source.File(file))
+      Check(source.Code(code), classes: classes)
+    ["check", file] -> Check(source.File(file), classes: classes)
     ["compile", "-c", code] | ["compile", "--code", code] ->
-      Compile(source.Code(code))
-    ["compile", "-"] | ["compile", "--stdin"] -> Compile(source.Stdin)
+      Compile(source.Code(code), classes: classes)
+    ["compile", "-"] | ["compile", "--stdin"] ->
+      Compile(source.Stdin, classes: classes)
     ["compile", "#" <> _ as code] | ["compile", "@" <> _ as code] ->
-      Compile(source.Code(code))
-    ["compile", file] -> Compile(source.File(file))
+      Compile(source.Code(code), classes: classes)
+    ["compile", file] -> Compile(source.File(file), classes: classes)
     ["parse", "-c", code] | ["parse", "--code", code] ->
-      Parse(source.Code(code))
-    ["parse", "-"] | ["parse", "--stdin"] -> Parse(source.Stdin)
+      Parse(source.Code(code), classes: classes)
+    ["parse", "-"] | ["parse", "--stdin"] ->
+      Parse(source.Stdin, classes: classes)
     ["parse", "#" <> _ as code] | ["parse", "@" <> _ as code] ->
-      Parse(source.Code(code))
-    ["parse", file] -> Parse(source.File(file))
+      Parse(source.Code(code), classes: classes)
+    ["parse", file] -> Parse(source.File(file), classes: classes)
     ["elaborate"]
     | ["elaborate", "--help"]
     | ["elaborate", "-h"]
@@ -137,13 +223,15 @@ pub fn parse(args) {
     ["help"] | ["--help"] | ["-h"] -> Help
     ["version"] | ["--version"] | ["-V"] -> Version
     ["#" <> _ as code, ..arguments] | ["@" <> _ as code, ..arguments] ->
-      Script(source.Code(code), arguments)
-    [file, ..arguments] -> Script(source.File(file), arguments)
+      Script(source.Code(code), arguments, classes: classes)
+    [file, ..arguments] ->
+      Script(source.File(file), arguments, classes: classes)
   }
 }
 
 pub const elaborate_usage =
   "usage: eyg elaborate <file> | - | -c <code> [--table <file> | --table -]"
+  <> " (--classes is a synonym of --table)"
 
 pub const help_text =
   "eyg — run EYG programs and interact with the EYG hub
@@ -195,6 +283,10 @@ commands:
   elaborate --table <file>
                          the class table, as JSON (see the flag after any form;
                          --table - reads the table from stdin)
+  --classes <file>
+                         opt in to the class-dictionary pass and the \"\"\" string
+                         blocks for run, eval, check, compile, parse and script;
+                         --classes - reads the table from stdin
   share <file>           share EYG source from file
   share -, --stdin       share EYG source read from stdin
   share -c, --code <code>share inline EYG source

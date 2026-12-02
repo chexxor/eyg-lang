@@ -64,18 +64,24 @@ fn with_config(parsed: args.Args) -> promise.Promise(Result(Int, String)) {
   use config <- promisex.try_sync(
     config |> result.replace_error("failed to load config"),
   )
+  // The dialect is the one flag the command line can turn on, and it is stamped on the
+  // config the commands read.
+  let config = config.with_classes(config, args.classes(parsed))
   case parsed {
     args.Help | args.Version | args.InvalidArguments(_) ->
       panic as "handled above"
     args.Shell(input) -> shell.execute(input, config) |> system.run()
     args.Tui(input) -> tui.execute(input, config)
-    args.Run(input:) -> run.execute(input, config) |> system.run()
-    args.Script(input:, arguments:) ->
+    args.Run(input:, classes: _) -> run.execute(input, config) |> system.run()
+    args.Script(input:, arguments:, classes: _) ->
       script.execute(input, arguments, config) |> system.run()
-    args.Eval(input:) -> eval.execute(input, config) |> system.run()
-    args.Check(input:) -> check.execute(input, config) |> system.run()
-    args.Compile(input:) -> compile.execute(input, config) |> system.run()
-    args.Parse(input:) -> parse.execute(input, config) |> system.run()
+    args.Eval(input:, classes: _) -> eval.execute(input, config) |> system.run()
+    args.Check(input:, classes: _) ->
+      check.execute(input, config) |> system.run()
+    args.Compile(input:, classes: _) ->
+      compile.execute(input, config) |> system.run()
+    args.Parse(input:, classes: _) ->
+      parse.execute(input, config) |> system.run()
     args.Elaborate(input:, table:) ->
       elaborate.execute(input, table, config) |> system.run()
     args.Share(input:) -> share.execute(input, config) |> system.run()

@@ -1,6 +1,7 @@
 import eyg/analysis/class_/elaborate as pass
 import eyg/cli/elaborate
 import eyg/cli/helpers
+import eyg/cli/internal/opt_in
 import eyg/cli/parse
 import eyg/ir/tree as ir
 import gleam/list
@@ -227,14 +228,14 @@ pub fn a_selection_line_names_the_module_a_dictionary_came_from_test() {
       content: hashes.Multihash(algorithm: hashes.Sha256, digest: <<0, 0, 0, 0>>),
     )
   assert "monoid int -> monoid_int"
-    == elaborate.selection_line(pass.Selection(
+    == opt_in.selection_line(pass.Selection(
       class: "monoid",
       instance: "monoid_int",
       head: "int",
       origin: pass.InScope,
     ))
   assert "monoid int -> monoid_int #" <> v1.to_string(id)
-    == elaborate.selection_line(pass.Selection(
+    == opt_in.selection_line(pass.Selection(
       class: "monoid",
       instance: "monoid_int",
       head: "int",

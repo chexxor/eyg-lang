@@ -1,4 +1,5 @@
 import eyg/cli/internal/config
+import eyg/cli/internal/opt_in
 import eyg/hub/cache
 import eyg/interpreter/cast
 import eyg/interpreter/state
@@ -19,7 +20,8 @@ pub fn execute(
   use input <- system.try(source.normalize_input(cwd, input))
   use code <- system.then(source.read_input(input))
   use code <- system.try(code)
-  use source <- system.try(source.parse_input(code, input))
+  use source <- system.then(opt_in.program(code, input, config))
+  use source <- system.try(source)
 
   let state = execute.State(config.client.origin, cache.empty())
   // The synthetic `.script(arguments)` wrapper carries the user source's

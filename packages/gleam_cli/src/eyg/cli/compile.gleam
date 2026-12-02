@@ -1,4 +1,5 @@
 import eyg/cli/internal/config
+import eyg/cli/internal/opt_in
 import eyg/compiler
 import eyg/compiler/js
 import gleam/dict
@@ -7,13 +8,14 @@ import loam/system
 
 pub fn execute(
   input: source.Input,
-  _config: config.Config,
+  config: config.Config,
 ) -> system.Effect(Result(Int, String)) {
   use code <- system.then(source.read_input(input))
   use code <- system.try(code)
-  use source <- system.try(source.parse_input(code, input))
+  use program <- system.then(opt_in.program(code, input, config))
+  use program <- system.try(program)
   use Nil <- system.then(
-    system.stdout(compiler.to_js(source, dict.new(), js.basic)),
+    system.stdout(compiler.to_js(program, dict.new(), js.basic)),
   )
   system.Done(Ok(0))
 }
