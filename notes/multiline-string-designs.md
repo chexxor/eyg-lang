@@ -85,7 +85,7 @@ block is awkward (the inserted `+ type +` forces a run of whitespace into the bl
 and its answer is a library method (`String::formatted`, `String::replace`) rather
 than syntax.
 
-### 2. Python — triple-quoted strings, `r`-prefix raw strings, `f`-strings **[read in full]**
+### 2. Python — triple-quoted strings, `r`-prefix raw strings, `f`-strings
 
 Source: https://docs.python.org/3/reference/lexical_analysis.html (§2.5).
 
