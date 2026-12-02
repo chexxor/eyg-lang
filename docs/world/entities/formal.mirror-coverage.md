@@ -2,9 +2,9 @@
 id: formal.mirror-coverage
 type: entity
 owner: delegate
-status: suspect
+status: current
 verified_at: 2026-12-02
-verify: 'C=$(sh formal/lean/census.sh) && [ "$(printf "%s\n" "$C" | grep -c "blob sha current:")" = 7 ] && [ "$(printf "%s\n" "$C" | grep -c "mirrored Gleam files, each blob sha equal to git hash-object 7")" = 1 ] && [ "$(printf "%s\n" "$C" | grep -cE "ir/tree.gleam#Expression constructors, live 21")" = 1 ] && [ "$(printf "%s\n" "$C" | grep -cE "packages/gleam_parser \(files, lines\) +6 1432")" = 1 ] && [ "$(printf "%s\n" "$C" | grep -cE "of those, mirrored by this file +0 \(no surface-syntax theorem")" = 1 ] && [ "$(printf "%s\n" "$C" | grep -cE "contextual.gleam, report side mirrored, do_infer not \(obligation 9\) 14 of 50 definitions cited here, 722 lines")" = 1 ] && [ "$(printf "%s\n" "$C" | sed -n "/^  blob sha current:/,/^inference\/levels_j/p" | grep -c .)" = 21 ]'
+verify: 'C=$(sh formal/lean/census.sh) && [ "$(printf "%s\n" "$C" | grep -c "blob sha current:")" = 7 ] && [ "$(printf "%s\n" "$C" | grep -c "mirrored Gleam files, each blob sha equal to git hash-object 7")" = 1 ] && [ "$(printf "%s\n" "$C" | grep -cE "ir/tree.gleam#Expression constructors, live 21")" = 1 ] && [ "$(printf "%s\n" "$C" | grep -cE "packages/gleam_parser \(files, lines\) +7 1674")" = 1 ] && [ "$(printf "%s\n" "$C" | grep -cE "of those, mirrored by this file +0 \(no surface-syntax theorem")" = 1 ] && [ "$(printf "%s\n" "$C" | grep -cE "contextual.gleam, report side mirrored, do_infer not \(obligation 9\) 14 of 50 definitions cited here, 722 lines")" = 1 ] && [ "$(printf "%s\n" "$C" | sed -n "/^  blob sha current:/,/^inference\/levels_j/p" | grep -c .)" = 21 ]'
 confidence: high
 sources: [formal/lean/census.sh, formal/lean/check.sh, formal/lean/check_citations.sh, formal/lean/Theorems.lean, packages/gleam_ir/src/eyg/ir/tree.gleam, packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam, guides/understanding_the_formal_proof.md, formal/README.md]
 supersedes: null
@@ -54,7 +54,7 @@ cited faithfulness obligation, see [formal.lean-proof](formal.lean-proof.md).
 | `type_/binding/error.gleam#Reason` constructors | 15 | `Reason` has 6 | obligation 1 |
 | `class_/elaborate.gleam#Failure` constructors | 8 | `Failure` has 9 — `stuck` is mirror-only | obligation 3 |
 | `packages/gleam_ir` src files / lines | 6 / 1126 | 1 (`tree.gleam`) | obligations 2 and 8 |
-| `packages/gleam_parser` src files / lines | 6 / 1432 | 0 | [surface-ir-bridge](../proposed/surface-ir-bridge.md) |
+| `packages/gleam_parser` src files / lines | 7 / 1674 | 0 | [surface-ir-bridge](../proposed/surface-ir-bridge.md) |
 | `packages/gleam_analysis` src files / lines | 8 / 2641 | 6 | — |
 | `inference/levels_j/contextual.gleam` | 722 lines, 50 definitions | 14 definitions cited as mirrored | obligation 9 |
 
@@ -65,7 +65,7 @@ The published form of the IR — what `spec/ir_suite.json` pins with its 21 case
 identifiers — is therefore outside the proved layer, and obligation 2 is the price: nothing here can
 say anything about how a content identifier is computed or printed.
 
-"The pass is mirrored" says nothing about syntax: 1432 lines of parser, 0 mirrored. The base inference
+"The pass is mirrored" says nothing about syntax: 1674 lines of parser, 0 mirrored. The base inference
 pass is split, not absent: `census.sh` counts 14 of its 50 definitions as cited by the mirror — the
 context record, the analysis record, reason resolution, the report builder, the expected-type check
 and the reference loop — and the remaining 36, headed by `do_infer`, are the code that writes the node

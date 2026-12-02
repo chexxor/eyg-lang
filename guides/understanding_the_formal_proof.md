@@ -1569,7 +1569,7 @@ type_/binding/error.gleam#Reason constructors, live vs Lean Reason 15 vs 6 (obli
 class_/elaborate.gleam#Failure constructors, live vs Lean Failure 8 vs 9 (stuck is mirror-only: obligation 3)
 packages/gleam_ir (files, lines)           6 1126
   of those, mirrored by this file          1
-packages/gleam_parser (files, lines)       6 1432
+packages/gleam_parser (files, lines)       7 1674
   of those, mirrored by this file          0 (no surface-syntax theorem: the gap claim docs/world/proposed/surface-ir-bridge.md)
 packages/gleam_analysis (files, lines)     8 2641
   of those, mirrored by this file          6
@@ -1596,7 +1596,7 @@ Three things that block is for:
   why obligation 2 lets a `Cid` be a `Nat`: nothing in this file can say anything about how a
   content identifier is computed or printed. The published form of the IR, the one
   `spec/ir_suite.json` pins with its 21 cases and their cids, has no Lean model at all.
-- **"The pass is mirrored" says nothing about syntax.** 1432 lines of parser, 0 mirrored, printed
+- **"The pass is mirrored" says nothing about syntax.** 1674 lines of parser, 0 mirrored, printed
   beside a pointer to the gap claim. And the base inference pass — 722 lines — enters only as the
   data `FirstPass` and `Check`, which is why every progress or preservation statement here is
   conditional.
@@ -1819,7 +1819,7 @@ grep -n 'pub type Expression' packages/gleam_ir/src/eyg/ir/tree.gleam          #
 # the coverage boundary the gate prints ("The coverage boundary, printed by the gate")
 sh formal/lean/check.sh | sed -n '/blob sha current/,/obligation 9/p'   # the whole block quoted above
 git ls-files 'packages/gleam_ir/src/*.gleam' | xargs wc -l | tail -1      # 1126 total, 6 files
-git ls-files 'packages/gleam_parser/src/*.gleam' | xargs wc -l | tail -1  # 1432 total, 6 files
+git ls-files 'packages/gleam_parser/src/*.gleam' | xargs wc -l | tail -1  # 1674 total, 7 files
 git ls-files 'packages/gleam_analysis/src/*.gleam' | xargs wc -l | tail -1 # 2641 total, 8 files
 wc -l < packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam   # 722, obligation 9
 grep -cE '^  [A-Z][A-Za-z0-9_]*([({].*)?$' packages/gleam_analysis/src/eyg/analysis/type_/binding/error.gleam  # 15 constructors of error.Reason (the file has one pub type), vs 6 mirrored

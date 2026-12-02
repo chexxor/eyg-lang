@@ -148,7 +148,7 @@ file's own words quoted, is
    file mirrors **1** of them (`tree.gleam`) — the JSON encoding (`dag_json.gleam` 228 lines), the
    content-addressed container (`car.gleam` 162) and the identifier itself (`cid.gleam` 23) are not
    mirrored, and obligation 2 is what abstracts a `Cid` into a `Nat`; `packages/gleam_parser` is 6
-   files / 1432 lines and the file mirrors **0** of them (item 3); `packages/gleam_analysis` is 8
+   files / 1674 lines and the file mirrors **0** of them (item 3); `packages/gleam_analysis` is 8
    files / 2641 lines and the file mirrors **5**. In type terms: `ir/tree.gleam#Expression` has 21
    constructors and Lean's `Expr` has 6, one of them the `other` catch-all (obligation 8);
    `type_/binding/error.gleam#Reason` has 15 constructors and Lean's `Reason` has 6 (obligation 1);
@@ -310,7 +310,7 @@ type_/binding/error.gleam#Reason constructors, live vs Lean Reason 15 vs 6 (obli
 class_/elaborate.gleam#Failure constructors, live vs Lean Failure 8 vs 9 (stuck is mirror-only: obligation 3)
 packages/gleam_ir (files, lines)           6 1126
   of those, mirrored by this file          1
-packages/gleam_parser (files, lines)       6 1432
+packages/gleam_parser (files, lines)       7 1674
   of those, mirrored by this file          0 (no surface-syntax theorem: the gap claim docs/world/proposed/surface-ir-bridge.md)
 packages/gleam_analysis (files, lines)     8 2641
   of those, mirrored by this file          6

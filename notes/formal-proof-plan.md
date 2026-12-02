@@ -961,7 +961,7 @@ runnable on its own without a Lean toolchain — checks the *citations*: every
 `` ### `path` (blob <sha>) `` header must name a tracked Gleam file whose current `git hash-object`
 equals the sha the file cites, and it prints how much of the repository the mirror does not model
 (21 `Expression` constructors against 6 Lean ones, one of them the `other` catch-all; 15 `error.Reason`
-against 6; `packages/gleam_parser` 1432 lines, 0 mirrored; `contextual.gleam` 722 lines, not mirrored).
+against 6; `packages/gleam_parser` 1674 lines, 0 mirrored; `contextual.gleam` 722 lines, not mirrored).
 `check_citations.sh` keeps the *reader documents* honest: every `name` :NNNN citation in the guide,
 `formal/README.md` and this note, the Lean counts this note and
 `notes/metatheory-class-dictionaries.md` quote in prose, and the coverage-boundary block quoted in
@@ -1031,7 +1031,7 @@ type_/binding/error.gleam#Reason constructors, live vs Lean Reason 15 vs 6 (obli
 class_/elaborate.gleam#Failure constructors, live vs Lean Failure 8 vs 9 (stuck is mirror-only: obligation 3)
 packages/gleam_ir (files, lines)           6 1126
   of those, mirrored by this file          1
-packages/gleam_parser (files, lines)       6 1432
+packages/gleam_parser (files, lines)       7 1674
   of those, mirrored by this file          0 (no surface-syntax theorem: the gap claim docs/world/proposed/surface-ir-bridge.md)
 packages/gleam_analysis (files, lines)     8 2641
   of those, mirrored by this file          6
