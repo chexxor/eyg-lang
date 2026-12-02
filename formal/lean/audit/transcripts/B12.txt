@@ -1,0 +1,7 @@
+OBL #78 covered | source 6, 11 | `list.strict_zip` panics through `let assert` on unequal lengths where the mirror returns `none`, and the two lists are the flattened node lists obligation 11 names
+OBL #79 covered | source 1, 3 | two arms of `resolve` are unreachable because the mirrored `Reason` has no such constructor (obligation 1), and `resolveF` carries a fuel the Gleam `resolve` does not
+OBL #80 covered | source 5 | the `Result(x, Nil)` of the filter_map is an `Option x` with the opposite polarity: `Ok(Nil)` is `none`, `Error(reason)` is `some reason`
+OBL #81 covered | source 6 | the mirror writes out a default for the tree-with-no-root case that Gleam's unconditional destructure has no arm for
+OBL #82 covered | source 5 | `Error(reason)` written on a node is `some reason` in the mirror, the polarity obligation 5 fixes
+OBL #83 covered | source 3, 6 | the fuel arm `outOfFuel` exists only in the mirror and the empty-tree arm is the written-out default; the record rebuild keeps the same three fields
+OBL #84 covered | source 9, 5, 7 | the `use ... <- bind(do_infer(...))` step is simply not in the mirror and `contextCheck` is stated over the analysis it is handed; `check`'s `Step(Analysis)` wrapper is dropped in `contextCheck` and re-added by `checkWithReferences`, and the context's `Int` level is a `Nat`

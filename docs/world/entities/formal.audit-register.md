@@ -3,8 +3,8 @@ id: formal.audit-register
 type: entity
 owner: delegate
 status: current
-verified_at: 2026-12-01
-verify: 'A=notes/mirror-seam-audit.md; C=formal/lean/audit/calibration; [ "$(grep -cE "^[^#]*#[0-9]+ \| [a-z-]+ \| [a-z]+ \| (not-an-issue|new obligation|fixed|open) \|" "$A")" = 9 ] && grep -qE "^Open findings: 0 of 9" "$A" && grep -q @gate findings-open formal/lean/check.sh && grep -q "audit findings (open / dispositioned)" guides/understanding_the_formal_proof.md && grep -q "audit findings (open / dispositioned)" formal/README.md && for f in mutation.diff calib-prompt-A.txt calib-prompt-B.txt calib-A.txt calib-B.txt; do test -f "$C/$f" || exit 1; done && for f in calib-A.txt calib-B.txt; do for n in 35 37; do grep -q "FINDING #${n} " "$C/$f" || exit 1; done; grep -q "^recall: *2 of 2" "$C/$f" || exit 1; done && [ "$(grep -cE "^[-+]  \| " "$C/mutation.diff")" = 4 ] && sh formal/lean/check_audit.sh && [ "$(ls formal/lean/audit/transcripts | grep -cE "^(A|B)[0-9]+\.txt$")" = 20 ] && grep -q "^OK audit:" formal/README.md'
+verified_at: 2026-12-02
+verify: 'A=notes/mirror-seam-audit.md; C=formal/lean/audit/calibration; [ "$(grep -cE "^[^#]*#[0-9]+ \| [a-z-]+ \| [a-z]+ \| (not-an-issue|new obligation|fixed|open) \|" "$A")" = 9 ] && grep -qE "^Open findings: 0 of 9" "$A" && grep -q "@gate findings-open" formal/lean/check.sh && grep -q "audit findings (open / dispositioned)" guides/understanding_the_formal_proof.md && grep -q "audit findings (open / dispositioned)" formal/README.md && for f in mutation.diff calib-prompt-A.txt calib-prompt-B.txt calib-A.txt calib-B.txt; do test -f "$C/$f" || exit 1; done && for f in calib-A.txt calib-B.txt; do for n in 35 37; do grep -q "FINDING #${n} " "$C/$f" || exit 1; done; grep -q "^recall: *2 of 2" "$C/$f" || exit 1; done && [ "$(grep -cE "^[-+]  \| " "$C/mutation.diff")" = 4 ] && O=$(sh formal/lean/check_audit.sh) && N=$(grep -c "Mirrors " formal/lean/Theorems.lean) && [ "$(ls formal/lean/audit/transcripts | grep -cE "^(A|B)[0-9]+\.txt$")" = 26 ] && printf "%s\n" "$O" | grep -qx "OK audit: 26 packet transcripts, 61622 bytes, coverage 1-$N by both roles, 9 findings traced to a transcript, 0 untraced, 0 orphans" && [ "$N" = 89 ] && grep -q "^OK audit:" formal/README.md'
 confidence: high
 sources: [notes/mirror-seam-audit.md, formal/lean/check.sh, formal/lean/check_audit.sh, formal/lean/Theorems.lean, guides/understanding_the_formal_proof.md, formal/README.md, formal/lean/audit/README.md, formal/lean/audit/digest.tsv, formal/lean/audit/calibration/calib-A.txt, formal/lean/audit/calibration/calib-B.txt, formal/lean/audit/calibration/mutation.diff]
 supersedes: null
@@ -13,7 +13,7 @@ superseded_by: null
 
 # formal.audit-register
 
-Every finding from the mirror-seam audit of the 70 `Mirrors` citations lives in
+Every finding from the mirror-seam audit of the 89 `Mirrors` citations lives in
 `notes/mirror-seam-audit.md` as one register line:
 
 ```text
@@ -50,15 +50,21 @@ gate goes red.
 
 ## The trail is in the tree, not in a session
 
-Measured 2026-12-01: `formal/lean/audit/` holds the 20 packet transcripts (`A1..A10` for the
-divergence-hunter, `B1..B10` for the obligation-auditor, 46977 bytes), the two prompts and
+Measured 2026-12-02: `formal/lean/audit/` holds the 26 packet transcripts (`A1..A13` for the
+divergence-hunter, `B1..B13` for the obligation-auditor, 61622 bytes), the two prompts and
 `digest.tsv`, which indexes every run by packet, role, citation range, transcript path, sha256
 and the number of findings it reported. `formal/lean/check_audit.sh` - called by `check.sh` and
 run as its own step in the `test-formal` CI job - re-derives the citation count from the live
-`Theorems.lean` (70) and fails if the packets do not cover 1-70 for both roles, if a transcript's
+`Theorems.lean` (89) and fails if the packets do not cover 1-89 for both roles, if a transcript's
 sha is not the digest's, if a finding in the register is not in a transcript with the same kind
 and severity, or if a transcript reports a finding the register never listed. Its line,
-`OK audit: 20 packet transcripts, 46977 bytes, coverage 1-70 by both roles, 9 findings traced to a transcript, 0 untraced, 0 orphans`, is quoted verbatim in `formal/README.md` and compared with the gate's live output by `check_citations.sh`.
+`OK audit: 26 packet transcripts, 61622 bytes, coverage 1-89 by both roles, 9 findings traced to a transcript, 0 untraced, 0 orphans`, is quoted verbatim in `formal/README.md` and compared with the gate's live output by `check_citations.sh`.
+
+The six packets added on 2026-12-02 (`A11`/`B11` cover citations 71-77, `A12`/`B12` 78-84,
+`A13`/`B13` 85-89) audit the section that mirrors the report side of
+`inference/levels_j/contextual.gleam`. Each transcript carries the model, the prompt file, the pi
+session id, the date, the scratch path and the HEAD sha in its header, the same shape as the older
+packets; all 26 sha256 values are pinned in `digest.tsv` and re-checked by the gate.
 
 Drift-tested 2026-12-01 and restored: deleting `transcripts/A7.txt` printed
 `A7: transcript audit/transcripts/A7.txt does not exist` / `FAIL the audit digest does not match the

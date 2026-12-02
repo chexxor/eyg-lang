@@ -75,7 +75,7 @@ An EYG program passes through these layers. The proof covers exactly one of them
 | 1 | **surface text** | EYG source as characters | [`packages/gleam_parser/src/eyg/parser/parser.gleam`](../packages/gleam_parser/src/eyg/parser/parser.gleam) (647 lines) — its own grammar, emitting `ir.` constructors directly | **no** |
 | 2 | **the IR** | the whole language: 21 expression constructors, one per node kind | [`packages/gleam_ir/src/eyg/ir/tree.gleam:16`](../packages/gleam_ir/src/eyg/ir/tree.gleam) `pub type Expression(m)`, constructors at lines 17–43 | not as a *language*; the pass' view of it is mirrored (`Expr` in the Lean file) |
 | 3 | **the spec** | the IR in JSON, plus executable suites that pin what each built-in returns | [`spec/README.md`](../spec/README.md), `spec/ir_suite.json`, `spec/evaluation/{core,builtins,effects}_suite.json` | **no** — the suites are run, not proved |
-| 4 | **elaboration: the class pass** | rewrite the IR's class holes to dictionary bindings, before inference | [`packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam`](../packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam) — `elaborate` at :162, `nodes` at :704, `rewrite` at :718 | **yes — this is the layer the proof is about** |
+| 4 | **elaboration: the class pass** | rewrite the IR's class holes to dictionary bindings, before inference | [`packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam`](../packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam) — `elaborate at :1131, `nodes at :969, `rewrite at :995 | **yes — this is the layer the proof is about** |
 | 5 | **inference** | Hindley–Milner-style inference over the IR, with effects | [`packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam`](../packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam) | **no** — it enters the proof as *data* (see "What the base system is") |
 | 6 | **evaluation** | running the program | `packages/gleam_interpreter`, `packages/loam`, `packages/gleam_compiler` | **no** |
 
@@ -335,7 +335,7 @@ at:
 | `Refs` | `List (Nat × Poly)` (`:799`) — published dictionaries keyed by a `Nat` standing in for a content id (obligation 2) |
 | `External` | `name : String`, `reference : Ref` (`:755`) — a dictionary the caller has to supply |
 | `Selection` | `className`, `inst`, `head`, `origin : Origin` (`:761`), where `Origin` is `inScope` or `published : Ref -> Origin` (`:743`) — one hole's chosen dictionary |
-| `Failure` | nine constructors: `missing`, `ambiguous`, `undetermined`, `classMismatch`, `notAMember`, `classIllFormed`, `unresolved`, `malformed`, `stuck` (`:771`); `stuck` is mirror-only and reports fuel exhaustion. It is not a contradiction with "the pass never gets stuck": thesis 6 (`rewrite_needs_no_fuel` :2873, `solve_needs_no_fuel` :2928) proves that at the fuel which reaches every node the fuelled function is *equal* to the unfuelled one, and the unfuelled one has no `stuck` branch — so `stuck` cannot occur at that fuel |
+| `Failure` | nine constructors: `missing`, `ambiguous`, `undetermined`, `classMismatch`, `notAMember`, `classIllFormed`, `unresolved`, `malformed`, `stuck` (`:771`); `stuck` is mirror-only and reports fuel exhaustion. It is not a contradiction with "the pass never gets stuck": thesis 6 (`rewrite_needs_no_fuel :2880, `solve_needs_no_fuel :2935) proves that at the fuel which reaches every node the fuelled function is *equal* to the unfuelled one, and the unfuelled one has no `stuck` branch — so `stuck` cannot occur at that fuel |
 | `Reason` | six constructors (`:387-393`), the subset of `error.gleam`'s the pass can produce (obligation 1): `missingVariableName : String -> Reason`, `missingReference : Ref -> Reason`, `typeMismatch : Ty -> Ty -> Reason`, `missingRow : String -> Reason`, `recursive : Reason`, `sameTail : Ty -> Ty -> Reason` |
 
 That is why the theorems are *conditional*: they say things like "if the first pass gave
@@ -356,9 +356,9 @@ The real Gleam unifier is a worklist loop that halts because each step binds som
 mirror cannot copy that argument, so every recursive mirrored function takes an extra
 `fuel : Nat` and returns `outOfFuel` when it runs out. Making the file checkable therefore costs
 the mirror a parameter the real pass does not have. Thesis 6 is the proof that the price is paid
-without changing the answer: `visitedCount_le` :2780 and `visitedCount_eq` :2803 show the fuelled
+without changing the answer: `visitedCount_le :2787 and `visitedCount_eq :2810 show the fuelled
 walk visits at most as many nodes as there are, and all of them once the fuel reaches that
-number; `rewrite_needs_no_fuel` :2873 and `solve_needs_no_fuel` :2928 then show that with enough
+number; `rewrite_needs_no_fuel :2880 and `solve_needs_no_fuel :2935 then show that with enough
 fuel the fuelled functions are *equal* to the plain ones. So a fuel bound that suffices for
 every input **is** proved, for every function the mirror contains: `fuel ≥ (nodes e).length`
 for the rewrite, `fuel = holes.length` for the solver. What is not proved is a bound for the
@@ -405,7 +405,7 @@ prints the axiom audit.
 ```
 export ELAN_HOME=$HOME/.local/share/elan
 sh formal/lean/check.sh
-# OK formal/lean: 92 theorems, 92 #print axioms lines, 70 citation lines,
+# OK formal/lean: 123 theorems, 123 #print axioms lines, 89 citation lines,
 #   0 sorry/axiom/variable/native_decide/trust, 0 sorryAx
 ```
 
@@ -414,7 +414,7 @@ build directory was already warm; a cold build (after clearing `LEAN_CACHE_DIR`)
 150–240 s ([`notes/formal-proof-plan.md`](../notes/formal-proof-plan.md)). Lean was chosen over
 Rocq, Agda and Isabelle for a practical reason rather than a logical one: the pass is written in
 a style that ports to plain Lean 4 with no library at all, and the comparison itself is in the
-same note. The file is 3125 lines and holds 90 `def`s, 22 `inductive` declarations and 92 `theorem`s
+same note. The file is 3669 lines and holds 109 `def`s, 23 `inductive` declarations and 123 `theorem`s
 (`wc -l < Theorems.lean`, `grep -c '^def '`, `grep -c '^inductive '`, `grep -c '^theorem '`).
 It depends on nothing: the header says "plain Lean 4 (no mathlib)"
 ([`Theorems.lean:4`](../formal/lean/Theorems.lean)), and `grep -c '^require' lakefile.lean`
@@ -461,10 +461,10 @@ A relation cites the **note**, never a Gleam function. That is the difference be
 with a tool, and a `Rules` line is a claim about a document in this repository, which the
 gate *can* check.
 
-Then the bridges say the two presentations agree, one per relation: `wellFormed_iff` :1592,
-`pin_iff` :1614, `fits_iff` :1627, `index_iff_candidates` :1654, `choose_iff_select` :1686 and
-`elab_iff` :1777 are each an `↔` between a derivation and the value the mirrored function
-computes; `candidates_already_unique` :1674 is the equality that stops the candidate list's
+Then the bridges say the two presentations agree, one per relation: `wellFormed_iff :1599,
+`pin_iff :1621, `fits_iff :1634, `index_iff_candidates :1661, `choose_iff_select :1693 and
+`elab_iff :1784 are each an `↔` between a derivation and the value the mirrored function
+computes; `candidates_already_unique :1681 is the equality that stops the candidate list's
 `unique` from hiding a second match. None is proved by `rfl`. That matters: `rfl` would say the
 relation and the function are *the same definition*, which is not true and would not survive
 a change to either. Each bridge is a proof that a computation and a set of rules pick out
@@ -610,7 +610,7 @@ number is only that the vocabulary is tiny.) Enough to read every proof here:
 - `rw [a, b]` — replace subterms using the equalities `a`, `b`.
 - `induction … with | nil => … | cons a t ih => …` — structural induction on a list or a
   `Expr`; `ih` is the induction hypothesis, `generalizing acc` re-generalises an accumulator
-  so the induction is strong enough (`foldl_uniqueFrom`, :1187-1193).
+  so the induction is strong enough (`foldl_uniqueFrom, :1194-1193).
 - `cases` / `rcases` / `match` — take the possible shapes of a value one at a time; the
   substitute for inversion.
 - `omega` — arithmetic on `Nat`, used for the fuel bounds.
@@ -670,7 +670,7 @@ function returns, proved by structural induction on the input tree — the same 
 property test has, except that it holds for *every* input instead of a sampled one.
 
 Because the file mirrors data, the mirrored types derive `Repr, DecidableEq` (22 `deriving`
-lines, e.g. `Shape` at :2283), which is what makes `==` on them a `Bool` — the same
+lines, e.g. `Shape at :2313), which is what makes `==` on them a `Bool` — the same
 structural equality Gleam uses.
 
 ### What a `Mirrors <file>#<fn>` citation commits to
@@ -702,15 +702,15 @@ Of the 58, the largest share sit in a group
 whose header names the Gleam function in prose instead of with a marker — the six `choose` pieces
 under the comment at :886-892, the five Group A helpers under the header at :1273, the
 `Shape`/`shapeOf`/`labelsOf`/`refsOf`/`freshLabels`/`inRange`/`visitedCount` measuring block at :2301-:2345, inside the Group C block that starts at :2290. The remainder are result types of
-a cited function (`Reason` :392, `URes` :405, `OccStep` :419, `RowRes` :457, `EffRes` :499,
-`Step` :544, `FitRes` :848, `Walk` :1083) or helpers written only so a theorem can be stated at
+a cited function (`Reason :399, `URes :412, `OccStep :426, `RowRes :464, `EffRes :506,
+`Step :551, `FitRes :855, `Walk :1090) or helpers written only so a theorem can be stated at
 all. Each of the twelve the file calls out by name is checkable by opening the file at the line
-given and reading upward: `Reason` :392 and `URes` :405 (result types of cited
-functions), `chooseStore1` :906, `chooseResolved` :910 and `chooseHead` :913 (all six `choose`
+given and reading upward: `Reason :399 and `URes :412 (result types of cited
+functions), `chooseStore1 :913, `chooseResolved :917 and `chooseHead :920 (all six `choose`
 pieces are introduced by the group comment at :886-892, which quotes
-`class_/elaborate.gleam:275-293`), `rewriteF` :1006 (the fuelled twin of a cited function,
-obligation 3), `abbrev Hole` :1060 (a pairing of what the cited `hole` at :1049 returns), and
-`wantedNames` :1293 … `allCandidates` :1309 (introduced by the Group A header at :1273). The
+`class_/elaborate.gleam:275-293`), `rewriteF :1013 (the fuelled twin of a cited function,
+obligation 3), `abbrev Hole` :1060 (a pairing of what the cited `hole at :1061 returns), and
+`wantedNames :1300 … `allCandidates :1316 (introduced by the Group A header at :1273). The
 rule the file follows is one citation per *mirrored Gleam function*; a helper that only exists to
 make a theorem expressible is either cited with `Measures` or says so in words.
 
@@ -753,46 +753,47 @@ What no tool can check is the other half — whether the Lean definition reads t
 way the comment says it does. The obligations that comparison has to satisfy are listed in the
 file's own header
 under the heading "Faithfulness obligations (NOT machine-checked)" ([`Theorems.lean:10`](../formal/lean/Theorems.lean),
-eleven numbered items, `:10-52`), and they are re-listed in
+eleven numbered items, `:10-59`), and they are re-listed in
 [`notes/formal-proof-plan.md`](../notes/formal-proof-plan.md).
 
-### How the 92 theorems group
+### How the 123 theorems group
 
-The same 92 theorems are cut three ways on this page: by file block (16/13/0/11/4/8/4/8/24/4),
-by name family (16/16/23/6/27) and by the property they serve in the catalogue. Whenever a
-number like 16 or 24 appears, check which cut it is; the cuts overlap and none of them is a
+The same 123 theorems are cut three ways on this page: by file block (16/13/0/11/4/8/4/8/24/4/31),
+by name family (16/21/27/6/26/27) and by the property they serve in the catalogue. Whenever a
+number like 16 or 31 appears, check which cut it is; the cuts overlap and none of them is a
 thesis.
 
 The file's own section headers divide it, and the count of `^theorem ` lines inside each
-header is 16 + 13 + 0 + 11 + 4 + 8 + 4 + 8 + 24 + 4 = 92:
+header is 16 + 13 + 0 + 11 + 4 + 8 + 4 + 8 + 24 + 4 + 31 = 123:
 
 | block | header at | what is in it | theorems |
 | --- | --- | --- | --- |
-| the mirror: helpers, types, store, `binding`, `canonical`, `ir/tree`, `error`, `unify`, `elaborate`, `nodes`/`rewrite`, the pass | `:110`, `:173`, `:228`, `:331`, `:364`, `:387`, `:401`, `:639`, `:950`, `:1023` | definitions only - lines 110-1138 of 3125, close to a third of the file | 0 |
-| "The list lemmas the theses lean on" | `:1139` | list, membership and `unique` facts the later proofs call | 16 |
-| "Group A - the candidate list: names, origins, specificity, coherence" | `:1278` | thesis 0 (the observable half), thesis 1, thesis 2 | 13 |
-| "The judgement layer: the sequent relations" | `:1468` | six `inductive ... -> Prop` relations, no theorems | 0 |
-| "The bridges: the rules and the functions are the same thing" | `:1581` | the `↔` between each relation and its function | 11 |
-| "Progress and preservation, stated as judgements" | `:1803` | the two provable halves, over `Elab` | 4 |
-| "Non-vacuity: literal witnesses" | `:1864` | a concrete input for which each relation fails, or holds | 8 |
-| "The guide's two programs, as literals" | `:1925` | the worked examples from `guides/class_dictionaries.md` as `Expr` values | 4 |
-| "Group B - what `choose` can return" | `:2027` | the report shapes (thesis 2) and one-outcome-per-hole (thesis 3's progress half) | 8 |
-| "Group C: the rewrite pass (theses 5 and 6) and the naming index (thesis 7)" | `:2295` | shape/hygiene, fuel, the IR tree itself, and selection-by-fit | 24 |
-| "Idempotence: running the pass on its own output changes nothing" | `:2973` | `rewrite` with no picks is the identity, and elaborating an already-elaborated program returns it with no selections | 4 |
-| "The audit block" | `:3030` | one `#print axioms` line per theorem, in the order the theorems are stated | - |
+| the mirror: helpers, types, store, `binding`, `canonical`, `ir/tree`, `error`, `unify`, `elaborate`, `nodes`/`rewrite`, the pass | `:117`, `:180`, `:235`, `:338`, `:371`, `:394`, `:408`, `:646`, `:957`, `:1030` | definitions only - lines 117-1145 of 3669, close to a third of the file | 0 |
+| "The list lemmas the theses lean on" | `:1146` | list, membership and `unique` facts the later proofs call | 16 |
+| "Group A - the candidate list: names, origins, specificity, coherence" | `:1285` | thesis 0 (the observable half), thesis 1, thesis 2 | 13 |
+| "The judgement layer: the sequent relations" | `:1475` | six `inductive ... -> Prop` relations, no theorems | 0 |
+| "The bridges: the rules and the functions are the same thing" | `:1588` | the `↔` between each relation and its function | 11 |
+| "Progress and preservation, stated as judgements" | `:1810` | the two provable halves, over `Elab` | 4 |
+| "Non-vacuity: literal witnesses" | `:1871` | a concrete input for which each relation fails, or holds | 8 |
+| "The guide's two programs, as literals" | `:1932` | the worked examples from `guides/class_dictionaries.md` as `Expr` values | 4 |
+| "Group B - what `choose` can return" | `:2034` | the report shapes (thesis 2) and one-outcome-per-hole (thesis 3's progress half) | 8 |
+| "Group C: the rewrite pass (theses 5 and 6) and the naming index (thesis 7)" | `:2302` | shape/hygiene, fuel, the IR tree itself, and selection-by-fit | 24 |
+| "Idempotence: running the pass on its own output changes nothing" | `:2980` | `rewrite` with no picks is the identity, and elaborating an already-elaborated program returns it with no selections | 4 |
+| "`inference/levels_j/contextual.gleam` - the report side of inference" | `:3038` | the context and analysis records, the reason resolver, the report builder, the expected-type check and the reference loop, plus progress and preservation over derivations for that half | 31 |
+| "The audit block" | `:3543` | one `#print axioms` line per theorem, in the order the theorems are stated | - |
 
 The counting command, run here:
 
 ```
-awk '/^theorem /{ if (NR<1139) a++; else if (NR<1278) b++; else if (NR<1468) c++;
-     else if (NR<1581) d++; else if (NR<1803) e++; else if (NR<1864) f++;
-     else if (NR<1925) g++; else if (NR<2027) h++; else if (NR<2295) i++;
-     else if (NR<2973) j++; else k++ }
-     END{print a+0,b+0,c+0,d+0,e+0,f+0,g+0,h+0,i+0,j+0,k+0,a+b+c+d+e+f+g+h+i+j+k}' Theorems.lean
-# 0 16 13 0 11 4 8 4 8 24 4 92
+awk '/^theorem /{ if (NR<1146) a++; else if (NR<1285) b++; else if (NR<1475) c++;
+     else if (NR<1588) d++; else if (NR<1810) e++; else if (NR<1871) f++;
+     else if (NR<1932) g++; else if (NR<2034) h++; else if (NR<2302) i++;
+     else if (NR<2980) j++; else if (NR<3038) k++; else l++ }
+     END{print a+0,b+0,c+0,d+0,e+0,f+0,g+0,h+0,i+0,j+0,k+0,l+0,a+b+c+d+e+f+g+h+i+j+k+l}' Theorems.lean
+# 0 16 13 0 11 4 8 4 8 24 4 31 123   (the first column is the definitions blocks)
 ```
 
-The same 92 split a second way, by what the *names* are for. The five families below cover
+The same 123 split a second way, by what the *names* are for. The six families below cover
 every theorem exactly once - the command after the table proves it - but a family is a naming
 family, not a thesis: the `rewrite` family contains the fuel theorems and the determinism
 theorem, so use this table to find a theorem, never to group theses. Each count is a
@@ -801,17 +802,18 @@ theorem, so use this table to find a theorem, never to group theses. Each count 
 | family | how they are named | count |
 | --- | --- | --- |
 | named for a thesis | `t0_` 5, `t1_` 2, `t2_` 5, `t3_` 3, `t7_` 1 - `grep -cE '^theorem t[0-9]_'` prints 16 | 16 |
-| the list lemmas of block `:1134` | `memB_*` 1, `elemB_*` 3, `filterSome*` 1, `mem_filterSome` 1, `mem_uniqueFrom` 1, `unique*` 5, `nodup*` 3 (the three in this block; `nodup_allCandidates` and `nodup_filter` are counted with the bridges), `foldl_uniqueFrom` 1 | 16 |
-| rewrite, hygiene, fuel and IR-tree facts | `findFirst` 2, `replaceNode` 2, `rewrite` 10 (`rewrite_no_picks` and `rewrite_double` are the two newest), `nodes_` 5, `visitedCount` 2, `solveWalkF` 1, `solve_needs` 1, `solveStep` 1, `solve_no_holes` 1 (`grep -cE '^theorem (findFirst\|replaceNode\|rewrite\|nodes_\|visitedCount\|solveWalkF\|solve_needs\|solveStep\|solve_no_holes)'` prints 24) plus `no_gensym` 1 | 25 |
-| named for the claim they anchor | `candidates_eq` :1312, `mem_scopeCandidates` :1318, `mem_tableCandidates` :1333, `nameEq_iff` :1285, `not_mem_of_not_elemB` :1287, `instance_name_not_injective` :2943 | 6 |
-| the judgement floor | bridges 11 (`wellFormed_iff`, `pin_iff`, `fits_iff`, `index_iff_candidates`, `candidates_already_unique`, `choose_iff_select`, `recheck_inl_inv`, `elab_rule_forward`, `elab_iff`, `nodup_allCandidates`, `nodup_filter`), progress/preservation 4, `candidates_of_empty_scope` 1 and `witness_*` 7, `guide_*` 4, `elaborate_idempotent` 1 | 29 |
+| list and membership lemmas | `memB_*` 1, `elemB_*` 3, `filterSome*` 4 (one in the list block, `filterSome_eq_filterMap`, and three in the inference report block), `mem_filterSome` 1, `mem_uniqueFrom` 1, `unique*` 5, `nodup*` 5 (`nodup_allCandidates` and `nodup_filter` sit with the bridges in the file but are named here), `foldl_uniqueFrom` 1 | 21 |
+| rewrite, hygiene, fuel and IR-tree facts | `findFirst` 2, `replaceNode` 2, `rewrite` 11 (`rewrite_preserves_alignment` is the newest - the rewrite cannot break the report's pairing), `nodes_` 5, `visitedCount` 2, `solveWalkF` 1, `solve_needs` 1, `solveStep` 1, `solve_no_holes` 1 (`grep -cE '^theorem (findFirst\|replaceNode\|rewrite\|nodes_\|visitedCount\|solveWalkF\|solve_needs\|solveStep\|solve_no_holes)'` prints 26) plus `no_gensym` 1 | 27 |
+| named for the claim they anchor | `candidates_eq :1319, `mem_scopeCandidates :1325, `mem_tableCandidates :1340, `nameEq_iff :1292, `not_mem_of_not_elemB :1294, `instance_name_not_injective :2950 | 6 |
+| the judgement floor | bridges 11 (`wellFormed_iff`, `pin_iff`, `fits_iff`, `index_iff_candidates`, `candidates_already_unique`, `choose_iff_select`, `recheck_inl_inv`, `elab_rule_forward`, `elab_iff`), plus `nodup_allCandidates` and `nodup_filter`, progress/preservation 4, `candidates_of_empty_scope` 1, `witness_*` 7, `guide_*` 4, `elaborate_idempotent` 1 | 26 |
+| the report side of inference | `strictZip*` 2, `report_none_iff` 1, `reportEntry*` 2, `allErrors*` 6, `rootMono_root` 1, `checkExpectedType*` 3, `contextCheck*` 2, `bindStep_done` 1, `loopWithReferencesF*` 4, `checkWithReferences_returns` 1, `secondPassOf_report` 1, `elab_preservation_report` 1, `elab_recheck_fails_with_witness` 1, `elab_report_reason_traces_to_node` 1 | 27 |
 
-16 + 16 + 25 + 6 + 29 = 92, and nothing is counted twice and nothing is left out - run this:
+16 + 21 + 27 + 6 + 26 + 27 = 123, and nothing is counted twice and nothing is left out - run this:
 
 ```
 grep -oE '^theorem (t[0-9]_|memB|elemB|filterSome|mem_filterSome|mem_uniqueFrom|foldl_uniqueFrom|unique|nodup_|findFirst|replaceNode|rewrite|nodes_|visitedCount|solveWalkF|solve_needs|solveStep|no_gensym|candidates_eq|mem_scopeCandidates|mem_tableCandidates|nameEq_iff|not_mem_of_not_elemB|instance_name_not_injective|wellFormed_iff|pin_iff|fits_iff|index_iff_candidates|candidates_already_unique|choose_iff_select|elab_rule_forward|elab_iff|recheck_inl_inv|finish_ne_nil|elaborate_ne_nil|elab_progress|elab_preservation_check|witness_|candidates_of_empty_scope|guide_)[a-zA-Z0-9_]*' \
   Theorems.lean | sed 's/^theorem //' | sort > /tmp/families.txt
-wc -l < /tmp/families.txt      # -> 92
+wc -l < /tmp/families.txt      # -> 123
 uniq -d /tmp/families.txt      # -> prints nothing
 ```
 
@@ -821,22 +823,22 @@ prefix, so the five `t0_` theorems collapse to one line and the count is wrong.
 ### What `#print axioms` audits, and why 90 of 92 name one, two or three of Lean's axioms
 
 `#print axioms <name>` is a Lean command that prints which axioms that theorem's proof depends
-on. The file ends with 92 of them, one per theorem, in the order the theorems are stated (:3034
+on. The file ends with 123 of them, one per theorem, in the order the theorems are stated (:3547
 to the end) - and `check.sh:103` compares the two lists position by position, so an audit line
 attached to the wrong theorem is a gate failure rather than a prose claim. Elaborating the file
-prints 92 lines; counted at this revision:
+prints 123 lines; counted at this revision:
 
 | axiom set printed | how many theorems |
 | --- | --- |
-| `does not depend on any axioms` | 2 |
-| `[propext, Classical.choice, Quot.sound]` | 51 |
-| `[propext, Quot.sound]` | 23 |
-| `[propext]` | 15 |
+| `does not depend on any axioms` | 3 |
+| `[propext, Classical.choice, Quot.sound]` | 60 |
+| `[propext, Quot.sound]` | 28 |
+| `[propext]` | 31 |
 | `[Quot.sound]` | 1 |
 | anything else, including `sorryAx` | **0** |
 
-Read the counts as a distribution: 16 theorems name exactly one axiom, 23 name two, 47 name all
-three, 2 name none — 90 of the 92 name something, and the only things they can name are those
+Read the counts as a distribution: 32 theorems name exactly one axiom, 28 name two, 60 name all
+three, 3 name none — 120 of the 123 name something, and the only things they can name are those
 three.
 
 Lean's logic has exactly three built-in axioms, and those are their names: `propext`
@@ -845,13 +847,13 @@ lets `simp` rewrite through an `↔`), `Quot.sound` (quotients are sound — Lea
 some of the equality reasoning `List` lemmas use), and `Classical.choice` (choice, hence
 excluded middle — picked up the moment a proof does a non-constructive case split, e.g.
 `by_cases`). A proof inherits an axiom from any lemma it calls that used one, which is why a
-file that postulates nothing still prints 90 lines naming them.
+file that postulates nothing still prints 120 lines naming them.
 
-The two informative lines are the exceptions: `foldl_uniqueFrom` (:1187) and
-`unique_eq_uniqueFrom` (:1195) print *no* axioms at all. Read them
-(:1185-1189): `induction l generalizing acc` plus `rw [unique, foldl_uniqueFrom]` — induction
-and the file's own equations, nothing from the library. They are the clearest illustration of
-what the audit is measuring.
+The three informative lines are the exceptions: `foldl_uniqueFrom (:1194),
+`unique_eq_uniqueFrom (:1202) and `bindStep_done (:3445) print *no* axioms at all. Read them
+(:1185-1189 and :3441-3446): `induction l generalizing acc` plus `rw [unique, foldl_uniqueFrom]`,
+and for `bindStep_done` a one-line `simp` over a `match` - induction and the file's own equations,
+nothing from the library. They are the clearest illustration of what the audit is measuring.
 
 What the audit rules out, concretely:
 
@@ -873,8 +875,8 @@ never be satisfied prints the same axiom line as a theorem with real content. `#
 says nothing about inhabitation. Nothing in the Lean file constructs a `FirstPass` and a `Check`
 that make a selection happen *for a whole program of arbitrary shape* — the theses are equations
 *for any* such data. The file does build two concrete runs, the guide's own programs, and they do
-select (`guide_program1_selects_monoid_int` :1973, `guide_program2_selects_published_monoid_int`
-:1999); what it never builds is a proof that an arbitrary well-typed program yields a derivation.
+select (`guide_program1_selects_monoid_int :1980, `guide_program2_selects_published_monoid_int`
+:2006); what it never builds is a proof that an arbitrary well-typed program yields a derivation.
 Alongside those, non-vacuity is evidenced outside the Lean file: the Gleam test suite
 ([`packages/gleam_analysis/test/eyg/analysis/class_/elaborate_test.gleam`](../packages/gleam_analysis/test/eyg/analysis/class_/elaborate_test.gleam))
 and the worked example at the end of this guide, both of which run the real pass on programs
@@ -928,22 +930,22 @@ with `elemB`, `filterSome` and a fold instead of borrowing a library notion.
 
 | theorem | what it says | what it is used for |
 | --- | --- | --- |
-| `memB_iff_mem` :1145 | `elemB l x = true ↔ x ∈ l` — the boolean membership test the mirror copies from Gleam agrees exactly with ordinary list membership | the bridge between "a branch took this way" and "this element is in that list"; the other three `elemB` rows are its one-directional forms |
-| `elemB_pos` :1149 | if `x ∈ l` then `elemB l x = true` | turning a membership fact into a fact about a test |
-| `elemB_not` :1153 | if `x` is not in `l` then `elemB l x` is not `true` | the contrapositive direction |
-| `elemB_neg` :1157 | if `x` is not in `l` then `elemB l x = false` (needs `LawfulBEq`, i.e. that `==` behaves as equality) | rewrites a negative test to `false`, not merely to "not true" |
-| `filterSome_eq_filterMap` :1165 | the mirror's `filterSome` is Lean's `List.filterMap` | lets the proofs use the library's lemmas about `filterMap` on a mirrored function |
-| `mem_filterSome` :1178 | `b` is in the filtered list exactly when some `x` in the input produced it (`f x = some b`) | says what "dropped, because it was not a candidate" means: nothing survives that was not produced |
-| `foldl_uniqueFrom` :1187 | dedup written as a left fold ("append it if not already seen") equals the file's recursive `uniqueFrom` | the two spellings of dedup are the same function; one of only two theorems whose axiom line is empty |
-| `unique_eq_uniqueFrom` :1195 | `unique l = uniqueFrom [] l` | the same, started from an empty accumulator; the second empty axiom line |
-| `nodup_append_single` :1198 | a duplicate-free list with one new element appended is still duplicate-free | the inductive step of "dedup produces no duplicates" |
-| `nodup_uniqueFrom` :1208 | `uniqueFrom acc l` has no duplicates whenever `acc` has none | dedup actually dedups |
-| `mem_uniqueFrom` :1221 | `x ∈ uniqueFrom acc l ↔ x ∈ acc ∨ x ∈ l` | dedup loses nothing |
-| `uniqueFrom_append` :1243 | if `l` is duplicate-free and shares no element with `acc`, `uniqueFrom acc l = acc ++ l` | when nothing must be removed, dedup is concatenation — used where candidate lists are already known distinct |
-| `uniqueFrom_eq_self` :1262 | dedup of a duplicate-free list, from the empty accumulator, is that list | the same fact in a form a proof can rewrite with |
-| `nodup_unique` :1267 | `unique l` is duplicate-free, for every `l` | the general statement coherence and one-outcome-per-hole call |
-| `unique_eq_self` :1271 | `unique l = l` whenever `l` is duplicate-free | an already-unique list is untouched by dedup |
-| `unique_idem` :1275 | `unique (unique l) = unique l` | dedup twice is dedup once |
+| `memB_iff_mem :1152 | `elemB l x = true ↔ x ∈ l` — the boolean membership test the mirror copies from Gleam agrees exactly with ordinary list membership | the bridge between "a branch took this way" and "this element is in that list"; the other three `elemB` rows are its one-directional forms |
+| `elemB_pos :1156 | if `x ∈ l` then `elemB l x = true` | turning a membership fact into a fact about a test |
+| `elemB_not :1160 | if `x` is not in `l` then `elemB l x` is not `true` | the contrapositive direction |
+| `elemB_neg :1164 | if `x` is not in `l` then `elemB l x = false` (needs `LawfulBEq`, i.e. that `==` behaves as equality) | rewrites a negative test to `false`, not merely to "not true" |
+| `filterSome_eq_filterMap :1172 | the mirror's `filterSome` is Lean's `List.filterMap` | lets the proofs use the library's lemmas about `filterMap` on a mirrored function |
+| `mem_filterSome :1185 | `b` is in the filtered list exactly when some `x` in the input produced it (`f x = some b`) | says what "dropped, because it was not a candidate" means: nothing survives that was not produced |
+| `foldl_uniqueFrom :1194 | dedup written as a left fold ("append it if not already seen") equals the file's recursive `uniqueFrom` | the two spellings of dedup are the same function; one of only two theorems whose axiom line is empty |
+| `unique_eq_uniqueFrom :1202 | `unique l = uniqueFrom [] l` | the same, started from an empty accumulator; the second empty axiom line |
+| `nodup_append_single :1205 | a duplicate-free list with one new element appended is still duplicate-free | the inductive step of "dedup produces no duplicates" |
+| `nodup_uniqueFrom :1215 | `uniqueFrom acc l` has no duplicates whenever `acc` has none | dedup actually dedups |
+| `mem_uniqueFrom :1228 | `x ∈ uniqueFrom acc l ↔ x ∈ acc ∨ x ∈ l` | dedup loses nothing |
+| `uniqueFrom_append :1250 | if `l` is duplicate-free and shares no element with `acc`, `uniqueFrom acc l = acc ++ l` | when nothing must be removed, dedup is concatenation — used where candidate lists are already known distinct |
+| `uniqueFrom_eq_self :1269 | dedup of a duplicate-free list, from the empty accumulator, is that list | the same fact in a form a proof can rewrite with |
+| `nodup_unique :1274 | `unique l` is duplicate-free, for every `l` | the general statement coherence and one-outcome-per-hole call |
+| `unique_eq_self :1278 | `unique l = l` whenever `l` is duplicate-free | an already-unique list is untouched by dedup |
+| `unique_idem :1282 | `unique (unique l) = unique l` | dedup twice is dedup once |
 
 ### Group A — the candidate list: names, origins, specificity (13, block `:1273`)
 
@@ -952,19 +954,19 @@ describes") and thesis 1 ("the two-tier specificity rule has exactly two outcome
 
 | theorem | what it says | what it is used for |
 | --- | --- | --- |
-| `nameEq_iff` :1285 | `nameEq a b = true ↔ a = b` — the mirror's name comparison is plain string equality | every name test in the candidate code can be read as equality of strings |
-| `not_mem_of_not_elemB` :1287 | if the *negated* membership test says "absent", the element really is absent | handles the `!elemB …` spelling the mirror copies from Gleam |
-| `candidates_eq` :1312 | the mirror's `candidates cls head scope exts` **is** "if any exact `<class>_<head>` entry is present keep only those, else keep all" — proved `:= rfl` | thesis 0's rule written as a function. `rfl` says the equality holds by how the function is defined: it pins the mirror to the rule's shape; it is not a derivation about the pass |
-| `mem_scopeCandidates` :1318 | anything in the in-scope candidate list has a name the rule asked for, origin "in scope", and a binding in the scope list | first half of "every candidate comes from a real place" |
-| `mem_tableCandidates` :1333 | anything in the published candidate list has a wanted name, appears in the external instance table under exactly that name, carries origin `published ref`, and its name is **not** taken in the scope | second half, plus: the published list is what the scope does not already provide |
-| `t0_allCandidates_names` :1350 | every candidate's name is one of the two names the rule looks for — `<class>_<head>` or `<class>_any` | thesis 0, observable half: no third kind of name can enter the list |
-| `t0_candidate_names` :1363 | the same, after the exact/blanket choice has been made | ditto, for the list `choose` actually consumes |
-| `t0_allCandidates_origin` :1374 | every candidate came from a binding in scope, or from an entry of the external table with the reference that entry carries | thesis 0: candidates are not invented |
-| `t0_candidate_origin` :1390 | ditto, for the filtered list | ditto |
-| `t1_exact_hides_blanket` :1404 | if the candidate list contains the exact instance `<class>_<head>`, then **every** member of that list is that instance | thesis 1, and coherence's mechanism: an exact entry cannot compete with the blanket one, so the "two candidates" situation is unreachable in the mirror |
-| `t1_blanket_only` :1421 | if it does not contain the exact instance, every member is the blanket `<class>_any` | the complementary half: the two-tier rule has no third outcome |
-| `t2_shadowed` :1431 | a candidate whose origin is `published r` cannot also be bound in the scope | the two sources are disjoint, so one dictionary is never counted twice |
-| `t2_published_name_shadowed` :1456 | the same, for the filtered candidate list | ditto at the level `choose` sees |
+| `nameEq_iff :1292 | `nameEq a b = true ↔ a = b` — the mirror's name comparison is plain string equality | every name test in the candidate code can be read as equality of strings |
+| `not_mem_of_not_elemB :1294 | if the *negated* membership test says "absent", the element really is absent | handles the `!elemB …` spelling the mirror copies from Gleam |
+| `candidates_eq :1319 | the mirror's `candidates cls head scope exts` **is** "if any exact `<class>_<head>` entry is present keep only those, else keep all" — proved `:= rfl` | thesis 0's rule written as a function. `rfl` says the equality holds by how the function is defined: it pins the mirror to the rule's shape; it is not a derivation about the pass |
+| `mem_scopeCandidates :1325 | anything in the in-scope candidate list has a name the rule asked for, origin "in scope", and a binding in the scope list | first half of "every candidate comes from a real place" |
+| `mem_tableCandidates :1340 | anything in the published candidate list has a wanted name, appears in the external instance table under exactly that name, carries origin `published ref`, and its name is **not** taken in the scope | second half, plus: the published list is what the scope does not already provide |
+| `t0_allCandidates_names :1357 | every candidate's name is one of the two names the rule looks for — `<class>_<head>` or `<class>_any` | thesis 0, observable half: no third kind of name can enter the list |
+| `t0_candidate_names :1370 | the same, after the exact/blanket choice has been made | ditto, for the list `choose` actually consumes |
+| `t0_allCandidates_origin :1381 | every candidate came from a binding in scope, or from an entry of the external table with the reference that entry carries | thesis 0: candidates are not invented |
+| `t0_candidate_origin :1397 | ditto, for the filtered list | ditto |
+| `t1_exact_hides_blanket :1411 | if the candidate list contains the exact instance `<class>_<head>`, then **every** member of that list is that instance | thesis 1, and coherence's mechanism: an exact entry cannot compete with the blanket one, so the "two candidates" situation is unreachable in the mirror |
+| `t1_blanket_only :1428 | if it does not contain the exact instance, every member is the blanket `<class>_any` | the complementary half: the two-tier rule has no third outcome |
+| `t2_shadowed :1438 | a candidate whose origin is `published r` cannot also be bound in the scope | the two sources are disjoint, so one dictionary is never counted twice |
+| `t2_published_name_shadowed :1463 | the same, for the filtered candidate list | ditto at the level `choose` sees |
 
 ### The judgement layer (0 theorems, block `:1463`)
 
@@ -982,7 +984,7 @@ it only says which sequents are derivable. The next block is where they meet the
 | `Select : fuel -> level -> Classes -> Scope -> Externs -> Refs -> Candidate -> Ty -> Store -> Prop` | :1547 | `rule` | `(Select)`, note :129 |
 | `Elab : fuel -> Classes -> FirstPass -> Refs -> Externs -> Check -> src -> out -> List Selection -> Prop` | :1563 | `rule` | `(Elab)`, note :160 |
 
-The relation's argument order is not the function's. `elaborate` (`:1119`) takes
+The relation's argument order is not the function's. `elaborate (`:1131`) takes
 `src, classes, first, chk, refs, exts, unifyFuel`; `Elab` puts `fuel` first because an
 `Elab` derivation is indexed by the run it came from, and moves `chk` after `refs`/`exts`
 because the re-check premise `chk.errorsOf out = []` is the last thing the rule needs. The same
@@ -999,17 +1001,17 @@ Each row is an `↔`: a derivation exists exactly when the mirrored function say
 
 | theorem | stated at | what it says | why it is not `rfl` |
 | --- | --- | --- | --- |
-| `wellFormed_iff` | :1592 | `WellFormed c` holds iff the mirrored `wellFormed c` returns `Ok` | the relation has a constructor; the function has a `match` - they are different definitions, and the proof goes through the row-check that both unfold to |
-| `pin_iff` | :1614 | a `Pin` derivation exists exactly when the pinned row (`chooseRow`, `chooseStore1`) unifies with the annotation and reads back this `τ` (`chooseResolved`) | `(Pin)` has no Gleam function of its own - it is the four `let` lines of `choose`, and this says what those lines compute |
-| `fits_iff` | :1627 | a candidate fits at a level iff `fitsF` returns `Ok` | published candidates are resolved through `refsGet` inside `schemeOf`; the proof has to carry that lookup |
-| `nodup_filter` | :1651 | filtering a duplicate-free list stays duplicate-free | a `Pairwise` argument over the filtered list - `List.Pairwise.filter` |
-| `nodup_allCandidates` | :1645 | the candidate list the rules consume has no repeated entries | derived from the scope and table lists being distinct, then filtered |
-| `index_iff_candidates` | :1654 | the index rule picks the exact entry iff `candidates` filtered by the exact name is non-empty, otherwise the blanket entry | the two-tier rule is spelled out case by case, not by computation |
-| `candidates_already_unique` | :1674 | `candidates ...` is already duplicate-free, so `unique` on it changes nothing | this is the non-vacuity of thesis 0: the rule's list and the function's list are the same list, not merely equated after deduplication |
-| `choose_iff_select` | :1686 | `chooseF` succeeds with a selection iff `Select` derives that selection at that fuel and level | both directions are needed: the forward direction reads the unify-and-fit out of `chooseF`, the reverse rebuilds the call from the derivation |
-| `recheck_inl_inv` | :1750 | if `elaborate`'s final `match chk.errorsOf out` lands in the `Ok` branch, the report is empty and the output is the rewritten source | an inversion lemma; without it the `let out := ...` in `elaborate` cannot be spoken about |
-| `elab_rule_forward` | :1764 | given the five premises of the `(Elab)` rule, `elaborate` returns `Ok (out, sels)` | the forward half of the bridge, stated separately so the rule's premises are named |
-| `elab_iff` | :1777 | a derivation exists iff `elaborate` returns that output and those selections | the reverse direction destructures `strictZip` and `solve`, then rebuilds the constructor |
+| `wellFormed_iff | :1599 | `WellFormed c` holds iff the mirrored `wellFormed c` returns `Ok` | the relation has a constructor; the function has a `match` - they are different definitions, and the proof goes through the row-check that both unfold to |
+| `pin_iff | :1621 | a `Pin` derivation exists exactly when the pinned row (`chooseRow`, `chooseStore1`) unifies with the annotation and reads back this `τ` (`chooseResolved`) | `(Pin)` has no Gleam function of its own - it is the four `let` lines of `choose`, and this says what those lines compute |
+| `fits_iff | :1634 | a candidate fits at a level iff `fitsF` returns `Ok` | published candidates are resolved through `refsGet` inside `schemeOf`; the proof has to carry that lookup |
+| `nodup_filter | :1658 | filtering a duplicate-free list stays duplicate-free | a `Pairwise` argument over the filtered list - `List.Pairwise.filter` |
+| `nodup_allCandidates | :1652 | the candidate list the rules consume has no repeated entries | derived from the scope and table lists being distinct, then filtered |
+| `index_iff_candidates | :1661 | the index rule picks the exact entry iff `candidates` filtered by the exact name is non-empty, otherwise the blanket entry | the two-tier rule is spelled out case by case, not by computation |
+| `candidates_already_unique | :1681 | `candidates ...` is already duplicate-free, so `unique` on it changes nothing | this is the non-vacuity of thesis 0: the rule's list and the function's list are the same list, not merely equated after deduplication |
+| `choose_iff_select | :1693 | `chooseF` succeeds with a selection iff `Select` derives that selection at that fuel and level | both directions are needed: the forward direction reads the unify-and-fit out of `chooseF`, the reverse rebuilds the call from the derivation |
+| `recheck_inl_inv | :1757 | if `elaborate`'s final `match chk.errorsOf out` lands in the `Ok` branch, the report is empty and the output is the rewritten source | an inversion lemma; without it the `let out := ...` in `elaborate` cannot be spoken about |
+| `elab_rule_forward | :1771 | given the five premises of the `(Elab)` rule, `elaborate` returns `Ok (out, sels)` | the forward half of the bridge, stated separately so the rule's premises are named |
+| `elab_iff | :1784 | a derivation exists iff `elaborate` returns that output and those selections | the reverse direction destructures `strictZip` and `solve`, then rebuilds the constructor |
 
 The reader's takeaway: these six `↔`s, one per relation, are what turn "the function does X" into "the rules
 derive X". They are proved by case analysis and inversion, never by `rfl`, because a relation
@@ -1019,10 +1021,10 @@ and a function are not the same definition.
 
 | theorem | stated at | what it proves | what it does not prove |
 | --- | --- | --- | --- |
-| `finish_ne_nil` | :1810 | `finish` never returns `inr []` - a walk that fails reports at least one failure | nothing about the walk's termination |
-| `elaborate_ne_nil` | :1815 | `elaborate` never fails with an empty report | that it never fails at all |
-| `elab_progress` | :1841 | every input either has an `Elab` derivation or produces a non-empty failure report | that a derivation exists for every well-typed input - the note's `Fits`-then-`Var` argument needs the base inference pass (missing layer, obligation 9) |
-| `elab_preservation_check` | :1858 | a derivation carries its own type check: `chk.errorsOf out = []` | that the check passes for every well-typed input (missing layer, obligation 9) |
+| `finish_ne_nil | :1817 | `finish` never returns `inr []` - a walk that fails reports at least one failure | nothing about the walk's termination |
+| `elaborate_ne_nil | :1822 | `elaborate` never fails with an empty report | that it never fails at all |
+| `elab_progress | :1848 | every input either has an `Elab` derivation or produces a non-empty failure report | that a derivation exists for every well-typed input - the note's `Fits`-then-`Var` argument needs the base inference pass (missing layer, obligation 9) |
+| `elab_preservation_check | :1865 | a derivation carries its own type check: `chk.errorsOf out = []` | that the check passes for every well-typed input (missing layer, obligation 9) |
 
 Two things these two theorems do not say, because readers ask. First, nothing relates `first` to
 `chk`: the pass takes the base inference results and the re-check as separate arguments, so a
@@ -1040,14 +1042,14 @@ fact about the candidate list and the unification that produced it.
 
 | theorem | what it says | what it is used for |
 | --- | --- | --- |
-| `t2_ambiguous_shape` :2041 | if the answer is `Ambiguous(class, head, ids)` then the row unified, the candidate list has at least two entries, and the reported `ids` are exactly those entries' candidate ids | an "ambiguous" report is not a guess: it names the real candidate set, and it is about multiplicity only — the types were fine |
-| `t2_missing_shape` :2095 | if the answer is `Missing(class, head)` then the row unified and the candidate list is empty | "no instance for this head" means the row was fine and nothing was found |
-| `t0_notAMember_shape` :2148 | if the answer is `NotAMember(name, reason)` then for some head the candidate list is exactly one candidate, its name is the one reported, and `fitsF` on it returned `.no reason` | ties the report to a failed **fit** against a single candidate — the theorem behind "the row check, not the name, is what decides" |
-| `t2_choose_success_singleton` :2202 | if the answer is a selection, then the candidate list for the head it selected is a one-element list, and the selection's class name, instance name and origin are that candidate's | every success names one real candidate, with its provenance |
-| `solveStep_sizes` :2255 | processing one hole yields either exactly one selection or exactly one failure — the two lengths sum to 1 | a hole has exactly one outcome; nothing is silently dropped or double-counted |
-| `t3_solveWalk_one_outcome` :2269 | over a list of holes, selections + failures = the number of holes | thesis 3's progress half: the solver accounts for every hole it was given |
-| `t3_chooseF_deterministic` :2285 | `chooseF … = chooseF …`, proved `:= rfl` | **read honestly**: in Lean a function is a function, so equal arguments give equal results and this needs no argument at all. What it records is the *shape* — selection is a total pure function with no oracle and no hidden state. The bite of determinism is in `rewrite_pos` and the counting rows below, which say *where* a choice lands |
-| `t3_elaborate_deterministic` :2290 | `elaborate … = elaborate …`, `:= rfl` | ditto, at the top of the pass |
+| `t2_ambiguous_shape :2048 | if the answer is `Ambiguous(class, head, ids)` then the row unified, the candidate list has at least two entries, and the reported `ids` are exactly those entries' candidate ids | an "ambiguous" report is not a guess: it names the real candidate set, and it is about multiplicity only — the types were fine |
+| `t2_missing_shape :2102 | if the answer is `Missing(class, head)` then the row unified and the candidate list is empty | "no instance for this head" means the row was fine and nothing was found |
+| `t0_notAMember_shape :2155 | if the answer is `NotAMember(name, reason)` then for some head the candidate list is exactly one candidate, its name is the one reported, and `fitsF` on it returned `.no reason` | ties the report to a failed **fit** against a single candidate — the theorem behind "the row check, not the name, is what decides" |
+| `t2_choose_success_singleton :2209 | if the answer is a selection, then the candidate list for the head it selected is a one-element list, and the selection's class name, instance name and origin are that candidate's | every success names one real candidate, with its provenance |
+| `solveStep_sizes :2262 | processing one hole yields either exactly one selection or exactly one failure — the two lengths sum to 1 | a hole has exactly one outcome; nothing is silently dropped or double-counted |
+| `t3_solveWalk_one_outcome :2276 | over a list of holes, selections + failures = the number of holes | thesis 3's progress half: the solver accounts for every hole it was given |
+| `t3_chooseF_deterministic :2292 | `chooseF … = chooseF …`, proved `:= rfl` | **read honestly**: in Lean a function is a function, so equal arguments give equal results and this needs no argument at all. What it records is the *shape* — selection is a total pure function with no oracle and no hidden state. The bite of determinism is in `rewrite_pos` and the counting rows below, which say *where* a choice lands |
+| `t3_elaborate_deterministic :2297 | `elaborate … = elaborate …`, `:= rfl` | ditto, at the top of the pass |
 
 ### Group C — the rewrite pass, the IR tree, the fuel, and the naming index (24, block `:2290`)
 
@@ -1056,30 +1058,30 @@ index), plus the bookkeeping theorems that make determinism say something.
 
 | theorem | what it says | what it is used for |
 | --- | --- | --- |
-| `findFirst_some_mem` :2365 | if `findFirst l p = some x` then `x ∈ l` | the search cannot invent an element |
-| `findFirst_some` :2381 | and that element satisfies the predicate | what the search returns is what it was looking for |
-| `replaceNode_snd` :2402 | replacing one node leaves the position counter as it was given | position bookkeeping is independent of what was written into the node |
-| `replaceNode_written` :2419 | the node comes back untouched, or it was an `Expr.var` and what replaces it is an `Expr.var` or an `Expr.reference` | the IR claim under thesis 5: only a variable node can be rewritten, and the two node kinds written are exactly the `ir.Variable` / `ir.Reference` the Gleam pass emits ([`class_/elaborate.gleam:752-753`](../packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam)). No other node kind is touched, and no node kind outside the mirror's `Expr` is invented |
-| `rewrite_shape` :2442 | `shapeOf (rewrite e picks pos).1 = shapeOf e` — the tree's shape is unchanged | thesis 5: the rewrite replaces nodes in place; it never grows, shrinks or reorders a tree |
-| `rewrite_nodes_length` :2466 | `rewrite` preserves `(nodes e).length`, at every starting position | the count the position arithmetic runs on is unchanged by the rewrite, so a selection's index still addresses the same node afterwards |
-| `nodes_eq_children` :2511 | `nodes e = e :: (children e).map nodes | flatten` | the mirror's case-split `nodes` **is** the Gleam `[node, ..list.flat_map(children, nodes)]` of `class_/elaborate.gleam#nodes`: the pre-order index a selection carries indexes this flattening. Before this theorem that equivalence lived only in a comment |
-| `nodes_length_pos` :2522 | `(nodes e).length ≥ 1` | every node counts, so the position arithmetic means something |
-| `rewrite_pos` :2533 | the counter after a rewrite is `pos + (nodes e).length` | thesis 3's real content: positions are exactly pre-order node indices, so the same selections land at the same positions every run |
-| `nodes_length_lambda` :2548 | a lambda counts 1 plus its body | the counting equations the two rows above are proved by induction on |
-| `nodes_length_apply` :2552 | an application counts 1 plus both sides | ditto |
-| `nodes_length_let_` :2557 | a `let` counts 1 plus both halves | ditto |
-| `rewrite_unchanged` :2564 | if no selection's position lies inside the tree's range, the tree comes back unchanged | a selection only touches the node it is addressed to |
-| `rewrite_new_labels` :2639 | every label in the rewritten tree was already in the original, or is the instance name of a selection | thesis 5: the only names a rewrite can introduce are the chosen dictionary names |
-| `no_gensym` :2698 | every label the rewrite could call "fresh" is a selection's instance name | the pass never generates a symbol — the gensym case is the one the pass' own limits list refuses to do ([`class_/elaborate.gleam:27-31`](../packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam)) |
-| `rewrite_no_new_reference` :2716 | every published reference in the rewritten tree was already there, or comes from a selection's origin | the rewrite cannot conjure a module reference |
-| `visitedCount_le` :2780 | the fuelled walk visits at most `(nodes e).length` nodes | thesis 6: the fuelled function cannot run away |
-| `visitedCount_eq` :2803 | with fuel ≥ the number of nodes, it visits all of them | enough fuel means "no limit at all" |
-| `rewriteF_pos` :2839 | the fuelled rewrite's counter is `pos + visitedCount fuel e` | fuelled and unfuelled bookkeeping agree |
-| `rewrite_needs_no_fuel` :2873 | with fuel ≥ `(nodes e).length`, `rewriteF` is exactly `rewrite` | the fuel is a device for making the proof terminate, not a restriction on the pass |
-| `solveWalkF_eq_solveWalk` :2908 | with fuel ≥ the number of holes, the fuelled solver is exactly the plain one | ditto, for hole solving |
-| `solve_needs_no_fuel` :2928 | `solve` equals `solveF` run with fuel equal to the number of holes | the solver's bound is its own input size, so the fuel never binds |
-| `instance_name_not_injective` :2943 | two *different* heads can produce the same instance name, by witness: `instanceName "showable" (recordHead ["x", "y"]) = instanceName "showable" (recordHead ["x_y"])` | thesis 7's warning half: a name is not a key. A record head with fields `x, y` collides with one whose field is literally spelled `x_y` |
-| `t7_selection_uses_fits_not_names` :2951 | if `chooseF` succeeded then there is a store `s2` with `unifyWithBindingsF … = .ok s2` — the class row unified with the hole's type | thesis 7's guarantee half: a selection is evidence of a successful **fit**, so a colliding name cannot by itself pick a dictionary. Read it next to the row above |
+| `findFirst_some_mem :2372 | if `findFirst l p = some x` then `x ∈ l` | the search cannot invent an element |
+| `findFirst_some :2388 | and that element satisfies the predicate | what the search returns is what it was looking for |
+| `replaceNode_snd :2409 | replacing one node leaves the position counter as it was given | position bookkeeping is independent of what was written into the node |
+| `replaceNode_written :2426 | the node comes back untouched, or it was an `Expr.var` and what replaces it is an `Expr.var` or an `Expr.reference` | the IR claim under thesis 5: only a variable node can be rewritten, and the two node kinds written are exactly the `ir.Variable` / `ir.Reference` the Gleam pass emits ([`class_/elaborate.gleam:752-753`](../packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam)). No other node kind is touched, and no node kind outside the mirror's `Expr` is invented |
+| `rewrite_shape :2449 | `shapeOf (rewrite e picks pos).1 = shapeOf e` — the tree's shape is unchanged | thesis 5: the rewrite replaces nodes in place; it never grows, shrinks or reorders a tree |
+| `rewrite_nodes_length :2473 | `rewrite` preserves `(nodes e).length`, at every starting position | the count the position arithmetic runs on is unchanged by the rewrite, so a selection's index still addresses the same node afterwards |
+| `nodes_eq_children :2518 | `nodes e = e :: (children e).map nodes | flatten` | the mirror's case-split `nodes` **is** the Gleam `[node, ..list.flat_map(children, nodes)]` of `class_/elaborate.gleam#nodes`: the pre-order index a selection carries indexes this flattening. Before this theorem that equivalence lived only in a comment |
+| `nodes_length_pos :2529 | `(nodes e).length ≥ 1` | every node counts, so the position arithmetic means something |
+| `rewrite_pos :2540 | the counter after a rewrite is `pos + (nodes e).length` | thesis 3's real content: positions are exactly pre-order node indices, so the same selections land at the same positions every run |
+| `nodes_length_lambda :2555 | a lambda counts 1 plus its body | the counting equations the two rows above are proved by induction on |
+| `nodes_length_apply :2559 | an application counts 1 plus both sides | ditto |
+| `nodes_length_let_ :2564 | a `let` counts 1 plus both halves | ditto |
+| `rewrite_unchanged :2571 | if no selection's position lies inside the tree's range, the tree comes back unchanged | a selection only touches the node it is addressed to |
+| `rewrite_new_labels :2646 | every label in the rewritten tree was already in the original, or is the instance name of a selection | thesis 5: the only names a rewrite can introduce are the chosen dictionary names |
+| `no_gensym :2705 | every label the rewrite could call "fresh" is a selection's instance name | the pass never generates a symbol — the gensym case is the one the pass' own limits list refuses to do ([`class_/elaborate.gleam:27-31`](../packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam)) |
+| `rewrite_no_new_reference :2723 | every published reference in the rewritten tree was already there, or comes from a selection's origin | the rewrite cannot conjure a module reference |
+| `visitedCount_le :2787 | the fuelled walk visits at most `(nodes e).length` nodes | thesis 6: the fuelled function cannot run away |
+| `visitedCount_eq :2810 | with fuel ≥ the number of nodes, it visits all of them | enough fuel means "no limit at all" |
+| `rewriteF_pos :2846 | the fuelled rewrite's counter is `pos + visitedCount fuel e` | fuelled and unfuelled bookkeeping agree |
+| `rewrite_needs_no_fuel :2880 | with fuel ≥ `(nodes e).length`, `rewriteF` is exactly `rewrite` | the fuel is a device for making the proof terminate, not a restriction on the pass |
+| `solveWalkF_eq_solveWalk :2915 | with fuel ≥ the number of holes, the fuelled solver is exactly the plain one | ditto, for hole solving |
+| `solve_needs_no_fuel :2935 | `solve` equals `solveF` run with fuel equal to the number of holes | the solver's bound is its own input size, so the fuel never binds |
+| `instance_name_not_injective :2950 | two *different* heads can produce the same instance name, by witness: `instanceName "showable" (recordHead ["x", "y"]) = instanceName "showable" (recordHead ["x_y"])` | thesis 7's warning half: a name is not a key. A record head with fields `x, y` collides with one whose field is literally spelled `x_y` |
+| `t7_selection_uses_fits_not_names :2958 | if `chooseF` succeeded then there is a store `s2` with `unifyWithBindingsF … = .ok s2` — the class row unified with the hole's type | thesis 7's guarantee half: a selection is evidence of a successful **fit**, so a colliding name cannot by itself pick a dictionary. Read it next to the row above |
 
 Read as a whole: the file proves that the mirror's candidate list is the rule's list in every
 name, origin and multiplicity it can observe; that every outcome of selection is a report with a
@@ -1097,10 +1099,10 @@ output: nothing changes.
 
 | theorem | what it says | what it is used for |
 | --- | --- | --- |
-| `rewrite_no_picks` :2992 | `rewrite e [] pos = (e, pos + (nodes e).length)` | the identity half: with no selections there is nothing to replace |
-| `solve_no_holes` :2999 | `solve [] lvl s refs exts fuel = inl []` | a program with no holes produces no selections and no failures |
-| `elaborate_idempotent` :3009 | if the pass succeeded on `src` producing `out`, and the second run's first pass has no holes and reports no errors, then `elaborate out … = inl (out, [])` | the exact shape of "elaborating twice is elaborating once": same tree, empty selection list |
-| `rewrite_double` :3024 | `rewrite (rewrite e picks 0).1 [] 0` is the same tree as `rewrite e picks 0` | the rewrite step on its own result is a no-op |
+| `rewrite_no_picks :2999 | `rewrite e [] pos = (e, pos + (nodes e).length)` | the identity half: with no selections there is nothing to replace |
+| `solve_no_holes :3006 | `solve [] lvl s refs exts fuel = inl []` | a program with no holes produces no selections and no failures |
+| `elaborate_idempotent :3016 | if the pass succeeded on `src` producing `out`, and the second run's first pass has no holes and reports no errors, then `elaborate out … = inl (out, [])` | the exact shape of "elaborating twice is elaborating once": same tree, empty selection list |
+| `rewrite_double :3031 | `rewrite (rewrite e picks 0).1 [] 0` is the same tree as `rewrite e picks 0` | the rewrite step on its own result is a no-op |
 
 The premise `holesWalk pairs classes = []` is not derived here. It is the second inference pass's
 report, and inference is not mirrored (obligation 9), so it is stated as a hypothesis. Everything
@@ -1117,16 +1119,16 @@ or, in one case, does.
 
 | witness | stated at | the input | what it shows |
 | --- | --- | --- | --- |
-| `witness_not_wellFormed` | :1865 | the class `c` whose row is a free type variable | a row with an unbound variable is not well formed, and the relation says so |
-| `candidates_of_empty_scope` | :1870 | no scope, no published instances | the candidate function returns `[]` - the index rule has nothing to pick |
-| `witness_index_of_empty_scope` | :1874 | the same empty input | the *blanket* constructor of `Index` still applies: the rule is not empty of derivations |
-| `witness_not_index_wrong_candidate` | :1878 | an entry named `x` for class `c`, head `h` | the index rule rejects a candidate whose name is neither `c_h` nor `c_any` |
-| `witness_not_fits_missing_binding` | :1884 | a candidate with no binding in the store | `Fits` fails because its scheme cannot be instantiated |
-| `witness_not_select_unindexable` | :1890 | a candidate the index rule never accepted | `Select` cannot be derived from an unindexable candidate |
-| `witness_not_pin_ill_formed_class` | :1899 | an ill-formed class | `Pin`'s first premise is `WellFormed`, so the derivation is blocked - the relations compose, they are not a bag of independent predicates |
-| `witness_not_elab_rejected` | :1912 | guide program 1 against a `Check` that reports a type mismatch | no `Elab` derivation exists when the second pass reports anything |
+| `witness_not_wellFormed | :1877 | the class `c` whose row is a free type variable | a row with an unbound variable is not well formed, and the relation says so |
+| `candidates_of_empty_scope | :1882 | no scope, no published instances | the candidate function returns `[]` - the index rule has nothing to pick |
+| `witness_index_of_empty_scope | :1886 | the same empty input | the *blanket* constructor of `Index` still applies: the rule is not empty of derivations |
+| `witness_not_index_wrong_candidate | :1890 | an entry named `x` for class `c`, head `h` | the index rule rejects a candidate whose name is neither `c_h` nor `c_any` |
+| `witness_not_fits_missing_binding | :1896 | a candidate with no binding in the store | `Fits` fails because its scheme cannot be instantiated |
+| `witness_not_select_unindexable | :1902 | a candidate the index rule never accepted | `Select` cannot be derived from an unindexable candidate |
+| `witness_not_pin_ill_formed_class | :1911 | an ill-formed class | `Pin`'s first premise is `WellFormed`, so the derivation is blocked - the relations compose, they are not a bag of independent predicates |
+| `witness_not_elab_rejected | :1924 | guide program 1 against a `Check` that reports a type mismatch | no `Elab` derivation exists when the second pass reports anything |
 
-`chkEmpty` :1910 and `chkReject` :1914 stand for the base inference pass, which is not
+`chkEmpty :1917 and `chkReject :1921 stand for the base inference pass, which is not
 mirrored (obligation 9). They are data, not code: a `Check` is a function `Expr -> List (Expr ×
 Reason)`, and the witnesses hand Lean a specific one.
 
@@ -1144,10 +1146,10 @@ table entry carries a `content` id instead of a label, so the rewritten hole bec
 
 | theorem | stated at | what it states |
 | --- | --- | --- |
-| `guide_program1_selects_monoid_int` | :1973 | running `elaborate` on the first program returns `Ok` with the hole replaced by `monoid_int` - proved by `rfl`, because it is a computation on closed values |
-| `guide_program2_selects_published_monoid_int` | :1999 | the same for the second program, where the dictionary is a published reference (content id 42) and the rewritten hole becomes a `reference` node |
-| `guide_program1_is_an_elab_derivation` | :2006 | the same run *is* an `Elab` derivation - obtained by applying the `.mpr` direction of `elab_iff` |
-| `guide_program2_is_an_elab_derivation` | :2016 | ditto, for the published case |
+| `guide_program1_selects_monoid_int | :1980 | running `elaborate` on the first program returns `Ok` with the hole replaced by `monoid_int` - proved by `rfl`, because it is a computation on closed values |
+| `guide_program2_selects_published_monoid_int | :2006 | the same for the second program, where the dictionary is a published reference (content id 42) and the rewritten hole becomes a `reference` node |
+| `guide_program1_is_an_elab_derivation | :2013 | the same run *is* an `Elab` derivation - obtained by applying the `.mpr` direction of `elab_iff` |
+| `guide_program2_is_an_elab_derivation | :2023 | ditto, for the published case |
 
 This is where `rfl` is legitimate. The bridges equate a relation with a function over *arbitrary*
 inputs, so they need arguments; a closed program with a concrete dictionary is a computation, and
@@ -1196,20 +1198,20 @@ Preservation 2, Determinism 3, Coherence 4, Hygiene 5, Termination 6, Naming 7),
 means determinism in the Lean file and progress in the note. `formal/README.md` prints the whole
 bridge table, with the line of every theorem. So when a row below says "`t3_solveWalk_one_outcome`",
 read the row title as the claim and the name as the address in the file. One name can appear in
-two rows — `t2_missing_shape` :2095 is both a report-shape theorem (thesis 2) and the "never
+two rows — `t2_missing_shape :2102 is both a report-shape theorem (thesis 2) and the "never
 silent" half of progress — because the same lemma is used in two different proofs.
 
 | property | what it would mean in EYG | status | where it lives |
 | --- | --- | --- | --- |
 | **Progress of the pass (half: one outcome per hole)** — the elaborator never gets stuck | `elaborate` returns `Ok` or a non-empty report, never silence and never a crash | **proved here** (half: one-outcome-per-hole) | [`Theorems.lean`](../formal/lean/Theorems.lean) `t3_solveWalk_one_outcome`, `solveStep_sizes`, `t2_missing_shape`; rules at [`notes/metatheory-class-dictionaries.md:171`](../notes/metatheory-class-dictionaries.md) |
-| **Preservation for elaboration (only in half)** — rewriting does not break the type | the rewritten tree still type-checks | **half proved here, half checked** | the proved half is `t7_selection_uses_fits_not_names` :2951 — the name carries thesis 7's prefix, but the fact it supplies is the preservation half: a successful selection carries evidence that the class row unified with the hole's type. The other half is not a theorem. "Replay" means the implementation's last case runs inference *again* on the rewritten tree and returns `Unresolved` if it errors (`class_/elaborate.gleam:190-193`; the doc comment says "require the rewritten program to type-check", `:156-157`). That re-run is pinned by `accepted_programs_still_type_check_test` in [`packages/gleam_analysis/test/eyg/analysis/class_/elaborate_test.gleam`](../packages/gleam_analysis/test/eyg/analysis/class_/elaborate_test.gleam); rules at `metatheory-class-dictionaries.md:187` |
+| **Preservation for elaboration (only in half)** — rewriting does not break the type | the rewritten tree still type-checks | **half proved here, half checked** | the proved half is `t7_selection_uses_fits_not_names :2958 — the name carries thesis 7's prefix, but the fact it supplies is the preservation half: a successful selection carries evidence that the class row unified with the hole's type. The other half is not a theorem. "Replay" means the implementation's last case runs inference *again* on the rewritten tree and returns `Unresolved` if it errors (`class_/elaborate.gleam:190-193`; the doc comment says "require the rewritten program to type-check", `:156-157`). That re-run is pinned by `accepted_programs_still_type_check_test` in [`packages/gleam_analysis/test/eyg/analysis/class_/elaborate_test.gleam`](../packages/gleam_analysis/test/eyg/analysis/class_/elaborate_test.gleam); rules at `metatheory-class-dictionaries.md:187` |
 | **Determinism** — selection is a function | the same program and table always select the same dictionaries at the same positions | **proved here** | `t3_chooseF_deterministic`, `t3_elaborate_deterministic`, `rewrite_pos`, `nodes_length_pos/lambda/apply/let_`; pinned by `elaboration_is_deterministic_for_generated_programs_test`; `metatheory-class-dictionaries.md:222` |
 | **Coherence / instance uniqueness** — one dictionary per (class, head) in a scope | a hole cannot have two candidate instances; exact entry hides the blanket one | **proved here, one scope only** | `t2_shadowed`, `t2_published_name_shadowed`, `t2_ambiguous_shape`, `t2_choose_success_singleton`; pinned by `an_exact_instance_hides_the_blanket_one_test`; `metatheory-class-dictionaries.md:240`. Cross-module ownership is **open** |
 | **Hygiene** — no capture, no invented names | the rewrite adds no binder, no gensym label, no free variable | **proved here** | `rewrite_shape`, `rewrite_unchanged`, `rewrite_new_labels`, `no_gensym`, `rewrite_no_new_reference`, `replaceNode_snd`; pinned by `nothing_is_invented_for_generated_programs_test`; `metatheory-class-dictionaries.md:297` |
-| **Termination of the pass** | every recursive mirrored function finishes on every input | **proved here for the pass' own recursion**; the base unifier's termination is **inherited from the Gleam code, not proved** — see "What the base system is" | `visitedCount_le`, `visitedCount_eq`, `rewrite_needs_no_fuel`, `solveWalkF_eq_solveWalk`, `solve_needs_no_fuel`; `metatheory-class-dictionaries.md:323`. Precision, in two sentences that do not contradict each other: **the walk functions that are mirrored** (`rewrite`, the hole solver) are proved to have a fuel that suffices for *every* input — `fuel ≥ (nodes e).length` (`rewrite_needs_no_fuel` :2873) and `fuel = holes.length` (`solve_needs_no_fuel` :2928) — and at that fuel the fuelled function is *equal* to the unfuelled one. **The unifier is mirrored too** (`unify.gleam#do_unify` :594, `#unify_with_bindings` :603), but
+| **Termination of the pass** | every recursive mirrored function finishes on every input | **proved here for the pass' own recursion**; the base unifier's termination is **inherited from the Gleam code, not proved** — see "What the base system is" | `visitedCount_le`, `visitedCount_eq`, `rewrite_needs_no_fuel`, `solveWalkF_eq_solveWalk`, `solve_needs_no_fuel`; `metatheory-class-dictionaries.md:323`. Precision, in two sentences that do not contradict each other: **the walk functions that are mirrored** (`rewrite`, the hole solver) are proved to have a fuel that suffices for *every* input — `fuel ≥ (nodes e).length` (`rewrite_needs_no_fuel :2880) and `fuel = holes.length` (`solve_needs_no_fuel :2935) — and at that fuel the fuelled function is *equal* to the unfuelled one. **The unifier is mirrored too** (`unify.gleam#do_unify` :594, `#unify_with_bindings` :603), but
 its fuel is an argument the theorems never bound, so no sufficing bound for it is proved
 (obligation 3). |
-| **Non-vacuity: selection is by fit, not by name** | the candidate list really is the rule's candidate set; a name collision cannot pick a wrong dictionary | **proved**, and now stated as derivations: the six relations and six `↔` bridges | `wellFormed_iff` :1592, `fits_iff` :1627, `index_iff_candidates` :1654, `candidates_already_unique` :1674, `choose_iff_select` :1686, `elab_iff` :1777, plus `candidates_eq`, `t0_*`, `instance_name_not_injective`, `t7_selection_uses_fits_not_names`; `metatheory-class-dictionaries.md:332` |
+| **Non-vacuity: selection is by fit, not by name** | the candidate list really is the rule's candidate set; a name collision cannot pick a wrong dictionary | **proved**, and now stated as derivations: the six relations and six `↔` bridges | `wellFormed_iff :1599, `fits_iff :1634, `index_iff_candidates :1661, `candidates_already_unique :1681, `choose_iff_select :1693, `elab_iff :1784, plus `candidates_eq`, `t0_*`, `instance_name_not_injective`, `t7_selection_uses_fits_not_names`; `metatheory-class-dictionaries.md:332` |
 | **Type safety of EYG itself** (progress + preservation of the *base* language) | a well-typed EYG program runs and stays well typed | **open — not proved anywhere in this repository**, machine-checked or otherwise; every theorem above is conditional on it | stated at [`notes/metatheory-class-dictionaries.md:381-383`](../notes/metatheory-class-dictionaries.md) ("The base system's own progress and preservation … are not proved anywhere in this repository, machine-checked or otherwise") |
 | **Determinism of evaluation** — a program has one value | the same IR yields the same value in every implementation | **checked, not proved** | `spec/evaluation/core_suite.json`, `builtins_suite.json`, `effects_suite.json`, run by the runtimes; "Builtins must behave the same way for all implementations" ([`spec/README.md:96`](../spec/README.md)) |
 | **Termination of evaluation** | every program halts | **deliberately not promised** — a design choice, not a gap | [`spec/README.md:109`](../spec/README.md) `fix` means "no guarantees about memory usage of a general EYG program"; `:112` claims "a program without `fix` is total an guaranteed to terminate" (the spec's own typo, quoted as written) — that conditional is itself **unproved**, and nothing in `spec/`, `formal/` or the tests tests it |
@@ -1251,8 +1253,8 @@ what to work on next:
 
 - **blocked by a missing layer** — items 1 and 3, and canonicity from item 7. The judgement
   floor itself is now built: the six relations and their bridges exist and are proved, and
-  progress and preservation are *stated* over `Elab` (`elab_progress` :1841,
-  `elab_preservation_check` :1858). What is still blocked is proving they hold for *every*
+  progress and preservation are *stated* over `Elab` (`elab_progress :1848,
+  `elab_preservation_check :1865). What is still blocked is proving they hold for *every*
   well-typed input: the note's `Fits`-then-`Var` argument runs through the base inference pass,
   which is not mirrored (obligation 9). Base-system progress, preservation and canonicity all
   need that pass, not the relations.
@@ -1426,7 +1428,7 @@ That wording comes from `type_/binding/debug.gleam:103` (the `error:` line) and 
 ([`cli/elaborate.gleam:15-17`](../packages/gleam_cli/src/eyg/cli/elaborate.gleam)). Two things to
 take from it: the head — hence the name asked for — is a fact about the *types* inference found,
 not about the text; and a `Missing` report names the dictionary the naming rule wanted, including
-the blanket `monoid_any` fallback, which is exactly the shape `t2_missing_shape` :2095 pins (the
+the blanket `monoid_any` fallback, which is exactly the shape `t2_missing_shape :2102 pins (the
 row unified, the candidate list empty).
 
 **6. Compare it to the program a person would have written.**
@@ -1443,14 +1445,14 @@ pass changed one node, in place, and it was the node the hole was.
 
 | what you saw | the theorem that says it must happen |
 | --- | --- |
-| the name asked for was `monoid_int`, and only the two names `monoid_int` / `monoid_any` were ever candidates | `candidates_eq` :1312, `t0_allCandidates_names` :1350 |
-| the in-scope `monoid_int` won, and nothing competed with it | `t1_exact_hides_blanket` :1404, `t2_shadowed` :1431 |
-| the chosen candidate came from a real binding, and the selection carries its origin | `mem_scopeCandidates` :1318, `t2_choose_success_singleton` :2202 |
-| one hole, one line of report, no failure | `solveStep_sizes` :2255, `t3_solveWalk_one_outcome` :2269 |
-| only one node changed, and the tree shape is the same | `rewrite_shape` :2442, `rewrite_unchanged` :2564, `rewrite_pos` :2533 |
-| the only new label is the dictionary's own name; no fresh symbol was minted | `rewrite_new_labels` :2639, `no_gensym` :2698 |
-| the choice was earned by a type fit, not by name-matching | `t7_selection_uses_fits_not_names` :2951, `t0_notAMember_shape` :2148 |
-| running it again on the same input gives the same bytes | `t3_elaborate_deterministic` :2290 (the `:= rfl` half), `rewrite_pos` :2533 (the positional half) |
+| the name asked for was `monoid_int`, and only the two names `monoid_int` / `monoid_any` were ever candidates | `candidates_eq :1319, `t0_allCandidates_names :1357 |
+| the in-scope `monoid_int` won, and nothing competed with it | `t1_exact_hides_blanket :1411, `t2_shadowed :1438 |
+| the chosen candidate came from a real binding, and the selection carries its origin | `mem_scopeCandidates :1325, `t2_choose_success_singleton :2209 |
+| one hole, one line of report, no failure | `solveStep_sizes :2262, `t3_solveWalk_one_outcome :2276 |
+| only one node changed, and the tree shape is the same | `rewrite_shape :2449, `rewrite_unchanged :2571, `rewrite_pos :2540 |
+| the only new label is the dictionary's own name; no fresh symbol was minted | `rewrite_new_labels :2646, `no_gensym :2705 |
+| the choice was earned by a type fit, not by name-matching | `t7_selection_uses_fits_not_names :2958, `t0_notAMember_shape :2155 |
+| running it again on the same input gives the same bytes | `t3_elaborate_deterministic :2297 (the `:= rfl` half), `rewrite_pos :2540 (the positional half) |
 
 What the example does **not** show: that the program is *correct*. `append` here ignores its
 second argument, and no theorem cares — laws are outside the system by design
@@ -1461,7 +1463,7 @@ proved layer, as the next section spells out.
 ## What this proof does not check
 
 The file itself says this, in a header that is deliberately impossible to miss. Quoted verbatim,
-[`formal/lean/Theorems.lean:10-52`](../formal/lean/Theorems.lean):
+[`formal/lean/Theorems.lean:10-59`](../formal/lean/Theorems.lean):
 
 ```lean
 ## Faithfulness obligations (NOT machine-checked)
@@ -1533,8 +1535,8 @@ re-derived from the live Gleam sources on every run. Measured 2026-11-26 on `mod
 `sh formal/lean/check.sh` prints this between the citation count and the rule check:
 
 ```text
-mirrored Gleam files, each blob sha equal to git hash-object 6
-distinct blob shas cited in the file       6
+mirrored Gleam files, each blob sha equal to git hash-object 7
+distinct blob shas cited in the file       7
 ir/tree.gleam#Expression constructors, live 21
   Lean Expr constructors standing for them 6 (one is the other catch-all: obligation 8)
 ir/tree.gleam#Reference constructors, live vs Lean Ref 5 vs 5 (Cid stands as Nat: obligation 2)
@@ -1545,8 +1547,8 @@ packages/gleam_ir (files, lines)           6 1126
 packages/gleam_parser (files, lines)       6 1432
   of those, mirrored by this file          0 (no surface-syntax theorem: the gap claim docs/world/proposed/surface-ir-bridge.md)
 packages/gleam_analysis (files, lines)     8 2641
-  of those, mirrored by this file          5
-inference/levels_j/contextual.gleam, not mirrored (obligation 9) 722 lines
+  of those, mirrored by this file          6
+inference/levels_j/contextual.gleam, report side mirrored, do_infer not (obligation 9) 14 of 50 definitions cited here, 722 lines
 ```
 
 Three things that block is for:
@@ -1668,7 +1670,7 @@ Read the result narrowly, because it is easy to over-read:
   mirror does the same thing: `Driver.lean` feeds its own `elaborate` output back into `elaborate`,
   and the resulting `IDEM` line is compared with the real pass's. What the mirror cannot compute is
   the second run's first inference pass, so the fixture carries it; the premise of
-  `elaborate_idempotent` (:2973) is exactly the fact these lines show to hold for these inputs.
+  `elaborate_idempotent (:3016) is exactly the fact these lines show to hold for these inputs.
 
 The format, the notation, and how to regenerate the fixtures are in
 [`formal/lean/corpus/README.md`](../formal/lean/corpus/README.md).
@@ -1721,23 +1723,23 @@ prints a different number from the prose above, the page is stale: fix the page 
 
 ```sh
 export ELAN_HOME=$HOME/.local/share/elan
-sh formal/lean/check.sh                       # the gate; prints the 92/92/70 line
+sh formal/lean/check.sh                       # the gate; prints the 123/123/89 line
 
 # the Lean file's own structure
-wc -l < formal/lean/Theorems.lean             # 3124
-grep -c '^theorem ' formal/lean/Theorems.lean # 88
-grep -c '^#print axioms' formal/lean/Theorems.lean # 88
-grep -c 'Mirrors ' formal/lean/Theorems.lean  # 70
+wc -l < formal/lean/Theorems.lean             # 3669
+grep -c '^theorem ' formal/lean/Theorems.lean # 123
+grep -c '^#print axioms' formal/lean/Theorems.lean # 123
+grep -c 'Mirrors ' formal/lean/Theorems.lean  # 89
 grep -c 'Measures ' formal/lean/Theorems.lean # 3
 grep -c 'Rules notes/metatheory-class-dictionaries.md:' formal/lean/Theorems.lean   # 6
 grep -cE '^inductive (WellFormed|Pin|Index|Select|Fits|Elab) :' formal/lean/Theorems.lean  # 6 — the judgement relations
-grep -cE '^def |^inductive |^structure |^abbrev ' formal/lean/Theorems.lean   # 90 + 22 + 7 + 7 = 126
+grep -cE '^def |^inductive |^structure |^abbrev ' formal/lean/Theorems.lean   # 106 + 24 + 8 + 10 = 148
 grep -cE '^theorem t[0-9]_' formal/lean/Theorems.lean                         # 16
-awk '/^theorem /{ if (NR<1134) a++; else if (NR<1273) b++; else if (NR<1463) c++; else if (NR<1576) d++; else if (NR<1798) e++; else if (NR<1859) f++; else if (NR<1920) g++; else if (NR<2022) h++; else if (NR<2290) i++; else j++ } END{print a+0,b+0,c+0,d+0,e+0,f+0,g+0,h+0,i+0,j+0,a+b+c+d+e+f+g+h+i+j}' formal/lean/Theorems.lean   # 0 16 13 0 11 4 8 4 8 24 88
-grep -nE '^theorem (wellFormed_iff|pin_iff|fits_iff|index_iff_candidates|candidates_already_unique|choose_iff_select|elab_iff)\b' formal/lean/Theorems.lean   # 1587, 1609, 1622, 1649, 1669, 1681, 1772
-grep -nE '^theorem (candidates_eq|t2_missing_shape|rewrite_pos)\b' formal/lean/Theorems.lean   # 1307, 2090, 2528
-grep -n ':= rfl' formal/lean/Theorems.lean    # 1311, 1795, 2283, 2288 — four lines, three of them theorems
-sh formal/lean/check_citations.sh               # every `name` :NNNN citation in this page, formal/README.md and notes/formal-proof-plan.md re-derived against the file; the pointers those three documents make into the gate scripts (`check.sh:86`, `check.sh:103`, `check.sh:144`, `check.sh:168`, `check.sh:189`, `check.sh:199`, `check_corpus.sh:51`, `check_corpus.sh:108`, `check_corpus.sh:120`, `check_corpus.sh:144`, `check_corpus.sh:154`, `check_corpus.sh:165`, `census.sh:47`, `census.sh:48`) landing on a line marked `# @gate`, and every `# @gate` mark being cited by at least one of the three documents; the Lean counts the two notes quote (3125 lines, 92 theorems) confirmed against the file; the two corpus output lines quoted verbatim by both reader documents; and the coverage-boundary lines of "The coverage boundary, printed by the gate" compared line-for-line with `sh formal/lean/census.sh`
+awk '/^theorem /{ if (NR<1146) a++; else if (NR<1285) b++; else if (NR<1475) c++; else if (NR<1588) d++; else if (NR<1810) e++; else if (NR<1871) f++; else if (NR<1932) g++; else if (NR<2034) h++; else if (NR<2302) i++; else if (NR<2980) j++; else if (NR<3038) k++; else l++ } END{print a+0,b+0,c+0,d+0,e+0,f+0,g+0,h+0,i+0,j+0,k+0,l+0,a+b+c+d+e+f+g+h+i+j+k+l}' formal/lean/Theorems.lean   # 0 16 13 0 11 4 8 4 8 24 4 31 123
+grep -nE '^theorem (wellFormed_iff|pin_iff|fits_iff|index_iff_candidates|candidates_already_unique|choose_iff_select|elab_iff)\b' formal/lean/Theorems.lean   # 1599, 1621, 1634, 1661, 1681, 1693, 1784
+grep -nE '^theorem (candidates_eq|t2_missing_shape|rewrite_pos)\b' formal/lean/Theorems.lean   # 1319, 2102, 2540
+grep -n ':= rfl' formal/lean/Theorems.lean    # 1323, 1807, 2295, 2300, 3446, 3449, 3481 — seven lines, five of them theorems
+sh formal/lean/check_citations.sh               # every `name` :NNNN citation in this page, formal/README.md and notes/formal-proof-plan.md re-derived against the file; the pointers those three documents make into the gate scripts (`check.sh:86`, `check.sh:103`, `check.sh:144`, `check.sh:168`, `check.sh:189`, `check.sh:199`, `check_corpus.sh:51`, `check_corpus.sh:108`, `check_corpus.sh:120`, `check_corpus.sh:144`, `check_corpus.sh:154`, `check_corpus.sh:165`, `census.sh:47`, `census.sh:48`) landing on a line marked `# @gate`, and every `# @gate` mark being cited by at least one of the three documents; the Lean counts the two notes quote (3669 lines, 123 theorems) confirmed against the file; the two corpus output lines quoted verbatim by both reader documents; and the coverage-boundary lines of "The coverage boundary, printed by the gate" compared line-for-line with `sh formal/lean/census.sh`
 
 # the audit register ("The audit register: a finding is only finished when it is dispositioned")
 awk -F'|' '/^- `#[0-9]+ \|/ {n++; d=$4; gsub(/^[[:space:]]+|[[:space:]]+$/,"",d); if (d=="open") o++} END{print n" findings, "o+0" open"}' notes/mirror-seam-audit.md   # 9 findings, 0 open

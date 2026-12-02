@@ -50,11 +50,13 @@ each with its citation id and a line pair: recall 2/2. One model was available
 history, not from two models - each ran as its own `pi --session-id` session with no prior
 context:
 
-- role A, divergence-hunter: compares the arm order of each mirrored function, packets `A1..A10`.
+- role A, divergence-hunter: compares the arm order of each mirrored function, packets `A1..A13`.
 - role B, obligation-auditor: asks whether a divergence is stated by an obligation or by the
-  citation comment, packets `B1..B10`.
+  citation comment, packets `B1..B13`.
 
-Every citation 1-70 was reached by role A; packet coverage is complete.
+Every citation 1-89 was reached by both roles; packet coverage is complete. Packets 11-13
+(citations 71-89) audit the report side of inference added to the mirror after the first pass
+over citations 1-70; they reported no finding.
 
 ## Findings
 

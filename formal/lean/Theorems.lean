@@ -40,16 +40,23 @@ The correspondence between this file and the Gleam code is a cited reading, neve
 8. `Expr` stands for `ir/tree.gleam#Expression` with one constructor `other` for every
    node kind the pass does not inspect (`nodes` and `rewrite` reach those only through
    their `_` branch), and the `Expression(m)` metadata parameter is erased in the mirror.
-9. The base inference pass (`inference/levels_j/contextual.gleam`) is not mirrored.
-   Its two results come in as the data `FirstPass` and `Check`, so `elaborate` below
-   is a pure function of data.
+9. The base inference pass (`inference/levels_j/contextual.gleam`, 722 lines) is not
+   mirrored whole. What is mirrored is its *report side*: the context record, the analysis
+   record, the resolution of a reason against the store, the report builder, the expected-type
+   check and the reference loop, in the section named for that file. `do_infer` and everything
+   it calls - the code that writes the node annotations the report reads - is not mirrored, so
+   the annotations stay data the mirror is handed as `FirstPass` and `Check`, and `elaborate`
+   below is still a pure function of data. Progress and preservation for the mirrored half are
+   proved over derivations (`elab_preservation_report`, `elab_recheck_fails_with_witness`).
 10. `unify.gleam#do_unify` matches `Ok(binding.Unbound(level))`, where `level` is a
     pattern name that shadows the function's own `level`. The mirror reproduces that
     shadowing - it passes the binding's level to `do_occurs_and_levels`, not the
     caller's - and says so at the definition.
 11. `FirstPass.tree` is `nodes(analysis.tree)` already flattened, and
     `FirstPass.original` is `nodes(analysis.original)`; the pass only ever walks
-    those two lists.
+    those two lists. That walk is now a checked condition rather than a bare assertion:
+    `strictZip_success` proves a successful pairing is exactly `List.zip` of the two lists
+    with equal lengths, and `rewrite_preserves_alignment` proves the rewrite cannot break it.
 
 ## The judgement floor: what the relations prove, and the halves they do not
 
@@ -79,19 +86,19 @@ What is proved and what is not, with the kind of gap labelled:
 
 ## What this file claims, and the check that keeps that claim honest
 
-The file states 92 theorems, and it ends with exactly one `#print axioms` line per
+The file states 123 theorems, and it ends with exactly one `#print axioms` line per
 theorem, so the two counts are equal and a dropped theorem cannot make them agree
 again:
 
-    grep -c '^theorem ' Theorems.lean        # -> 92
-    grep -c '^#print axioms' Theorems.lean   # -> 92
+    grep -c '^theorem ' Theorems.lean        # -> 123
+    grep -c '^#print axioms' Theorems.lean   # -> 123
 
-Elaborating the file prints those 92 lines and exits 0:
+Elaborating the file prints those 123 lines and exits 0:
 
     ELAN_HOME=$HOME/.local/share/elan ~/.local/share/elan/bin/lean Theorems.lean
 
-Measured at this revision, of those 92 printed lines: 2 say `does not depend on any
-axioms`, the other 90 list some subset of Lean's three built-in logical axioms
+Measured at this revision, of those 123 printed lines: 3 say `does not depend on any
+axioms`, the other 120 list some subset of Lean's three built-in logical axioms
 (`propext`, `Quot.sound`, `Classical.choice`), and none of them names Lean's
 unproved-goal marker - the count of lines naming it is 0.  So nothing here is
 postulated and nothing is left unproved: the only axioms any proof leans on are the
@@ -3027,6 +3034,512 @@ theorem rewrite_double (e : Expr) (picks : List (Nat × Selection)) :
 
 
 
+
+/-! ### `inference/levels_j/contextual.gleam` (blob b0a969bee384c9bb769653a33b049bc743242d7f) - the report side of inference
+
+`class_/elaborate.gleam#elaborate` never looks inside inference. It calls
+`j.check_with_references` twice and reads what each run reports: the flattened
+annotated tree, the flattened source tree, the binding store, and `context.level`.
+Everything on that side of inference is mirrored in this section - the context record,
+the analysis record, the resolution of a reason against the store, the report builder,
+the expected-type check, the reference loop. What is *not* mirrored is `do_infer` and
+everything it calls: the code that writes the node annotations. The annotations
+themselves are data the mirror is handed (obligation 9), so every theorem below says
+what the report plumbing can prove about data it is given, never how inference
+arrived at that data. -/
+
+-- Mirrors `contextual.gleam#Context`. `elaborate` reads only `level` out of it - it
+-- passes `context.level` to `solve` - but `check` needs the whole record, so the
+-- mirror carries all five fields.
+structure Context : Type where
+  env : List (String × Poly)
+  eff : Mono
+  level : Nat
+  bindings : Store
+  expectedType : Option Mono
+deriving Repr, DecidableEq
+
+-- Mirrors `contextual.gleam#pure`: no effect is allowed, so an effect the expression
+-- produces is a type error. `t.Empty` is `Ty.empty`.
+def pureContext : Context :=
+  { env := [], eff := Ty.empty, level := 1, bindings := [], expectedType := none }
+
+-- Mirrors `contextual.gleam#unpure`: the effect is one fresh unbound binding, so any
+-- effect is accepted.
+def unpureContext : Context :=
+  let (eff, bindings) := mono 1 []
+  { env := [], eff := eff, level := 1, bindings := bindings, expectedType := none }
+
+-- Mirrors `contextual.gleam#with_expected_type`.
+def withExpectedType (c : Context) (expected : Mono) : Context :=
+  { env := c.env, eff := c.eff, level := c.level, bindings := c.bindings,
+    expectedType := some expected }
+
+-- Mirrors `contextual.gleam#with_effect`.
+def withEffect (c : Context) (label : String) (lift lower : Mono) : Context :=
+  { env := c.env, eff := Ty.effectExtend label lift lower c.eff, level := c.level,
+    bindings := c.bindings, expectedType := c.expectedType }
+
+-- Mirrors `contextual.gleam#with_effects`, the right fold: the last effect of the list
+-- is the innermost one of the context's effect.
+def withEffects (c : Context) (effects : List (String × (Mono × Mono))) : Context :=
+  match effects with
+  | [] => c
+  | (label, (lift, lower)) :: rest => withEffect (withEffects c rest) label lift lower
+
+-- Mirrors `contextual.gleam#Analysis(meta)`. `tree` is `nodes analysis.tree` already
+-- flattened (obligation 11), `original` is `nodes analysis.original` flattened in the
+-- order `nodes` walks them; the `Expression(m)` metadata both lists carry is erased
+-- (obligation 8), so the source side of the pairing is a list of expressions.
+structure Analysis : Type where
+  bindings : Store
+  tree : List ANode
+  original : List Expr
+deriving Repr, DecidableEq
+
+-- Mirrors the `list.strict_zip(meta, info)` of `contextual.gleam#all_errors`: the
+-- source nodes paired with the annotated nodes, source first. `elaborate` zips the
+-- same two lists in the opposite order; a `strict_zip` succeeds for one order exactly
+-- when it succeeds for the other (`strictZip_success` below).
+def reportPairs (a : Analysis) : Option (List (Expr × ANode)) :=
+  strictZip a.original a.tree
+
+-- Mirrors `type_/binding/error.gleam#resolve` (blob 21562ddbff2d5ba12b86ed471cdfa27dac125525)
+-- on the mirrored reasons: only `TypeMismatch` and `SameTail` carry a type, so only
+-- those two are rewritten. The two nested dictionary reasons the source also resolves
+-- are outside the mirrored reason set (obligation 1). The chase through `Bound`
+-- bindings is bounded by fuel, which the original is not (obligation 3).
+def resolveReason (fuel : Nat) (r : Reason) (s : Store) : Reason :=
+  match r with
+  | Reason.typeMismatch a b => Reason.typeMismatch (resolveF fuel a s) (resolveF fuel b s)
+  | Reason.sameTail a b => Reason.sameTail (resolveF fuel a s) (resolveF fuel b s)
+  | r => r
+
+-- One node's contribution to the report: nothing when inference marked it clean, the
+-- source node and its resolved reason when it carries one. `Ok(Nil)` is `none` and
+-- `Error(reason)` is `some reason` (obligation 5).
+def reportEntry (fuel : Nat) (s : Store) (pair : Expr × ANode) : Option (Expr × Reason) :=
+  match pair.2.outcome with
+  | none => none
+  | some r => some (pair.1, resolveReason fuel r s)
+
+-- Mirrors `contextual.gleam#all_errors`. `let assert Ok(info) = list.strict_zip(meta,
+-- info)` diverges when the two lists have different lengths; the mirror is total and
+-- reports nothing in that case (obligation 6).
+def allErrors (fuel : Nat) (a : Analysis) : List (Expr × Reason) :=
+  match reportPairs a with
+  | none => []
+  | some pairs => filterSome pairs (reportEntry fuel a.bindings)
+
+-- Mirrors the `let #(expression, #(result, type_, eff, env)) = tree` of
+-- `contextual.gleam#check_expected_type`: the monotype written on the root node. An
+-- analysis with no nodes is not a program; the mirror writes the default branch out
+-- (obligation 6).
+def rootMono (a : Analysis) : Mono :=
+  match a.tree with
+  | root :: _ => root.type_
+  | [] => Ty.empty
+
+-- Mirrors the node rebuild in `contextual.gleam#check_expected_type`: the same node,
+-- with `Ok(Nil)` replaced by the mismatch reason and every other field untouched.
+def rootWithReason (root : ANode) (r : Reason) : ANode :=
+  { expr := root.expr, outcome := some r, type_ := root.type_, effect := root.effect,
+    scope := root.scope }
+
+-- Mirrors `contextual.gleam#check_expected_type`. A successful unification changes
+-- only the store. A mismatch puts the reason on the root node unless the root already
+-- carries one - the Gleam `case result { Ok(Nil) -> Error(reason); Error(_) -> result }`.
+-- The `outOfFuel` arm is mirror-only (obligation 3) and leaves the analysis as it was.
+def checkExpectedType (fuel : Nat) (a : Analysis) (lvl : Nat) (expected : Mono) : Analysis :=
+  match a.tree with
+  | [] => a
+  | root :: rest =>
+    match unifyWithBindingsF fuel (rootMono a) expected lvl a.bindings with
+    | .ok s' => { bindings := s', tree := root :: rest, original := a.original }
+    | .error reason s' =>
+      { bindings := s',
+        tree := (if root.outcome == none then rootWithReason root reason else root) :: rest,
+        original := a.original }
+    | .outOfFuel => a
+
+-- Mirrors `contextual.gleam#check`. The inference it calls, `do_infer`, is not
+-- mirrored (obligation 9): `inferred` is the analysis the mirror is handed.
+def contextCheck (fuel : Nat) (ctx : Context) (inferred : Analysis) : Analysis :=
+  match ctx.expectedType with
+  | none => inferred
+  | some expected => checkExpectedType fuel inferred ctx.level expected
+
+-- Mirrors `contextual.gleam#Step(a)`, named `InferStep` here because `Step` is the
+-- unifier's worklist step in this file. Inference can stop and ask the caller for the
+-- type of a reference it cannot resolve on its own.
+inductive InferStep (a : Type) : Type
+  | done : a -> InferStep a
+  | lookup : Ref -> (Option Poly -> InferStep a) -> InferStep a
+
+-- Mirrors `contextual.gleam#bind`.
+def bindStep {a b : Type} (step : InferStep a) (f : a -> InferStep b) : InferStep b :=
+  match step with
+  | InferStep.done value => f value
+  | InferStep.lookup reference resume =>
+    InferStep.lookup reference (fun answer => bindStep (resume answer) f)
+
+-- Mirrors the `case reference` of `contextual.gleam#loop_with_references`: a
+-- `Content` or a `Pinned` release asks the reference table for the module's cid;
+-- anything else reports nothing.
+def refType (reference : Ref) (refs : Refs) : Option Poly :=
+  match reference with
+  | Ref.content cid => refsGet refs cid
+  | Ref.pinned module => refsGet refs module
+  | _ => none
+
+-- Mirrors `contextual.gleam#loop_with_references`. The Gleam loop recurses on the
+-- continuation with no bound; a fuel is the only way the mirror can name the same
+-- walk (obligation 3).
+def loopWithReferencesF : Nat -> InferStep Analysis -> Refs -> Option Analysis
+  | 0, _, _ => none
+  | k + 1, InferStep.done a, _ => some a
+  | k + 1, InferStep.lookup reference resume, refs =>
+    loopWithReferencesF k (resume (refType reference refs)) refs
+
+-- Mirrors `contextual.gleam#check_with_references(context, references, source)`, the
+-- call the class pass actually makes.
+def checkWithReferences (fuel : Nat) (ctx : Context) (refs : Refs) (inferred : Analysis) :
+    Option Analysis :=
+  loopWithReferencesF fuel (InferStep.done (contextCheck fuel ctx inferred)) refs
+
+-- The `FirstPass` the pass reads, read off the mirrored report: `annotated` and
+-- `nodes(analysis.original)` as `elaborate` names them.
+def firstPassOf (a : Analysis) (ctx : Context) : FirstPass :=
+  { tree := a.tree, original := a.original, bindings := a.bindings, level := ctx.level }
+
+-- The `Check` the pass reads. `(Elab)`'s premise is the second inference pass's report
+-- on the rewritten program; the mirrored report is a function of the analysis, not of
+-- the expression, because the inference that produced the analysis is not mirrored
+-- (obligation 9). This is the single place where the data of the second pass becomes
+-- the report the rule is stated against.
+def secondPassOf (fuel : Nat) (a : Analysis) : Check :=
+  { errorsOf := fun _ => allErrors fuel a }
+
+/-! #### The pairing the report walks -/
+
+-- A `strict_zip` that succeeds pairs the two lists exactly as `List.zip` does, and can
+-- only succeed when they have the same length. This is the shape invariant the pass
+-- states in prose (obligation 11), written here as a condition that can be checked.
+theorem strictZip_success {α β : Type} (l : List α) (m : List β) (ps : List (α × β))
+    (h : strictZip l m = some ps) : ps = List.zip l m ∧ l.length = m.length := by
+  induction l generalizing m ps with
+  | nil =>
+    cases m with
+    | nil => simp [strictZip] at h; exact ⟨h, rfl⟩
+    | cons _ _ => simp [strictZip] at h
+  | cons x xs ih =>
+    cases m with
+    | nil => simp [strictZip] at h
+    | cons y ys =>
+      cases hz : strictZip xs ys with
+      | none => simp [strictZip, hz] at h
+      | some ps' =>
+        obtain ⟨heq, hlen⟩ := ih ys ps' hz
+        simp only [strictZip, hz] at h
+        have hps : ps = (x, y) :: ps' := (Option.some.inj h).symm
+        exact ⟨by rw [hps, heq]; simp [List.zip], by simp [hlen]⟩
+
+-- When the pairing succeeds, the source list is a cons as well, and its head is paired
+-- with the head of the annotated list.
+theorem strictZip_head {α β : Type} (o : α) (os : List α) (x : β) (xs : List β)
+    (ps : List (α × β)) (h : strictZip (o :: os) (x :: xs) = some ps) :
+    ∃ ps', ps = (o, x) :: ps' ∧ strictZip os xs = some ps' := by
+  cases hz : strictZip os xs with
+  | none => simp [strictZip, hz] at h
+  | some ps' =>
+    simp only [strictZip, hz] at h
+    exact ⟨ps', (Option.some.inj h).symm, rfl⟩
+
+-- Whether an entry is contributed is decided by the node's outcome alone.
+theorem report_none_iff (fuel : Nat) (s : Store) (p : Expr × ANode) :
+    reportEntry fuel s p = none ↔ p.2.outcome = none := by
+  cases hc : p.2.outcome with
+  | none => simp [reportEntry, hc]
+  | some r => simp [reportEntry, hc]
+
+theorem filterSome_nil_iff {α β : Type} (l : List α) (f : α -> Option β) :
+    filterSome l f = [] ↔ ∀ x ∈ l, f x = none := by
+  induction l with
+  | nil => simp [filterSome]
+  | cons x xs ih =>
+    cases hx : f x with
+    | none => simp [filterSome, hx, ih]
+    | some b => simp [filterSome, hx]
+
+theorem filterSome_ne_nil_iff {α β : Type} (l : List α) (f : α -> Option β) :
+    filterSome l f ≠ [] ↔ ∃ x ∈ l, f x ≠ none := by
+  induction l with
+  | nil => simp [filterSome]
+  | cons x xs ih =>
+    cases hx : f x with
+    | none => simp [filterSome, hx, ih]
+    | some b => simp [filterSome, hx]
+
+theorem filterSome_cons_ne {α β : Type} (x : α) (xs : List α) (f : α -> Option β)
+    (hx : f x ≠ none) : filterSome (x :: xs) f ≠ [] := by
+  cases hx' : f x with
+  | none => exact absurd hx' hx
+  | some b => simp [filterSome, hx']
+
+/-! #### What the report can and cannot contain -/
+
+theorem allErrors_of_pairs {fuel : Nat} {a : Analysis} {pairs : List (Expr × ANode)}
+    (h : reportPairs a = some pairs) :
+    allErrors fuel a = filterSome pairs (reportEntry fuel a.bindings) := by
+  simp [allErrors, h]
+
+theorem allErrors_of_no_pairs {fuel : Nat} {a : Analysis} (h : reportPairs a = none) :
+    allErrors fuel a = [] := by simp [allErrors, h]
+
+theorem reportEntry_none {fuel : Nat} {s : Store} (e : Expr) (n : ANode)
+    (h : n.outcome = none) : reportEntry fuel s (e, n) = none := by
+  simp [reportEntry, h]
+
+theorem reportEntry_some {fuel : Nat} {s : Store} (e : Expr) (n : ANode) (r : Reason)
+    (h : n.outcome = some r) :
+    reportEntry fuel s (e, n) = some (e, resolveReason fuel r s) := by
+  simp [reportEntry, h]
+
+-- The report is empty exactly when every node the pairing walked is clean.
+theorem allErrors_nil_iff_clean (fuel : Nat) (a : Analysis) {pairs : List (Expr × ANode)}
+    (hZip : reportPairs a = some pairs) :
+    allErrors fuel a = [] ↔ ∀ p ∈ pairs, p.2.outcome = none := by
+  rw [allErrors_of_pairs hZip, filterSome_nil_iff pairs (reportEntry fuel a.bindings)]
+  refine ⟨fun h p hp => (report_none_iff fuel a.bindings p).mp (h p hp),
+    fun h p hp => (report_none_iff fuel a.bindings p).mpr (h p hp)⟩
+
+-- Nothing in the plumbing invents a reason: every reported pair came from a node of
+-- the analysis, with its reason resolved through the analysis store.
+theorem allErrors_reported (fuel : Nat) (a : Analysis) {e : Expr} {r : Reason}
+    (h : (e, r) ∈ allErrors fuel a) :
+    ∃ n ∈ a.tree, ∃ r0, n.outcome = some r0 ∧ r = resolveReason fuel r0 a.bindings := by
+  cases hz : reportPairs a with
+  | none => rw [allErrors_of_no_pairs hz] at h; simp at h
+  | some pairs =>
+    rw [allErrors_of_pairs hz] at h
+    obtain ⟨p, hp, hf⟩ := (mem_filterSome pairs (reportEntry fuel a.bindings) (e, r)).mp h
+    obtain ⟨heq, _⟩ := strictZip_success a.original a.tree pairs hz
+    have hmem : p.2 ∈ a.tree := by
+      have hzip : p ∈ List.zip a.original a.tree := by rw [← heq]; exact hp
+      exact (List.of_mem_zip hzip).2
+    cases ho : p.2.outcome with
+    | none =>
+      have hnone : reportEntry fuel a.bindings p = none := reportEntry_none p.1 p.2 ho
+      rw [hnone] at hf
+      cases hf
+    | some r0 =>
+      have hrep : reportEntry fuel a.bindings p = some (p.1, resolveReason fuel r0 a.bindings) := by
+        simp [reportEntry, ho]
+      rw [hrep] at hf
+      have he : (p.1, resolveReason fuel r0 a.bindings) = (e, r) := Option.some.inj hf
+      rw [Prod.mk.injEq] at he
+      exact ⟨p.2, hmem, r0, ho, he.2.symm⟩
+
+theorem allErrors_ne_nil_has_reason (fuel : Nat) (a : Analysis) (h : allErrors fuel a ≠ []) :
+    ∃ n ∈ a.tree, n.outcome ≠ none := by
+  cases hz : reportPairs a with
+  | none => rw [allErrors_of_no_pairs hz] at h; simp at h
+  | some pairs =>
+    rw [allErrors_of_pairs hz] at h
+    obtain ⟨p, hp, hne⟩ := (filterSome_ne_nil_iff pairs (reportEntry fuel a.bindings)).mp h
+    obtain ⟨heq, _⟩ := strictZip_success a.original a.tree pairs hz
+    have hmem : p.2 ∈ a.tree := by
+      have hzip : p ∈ List.zip a.original a.tree := by rw [← heq]; exact hp
+      exact (List.of_mem_zip hzip).2
+    have hgoal : p.2.outcome ≠ none := by
+      intro hnone
+      exact hne ((report_none_iff fuel a.bindings p).mpr hnone)
+    exact ⟨p.2, hmem, hgoal⟩
+
+/-! #### The expected-type check on the root node -/
+
+theorem rootMono_root {a : Analysis} {root : ANode} {rest : List ANode}
+    (ht : a.tree = root :: rest) : rootMono a = root.type_ := by
+  simp [rootMono, ht]
+
+theorem checkExpectedType_ok {fuel : Nat} {a : Analysis} {lvl : Nat} {expected : Mono}
+    {s' : Store} {root : ANode} {rest : List ANode}
+    (ht : a.tree = root :: rest)
+    (h : unifyWithBindingsF fuel root.type_ expected lvl a.bindings = URes.ok s') :
+    (checkExpectedType fuel a lvl expected).bindings = s' ∧
+      (checkExpectedType fuel a lvl expected).tree = a.tree := by
+  simp [checkExpectedType, rootMono, ht, h]
+
+-- A dirty node makes the report non-empty, whatever the rest of the tree pairs to.
+theorem allErrors_cons_ne {fuel : Nat} {s : Store} {o : Expr} {os : List Expr}
+    {n : ANode} {rest : List ANode} {ps : List (Expr × ANode)}
+    (hz : strictZip os rest = some ps)
+    (hn : reportEntry fuel s (o, n) ≠ none) :
+    allErrors fuel { bindings := s, tree := n :: rest, original := o :: os } ≠ [] := by
+  simp only [allErrors, reportPairs, strictZip, hz]
+  exact filterSome_cons_ne (o, n) ps (reportEntry fuel s) hn
+
+-- The mismatch arm marks the root node with the reason unless it already carries one,
+-- so the analysis the second pass walks reports at least that reason.
+theorem checkExpectedType_error_dirty {fuel : Nat} {a : Analysis} {lvl : Nat} {expected : Mono}
+    {reason : Reason} {s' : Store} {root : ANode} {rest : List ANode} {o : Expr} {os : List Expr}
+    {pairs : List (Expr × ANode)}
+    (ht : a.tree = root :: rest)
+    (ho : a.original = o :: os)
+    (hZip : reportPairs a = some pairs)
+    (h : unifyWithBindingsF fuel root.type_ expected lvl a.bindings = URes.error reason s') :
+    allErrors fuel (checkExpectedType fuel a lvl expected) ≠ [] := by
+  have hzip : strictZip (o :: os) (root :: rest) = some pairs := by
+    rw [← hZip]
+    simp [reportPairs, ht, ho]
+  obtain ⟨ps, _, hz⟩ := strictZip_head o os root rest pairs hzip
+  simp only [checkExpectedType, rootMono, ht, ho, h]
+  cases hc : root.outcome with
+  | none => exact allErrors_cons_ne hz (by simp [reportEntry, rootWithReason])
+  | some r0 => exact allErrors_cons_ne hz (by simp [reportEntry, hc])
+
+theorem checkExpectedType_fuel_unchanged {fuel : Nat} {a : Analysis} {lvl : Nat} {expected : Mono}
+    (h : unifyWithBindingsF fuel (rootMono a) expected lvl a.bindings = URes.outOfFuel) :
+    checkExpectedType fuel a lvl expected = a := by
+  cases ht : a.tree with
+  | nil => simp [checkExpectedType, ht]
+  | cons root rest =>
+    have hroot : rootMono a = root.type_ := rootMono_root ht
+    rw [hroot] at h
+    simp only [checkExpectedType, ht, hroot, h]
+
+theorem contextCheck_no_expectation {fuel : Nat} {ctx : Context} {a : Analysis}
+    (h : ctx.expectedType = none) : contextCheck fuel ctx a = a := by
+  simp [contextCheck, h]
+
+-- When the expectation unifies, the analysis keeps its tree and its store, so its
+-- report is unchanged: the check can add no reason and remove none.
+-- An expectation that unifies rewrites the store but not the tree, so the pairing the
+-- report walks is the same. The report can then only change by re-resolving the types
+-- inside reasons it already found: it cannot make a dirty analysis look clean.
+theorem contextCheck_ok_preserves_report {fuel : Nat} {ctx : Context} {a : Analysis}
+    {expected : Mono} {s' : Store} {pairs : List (Expr × ANode)}
+    (he : ctx.expectedType = some expected)
+    (h : unifyWithBindingsF fuel (rootMono a) expected ctx.level a.bindings = URes.ok s')
+    (hZip : reportPairs a = some pairs) :
+    allErrors fuel (contextCheck fuel ctx a) = [] ↔ allErrors fuel a = [] := by
+  cases ht : a.tree with
+  | nil => simp [contextCheck, checkExpectedType, rootMono, he, ht, h]
+  | cons root rest =>
+    have hu : unifyWithBindingsF fuel root.type_ expected ctx.level a.bindings = URes.ok s' := by
+      rw [← rootMono_root ht]
+      exact h
+    have htree : (checkExpectedType fuel a ctx.level expected).tree = a.tree :=
+      (checkExpectedType_ok ht hu).2
+    have hroot : rootMono a = root.type_ := rootMono_root ht
+    have horig : (checkExpectedType fuel a ctx.level expected).original = a.original := by
+      simp [checkExpectedType, ht, hroot, hu]
+    have hzip : reportPairs (contextCheck fuel ctx a) = some pairs := by
+      rw [reportPairs, contextCheck, he, htree, horig]
+      exact hZip
+    rw [allErrors_nil_iff_clean fuel (contextCheck fuel ctx a) hzip,
+        allErrors_nil_iff_clean fuel a hZip]
+
+/-! #### The reference loop -/
+
+theorem bindStep_done {a b : Type} {v : a} {f : a -> InferStep b} :
+    bindStep (InferStep.done v) f = f v := rfl
+
+theorem loopWithReferencesF_zero {step : InferStep Analysis} {refs : Refs} :
+    loopWithReferencesF 0 step refs = none := rfl
+
+theorem loopWithReferencesF_done {fuel : Nat} {a : Analysis} {refs : Refs} :
+    loopWithReferencesF (fuel + 1) (InferStep.done a) refs = some a := by
+  simp [loopWithReferencesF]
+
+-- A reference the table does not hold resumes with `none`, the `Error(Nil)` arm of the
+-- Gleam loop.
+theorem loopWithReferencesF_missing {fuel : Nat} {reference : Ref} {refs : Refs}
+    {step : InferStep Analysis} :
+    loopWithReferencesF (fuel + 1) (InferStep.lookup reference (fun _ => step)) refs =
+      loopWithReferencesF fuel step refs := by
+  simp [loopWithReferencesF]
+
+-- More fuel can never lose an answer the loop already had.
+theorem loopWithReferencesF_monotone {k : Nat} {step : InferStep Analysis} {refs : Refs}
+    {a : Analysis} (h : loopWithReferencesF k step refs = some a) :
+    loopWithReferencesF (k + 1) step refs = some a := by
+  induction k generalizing step with
+  | zero => simp [loopWithReferencesF] at h
+  | succ k ih =>
+    cases step with
+    | done a' => simp [loopWithReferencesF] at h ⊢; exact h
+    | lookup reference resume =>
+      simp only [loopWithReferencesF] at h ⊢
+      exact ih h
+
+theorem checkWithReferences_returns {fuel : Nat} {ctx : Context} {refs : Refs} {a : Analysis} :
+    checkWithReferences (fuel + 1) ctx refs a = some (contextCheck (fuel + 1) ctx a) := by
+  simp [checkWithReferences, loopWithReferencesF]
+
+theorem secondPassOf_report {fuel : Nat} (a : Analysis) (e : Expr) :
+    (secondPassOf fuel a).errorsOf e = allErrors fuel a := rfl
+
+/-! #### Progress and preservation, over derivations, for the mirrored half -/
+
+/-- Preservation, for the mirrored half of the base pass (obligation 9): a derivation
+    carries the second pass's report, and that report is empty - which, for the pairing
+    the report walks, means every annotated node it walked carries no reason. The half
+    still missing is *why* inference produced that report: `do_infer` is not mirrored. -/
+theorem elab_preservation_report {fuel : Nat} {classes : List Class} {first : FirstPass}
+    {refs : Refs} {exts : List External} {report : Analysis} {reportFuel : Nat}
+    {src out : Expr} {sels : List Selection} {pairs : List (Expr × ANode)}
+    (h : Elab fuel classes first refs exts (secondPassOf reportFuel report) src out sels)
+    (hZip : reportPairs report = some pairs) :
+    allErrors reportFuel report = [] ∧ ∀ p ∈ pairs, p.2.outcome = none := by
+  cases h with
+  | rule _ _ _ _ hClean =>
+    have h' : allErrors reportFuel report = [] := by simpa [secondPassOf] using hClean
+    exact ⟨h', (allErrors_nil_iff_clean reportFuel report hZip).mp h'⟩
+
+/-- Progress, for the mirrored half: when the second inference pass reports anything,
+    the `(Elab)` rule cannot be derived - the pass stops with an `Unresolved` report,
+    and that report names at least one annotated node that inference marked. -/
+theorem elab_recheck_fails_with_witness {fuel : Nat} {classes : List Class} {src out : Expr}
+    {first : FirstPass} {refs : Refs} {exts : List External} {report : Analysis}
+    {reportFuel : Nat} {pairs : List (ANode × Expr)} {picks : List (Nat × Selection)}
+    (hZip : strictZip first.tree first.original = some pairs)
+    (hSolve : solve (holesWalk pairs classes) first.level first.bindings refs exts fuel
+        = Sum.inl picks)
+    (hRewrite : (rewrite src picks 0).1 = out)
+    (hErrs : allErrors reportFuel report ≠ []) :
+    elaborate src classes first (secondPassOf reportFuel report) refs exts fuel
+      = Sum.inr [Failure.unresolved (allErrors reportFuel report)] ∧
+      ∃ n ∈ report.tree, n.outcome ≠ none := by
+  refine ⟨by simp [elaborate, secondPassOf, hZip, hSolve, hRewrite],
+    allErrors_ne_nil_has_reason reportFuel report hErrs⟩
+
+/-- Every reason the re-check reports traces back to a node the report walked. -/
+theorem elab_report_reason_traces_to_node {fuel : Nat} {classes : List Class} {src out : Expr}
+    {first : FirstPass} {refs : Refs} {exts : List External} {report : Analysis}
+    {reportFuel : Nat} {pairs : List (ANode × Expr)} {picks : List (Nat × Selection)}
+    (hZip : strictZip first.tree first.original = some pairs)
+    (hSolve : solve (holesWalk pairs classes) first.level first.bindings refs exts fuel
+        = Sum.inl picks)
+    (hRewrite : (rewrite src picks 0).1 = out)
+    (hErrs : allErrors reportFuel report ≠ [])
+    {e : Expr} {r : Reason} (hm : (e, r) ∈ allErrors reportFuel report) :
+    ∃ n ∈ report.tree, ∃ r0, n.outcome = some r0 ∧
+      r = resolveReason reportFuel r0 report.bindings :=
+  allErrors_reported reportFuel report hm
+
+-- The node-for-node invariant `class_/elaborate.gleam#elaborate` states in prose:
+-- `rewrite` replaces a holed `var` node with another node and changes nothing else, so
+-- the tree the second inference pass walks has exactly as many nodes as the first
+-- report listed. With the pairing the report walks, the rewrite cannot make the
+-- `strict_zip` of the two annotated trees fail.
+theorem rewrite_preserves_alignment {src : Expr} {picks : List (Nat × Selection)}
+    {first : FirstPass} (ho : first.original = nodes src)
+    (h : strictZip first.tree first.original = some pairs) :
+    (nodes (rewrite src picks 0).1).length = first.tree.length := by
+  have hlen : first.tree.length = first.original.length :=
+    (strictZip_success first.tree first.original pairs h).2
+  rw [rewrite_nodes_length src picks 0, ← ho, hlen]
 /-! ### The audit block -/
 
 -- One line per theorem, in the order the file states them.  The number of these
@@ -3123,3 +3636,34 @@ theorem rewrite_double (e : Expr) (picks : List (Nat × Selection)) :
 #print axioms solve_no_holes
 #print axioms elaborate_idempotent
 #print axioms rewrite_double
+#print axioms strictZip_success
+#print axioms strictZip_head
+#print axioms report_none_iff
+#print axioms filterSome_nil_iff
+#print axioms filterSome_ne_nil_iff
+#print axioms filterSome_cons_ne
+#print axioms allErrors_of_pairs
+#print axioms allErrors_of_no_pairs
+#print axioms reportEntry_none
+#print axioms reportEntry_some
+#print axioms allErrors_nil_iff_clean
+#print axioms allErrors_reported
+#print axioms allErrors_ne_nil_has_reason
+#print axioms rootMono_root
+#print axioms checkExpectedType_ok
+#print axioms allErrors_cons_ne
+#print axioms checkExpectedType_error_dirty
+#print axioms checkExpectedType_fuel_unchanged
+#print axioms contextCheck_no_expectation
+#print axioms contextCheck_ok_preserves_report
+#print axioms bindStep_done
+#print axioms loopWithReferencesF_zero
+#print axioms loopWithReferencesF_done
+#print axioms loopWithReferencesF_missing
+#print axioms loopWithReferencesF_monotone
+#print axioms checkWithReferences_returns
+#print axioms secondPassOf_report
+#print axioms elab_preservation_report
+#print axioms elab_recheck_fails_with_witness
+#print axioms elab_report_reason_traces_to_node
+#print axioms rewrite_preserves_alignment

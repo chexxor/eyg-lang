@@ -109,4 +109,7 @@ glit 'packages/gleam_analysis/src/*.gleam' 'packages/gleam_analysis'
 say "  of those, mirrored by this file" "$mirrored_analysis"
 ctx=$repo/packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam
 [ -f "$ctx" ] || fail "$ctx is missing (the census names its size: obligation 9)"
-say "inference/levels_j/contextual.gleam, not mirrored (obligation 9)" "$(wc -l < "$ctx") lines"
+ctx_defs=$(grep -cE '^(pub )?(fn|type) ' "$ctx" || true)
+ctx_mirrored=$(grep -c 'Mirrors `contextual.gleam#' Theorems.lean || true)
+[ "${ctx_defs:-0}" -gt 0 ] || fail "no definitions found in $ctx: the census cannot bound the inference mirror"
+say "inference/levels_j/contextual.gleam, report side mirrored, do_infer not (obligation 9)" "$ctx_mirrored of $ctx_defs definitions cited here, $(wc -l < "$ctx") lines"

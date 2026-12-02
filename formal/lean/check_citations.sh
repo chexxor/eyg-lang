@@ -277,10 +277,10 @@ blockbad=$(awk -v lean="$lean" '
     while ((getline l < lean) > 0) { n++; head[n] = (l ~ /^\/-! /); th[n] = (l ~ /^theorem /) }
     close(lean)
   }
-  /^\| [^|]* \| \[`?:[0-9]+\]\(\.\/lean\/Theorems\.lean\) \| [0-9]+ \|/ {
+  /^\| [^|]* \| \[`?:[0-9]+`?\]\(\.\/lean\/Theorems\.lean\) \| [0-9]+ \|/ {  # @gate block-table
     split($0, f, "|")
-    s = f[2]; gsub(/[^0-9]/, "", s)
-    c = f[3]; gsub(/[^0-9]/, "", c)
+    s = f[3]; gsub(/[^0-9]/, "", s)
+    c = f[4]; gsub(/[^0-9]/, "", c)
     m++
     start[m] = s + 0
     count[m] = c + 0

@@ -1,0 +1,5 @@
+OBL #85 covered | source 2, 5 | `ir.Reference` is the mirror's `Ref` and `Result(binding.Poly, Nil)` is `Option Poly` with the polarity obligation 5 fixes
+OBL #86 covered | source 5 | the resume function's `Result(Poly, Nil)` argument is an `Option Poly` in the mirror
+OBL #87 covered | source 2, 5 | the `Pinned` release's inner fields are never read, only the module `cid`, which stands as a `Nat`; `Error(Nil)` is `none`
+OBL #88 covered | source 3 | the unbounded Gleam recursion is given a fuel, so the mirror can return `none` on exhaustion - a result the Gleam function cannot produce
+OBL #89 covered | source 9 | the source node Gleam infers from is replaced by the analysis handed in, which is the half obligation 9 declares unmirrored

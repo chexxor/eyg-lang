@@ -1,6 +1,6 @@
 ---
 name: formal-proof-plan
-description: The Lean 4 plan for machine-checking the metatheory of notes/metatheory-class-dictionaries.md, now paired with what was actually installed and proved — the candidate provers measured on this host, the chosen tool and why, the toolchain install under ~/.local and the measured glibc verdict, formal/lean/Theorems.lean (3125 lines, 92 theorems, one #print axioms each, 0 sorry/axiom/variable/native_decide/trust, 0 printed axiom set naming the unproved-goal marker), what that file does NOT check, and the gate that re-measures all of it (sh formal/lean/check.sh).
+description: The Lean 4 plan for machine-checking the metatheory of notes/metatheory-class-dictionaries.md, now paired with what was actually installed and proved — the candidate provers measured on this host, the chosen tool and why, the toolchain install under ~/.local and the measured glibc verdict, formal/lean/Theorems.lean (3669 lines, 123 theorems, one #print axioms each, 0 sorry/axiom/variable/native_decide/trust, 0 printed axiom set naming the unproved-goal marker), what that file does NOT check, and the gate that re-measures all of it (sh formal/lean/check.sh).
 date: 2026-11-24
 ---
 
@@ -10,7 +10,7 @@ It is still the **plan**: committed on `modula` at HEAD `6e6baed` on 2026-11-22,
 names the prover to use, records what was knowable about getting that prover onto
 this machine, and writes the encoding and the theorem statements down precisely
 enough that a later round could type them. The implementation rounds ran on
-2026-11-23, 2026-11-24 and 2026-11-25. **A prover is installed and 92 theorems are
+2026-11-23, 2026-11-24 and 2026-11-25. **A prover is installed and 123 theorems are
 checked**; the
 plan sections below are kept as the decision record, each marked with what became
 of it.
@@ -541,15 +541,15 @@ Twenty list/membership lemmas, plus `candidates_eq`, are not thesis results — 
 `mem_scopeCandidates`, `mem_tableCandidates`, `uniqueFrom_eq_self`) plus
 `candidates_eq`. Everything else in the file is the judgement floor, its bridges, the progress and
 preservation halves, the non-vacuity witnesses, the guide's two programs and the IR-tree facts,
-named in the section above. The blocks now count 16 + 13 + 0 + 11 + 4 + 8 + 4 + 8 + 24 + 4 = **92**, and
-`grep -c '^theorem '` prints 92.
+named in the section above. The blocks now count 16 + 13 + 0 + 11 + 4 + 8 + 4 + 8 + 24 + 4 + 31 = **123**, and
+`grep -c '^theorem '` prints 123.
 
 **Theorem 0 — the mirror is the rules** (non-vacuity; without it the other seven
 can be theorems about a function that is not the sequent system).
 
 *Proved:* **now proved.** The inductive relations below exist and the three bridges are
-in the file: `candidates_already_unique` :1674, `choose_iff_select` :1686,
-`elab_iff` :1777. The observable half that was proved first is still there and still
+in the file: `candidates_already_unique :1681, `choose_iff_select :1693,
+`elab_iff :1784. The observable half that was proved first is still there and still
 load-bearing:
 of the same claim, by `t0_allCandidates_names` / `t0_candidate_names` (every
 candidate carries one of the two names the rules name), `t0_allCandidates_origin` /
@@ -822,22 +822,22 @@ for n in choose_iff_select elab_iff candidates_already_unique unify_needs_no_fue
          coherence_of_scope reported_or_rewritten; do grep -c "$n" Theorems.lean; done   # 2 5 2 1 0 0 0 0 0 — nine names, nine numbers
 ```
 
-1. **The sequent relations now exist.** `WellFormed` `:1497`, `Pin` `:1508`, `Index`
-   `:1521`, `Fits` `:1540`, `Select` `:1552`, `Elab` `:1568`, one constructor per rule in
+1. **The sequent relations now exist.** `WellFormed `:1504`, `Pin `:1515`, `Index`
+   `:1528`, `Fits `:1547`, `Select `:1559`, `Elab `:1575`, one constructor per rule in
    `notes/metatheory-class-dictionaries.md`, each cited with a
    `Rules notes/metatheory-class-dictionaries.md:NNN (RuleName)` line that the gate
    re-derives. The three bridges that make theorem 0 non-vacuous are proved:
-   `candidates_already_unique` :1674, `choose_iff_select` :1686, `elab_iff` :1777,
-   with `wellFormed_iff` `:1592`, `pin_iff` :1614, `fits_iff` :1627 and
-   `index_iff_candidates` :1654 as the supporting equivalences — six `↔`, one per relation. What is still open is the *reach* of the relations:
+   `candidates_already_unique :1681, `choose_iff_select :1693, `elab_iff :1784,
+   with `wellFormed_iff `:1599`, `pin_iff :1621, `fits_iff :1634 and
+   `index_iff_candidates :1661 as the supporting equivalences — six `↔`, one per relation. What is still open is the *reach* of the relations:
    that every well-typed hole has a derivation needs the base inference pass (obligation
    9), and `unify_needs_no_fuel` is still unproved. `fuel` and `level` are explicit
    arguments of `Pin`, `Fits` and `Select` precisely so a derivation can be indexed by the
    run that produced it.
-2. **The guide's two programs are Lean literals.** `guide_program1_selects_monoid_int` :1973 and
-   `guide_program2_selects_published_monoid_int` :1999 are `rfl` on closed
-   `Expr` values, and `guide_program1_is_an_elab_derivation` :2006 /
-   `guide_program2_is_an_elab_derivation` :2016 turn each run into an `Elab` derivation
+2. **The guide's two programs are Lean literals.** `guide_program1_selects_monoid_int :1980 and
+   `guide_program2_selects_published_monoid_int :2006 are `rfl` on closed
+   `Expr` values, and `guide_program1_is_an_elab_derivation :2013 /
+   `guide_program2_is_an_elab_derivation :2023 turn each run into an `Elab` derivation
    through `elab_iff`. `Guide.lean` as a separate file was never created; the literals live
    in `Theorems.lean` so the audit block stays one file.
 3. **`unify_needs_no_fuel` was not proved**, and no fuel bound sufficient for every
@@ -1023,8 +1023,8 @@ packages/gleam_ir (files, lines)           6 1126
 packages/gleam_parser (files, lines)       6 1432
   of those, mirrored by this file          0 (no surface-syntax theorem: the gap claim docs/world/proposed/surface-ir-bridge.md)
 packages/gleam_analysis (files, lines)     8 2641
-  of those, mirrored by this file          5
-inference/levels_j/contextual.gleam, not mirrored (obligation 9) 722 lines
+  of those, mirrored by this file          6
+inference/levels_j/contextual.gleam, report side mirrored, do_infer not (obligation 9) 14 of 50 definitions cited here, 722 lines
 grep -c 'Rules notes/metatheory-class-dictionaries.md:' Theorems.lean 6
 rule citation line numbers re-derived against the live note 88,104,120,124,129,153,160,171,187
 rules named by a citation (WellFormed Pin Index Specificity Select Fits Elab) 7
@@ -1034,12 +1034,12 @@ TODO comment lines                         0
 lake build exit                            0
 lean Theorems.lean exit                    0
 lean stderr bytes                          0
-#print axioms lines printed                92
-  printing no axioms at all                2
-  listing Lean's built-in axioms only      90
+#print axioms lines printed                123
+  printing no axioms at all                3
+  listing Lean's built-in axioms only      120
   naming the unproved-goal marker sorryAx  0
   naming any other axiom                   0
-OK formal/lean: 92 theorems, 92 #print axioms lines, 70 citation lines, 0 sorry/axiom/variable/native_decide/trust, 0 sorryAx
+OK formal/lean: 123 theorems, 123 #print axioms lines, 89 citation lines, 0 sorry/axiom/variable/native_decide/trust, 0 sorryAx
 ```
 
 Exit 0. Two details of the plan's gate turned out to need fixing, and the script is what

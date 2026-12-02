@@ -7,7 +7,7 @@ id: invariant.cli.test-suite
 type: invariant
 owner: human
 status: current
-verified_at: 2026-12-01
+verified_at: 2026-12-02
 verify: "eyg script entry.eyg | grep -qE '^[0-9]+ passed, 0 failed$'"
 confidence: high
 sources: [entry.eyg]
@@ -24,7 +24,7 @@ id: invariant.cli.effect-surface
 type: invariant
 owner: human
 status: current
-verified_at: 2026-12-01
+verified_at: 2026-12-02
 verify: "grep -q 'pub type Effect' packages/touch_grass/src/touch_grass/harness/computer.gleam"
 confidence: high
 sources: [packages/touch_grass/src/touch_grass/harness/computer.gleam, packages/loam/src/loam/platform/computer.gleam]
@@ -41,7 +41,7 @@ id: invariant.world-model.project-local
 type: invariant
 owner: human
 status: current
-verified_at: 2026-12-01
+verified_at: 2026-12-02
 verify: "grep -q 'pi-simple-world-model' .pi/settings.json && test -f docs/world/00-map.md"
 confidence: high
 sources: [.pi/settings.json, docs/world/00-map.md]

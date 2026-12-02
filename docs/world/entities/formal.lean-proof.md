@@ -3,8 +3,8 @@ id: formal.lean-proof
 type: entity
 owner: delegate
 status: current
-verified_at: 2026-12-01
-verify: 'T=$(grep -c "^theorem " formal/lean/Theorems.lean); sh formal/lean/check.sh | tail -1 | grep -qx "OK formal/lean: $T theorems, $T #print axioms lines, 70 citation lines, 0 sorry/axiom/variable/native_decide/trust, 0 sorryAx"'
+verified_at: 2026-12-02
+verify: 'T=$(grep -c "^theorem " formal/lean/Theorems.lean); C=$(grep -c "Mirrors " formal/lean/Theorems.lean); sh formal/lean/check.sh | tail -1 | grep -qx "OK formal/lean: $T theorems, $T #print axioms lines, $C citation lines, 0 sorry/axiom/variable/native_decide/trust, 0 sorryAx" && [ "$C" -ge 89 ] && grep -q "levels_j/contextual.gleam" formal/lean/Theorems.lean && grep -q "theorem elab_preservation_report" formal/lean/Theorems.lean && grep -q "theorem elab_recheck_fails_with_witness" formal/lean/Theorems.lean'
 confidence: high
 sources: [formal/lean/Theorems.lean, formal/lean/check.sh, formal/lean/check_audit.sh, formal/lean/census.sh, formal/lean/lean-toolchain, notes/formal-proof-plan.md]
 supersedes: null
@@ -18,8 +18,9 @@ superseded_by: null
 proofs of the theses listed in [notes/formal-proof-plan.md](../../../notes/formal-proof-plan.md).
 Measured 2026-12-01 on `modula` with the toolchain pinned in `formal/lean/lean-toolchain`
 (Lean 4.36.0, installed under `~/.local`, host glibc 2.44): `lake build` exits 0, the file
-holds 92 `theorem`s, each followed by one `#print axioms`, and `formal/lean/check.sh`
-exits 0. The gate also greps the `Rules notes/metatheory-class-dictionaries.md:NNN
+holds 123 `theorem`s, each followed by one `#print axioms`, and `formal/lean/check.sh`
+exits 0. Measured 2026-12-02 at HEAD `b20798f` plus the uncommitted inference-slice section: 123
+theorems, 123 axiom prints, 89 `Mirrors` citation lines. The gate also greps the `Rules notes/metatheory-class-dictionaries.md:NNN
 (RuleName)` citations, requires all seven rule names — `WellFormed`, `Pin`, `Index`,
 `Specificity`, `Select`, `Fits`, `Elab` — to be named by one, and re-derives each cited line
 number against the live note.
@@ -31,18 +32,28 @@ printed `FAIL notes/metatheory-class-dictionaries.md is missing` and exited 1 (r
 it the same way, which is why `notes/metatheory-class-dictionaries.md` carries a "Status of this
 note" section and `AGENTS.md` marks it load-bearing.
 
-The audit output that claim pins: 2 of the 92 axiom prints say the theorem does not depend
-on any axioms, the other 90 list only Lean's own `propext`, `Classical.choice` and
+The audit output that claim pins: 3 of the 123 axiom prints say the theorem does not depend
+on any axioms, the other 120 list only Lean's own `propext`, `Classical.choice` and
 `Quot.sound`, none names Lean's unproved-goal marker, and 0 lines match the
 forbidden-tactic pattern. The marker's name appears in no prose of this page or of the
 Lean file, so the check cannot be satisfied by copying the note.
 
 Since 2026-11-26 the gate also calls `formal/lean/census.sh`, which checks the *citations* rather
-than the proofs: each `` ### `path` (blob <sha>) `` header must name a tracked Gleam file whose
-current `git hash-object` equals the cited sha (six files, six distinct shas, all current at this
+than the proofs: each `### path (blob <sha>)` header must name a tracked Gleam file whose
+current `git hash-object` equals the cited sha (seven files, seven distinct shas, all current at this
 revision), and the script prints how much of the repository the mirror does not model. That territory
 belongs to the companion claim [formal.mirror-coverage](formal.mirror-coverage.md); this claim stays
 the one about the proofs.
+
+Since 2026-12-02 the file mirrors the *report side* of the base inference pass
+(`packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam`, 722 lines): the
+context record, the analysis record, reason resolution, the report builder, the expected-type check
+and the reference loop. `do_infer` and everything it calls - the code that writes the node
+annotations - is still not mirrored, so the annotations remain data the theorems are given. Over that
+slice, `elab_preservation_report` proves a derivation carries an empty report, and
+`elab_recheck_fails_with_witness` proves a non-empty report makes the `(Elab)` rule undecidable and
+names an annotated node that carries a reason. Neither says anything about *why* inference produced
+the report; obligation 9 in the file's header is the label on that remaining half.
 
 ## How it is re-checked
 
