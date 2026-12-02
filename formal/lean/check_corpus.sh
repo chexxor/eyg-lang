@@ -83,9 +83,16 @@ recorded_count=$(grep -c '^BEGIN FIXTURE ' "$recorded")
 [ "$recorded_count" = "$count" ] \
   || fail "the harness generated records for $recorded_count cases, the corpus has $count fixtures"
 
-# --- the Lean half: the mirror, over the same fixtures
+# --- the Lean half: the mirror, over the same fixtures. The build is explicit: `lake env lean
+# --run` can reuse a cached .olean, and comparing the mirror against a build of a file that has
+# since changed is exactly the drift this gate is supposed to catch.
 lean_out=$(mktemp)
 lean_err=$(mktemp)
+build_err=$(mktemp)
+if ! (cd "$here" && "$ELAN_HOME/bin/lake" build) > "$build_err" 2>&1; then
+  cat "$build_err"
+  fail "lake build of the mirror exited non-zero"
+fi   # @gate mirror-build-fresh
 if ! (cd "$here" && "$ELAN_HOME/bin/lake" env lean --run Driver.lean "$corpus") > "$lean_out" 2> "$lean_err"; then
   cat "$lean_err"
   fail "Driver.lean exited non-zero"
@@ -200,4 +207,97 @@ echo "idempotence: $again_runs cases re-elaborated, $fixed fixed points, 0 diffe
 [ "$differ" = "0" ] || { echo "FAIL $differ of $count cases disagree"; exit 1; }
 echo "OK corpus: $count cases, $agree agree, $differ differ"
 
-rm -f "$gleam_out" "$gleam_err" "$gleam_lines" "$lean_out" "$lean_lines" "$idem_lines" "$lean_idem" "$recorded"
+# --- the unifier probes. The class corpus reaches `type_/binding/unify.gleam` only through
+# the whole pass; these probes call `unify_with_bindings` directly with a type pair and a
+# store, so each one pins which arm of the worklist loop ran and what the store looked like
+# afterwards. The Gleam harness computes its line from its own probe table; Driver.lean reads
+# the same inputs from formal/lean/corpus/unify/<id>.txt and runs the mirror's
+# `unifyWithBindingsF`, `occursF`, `rewriteRowF` and `rewriteEffectF` on them.
+ucorpus="$corpus/unify"
+[ -d "$ucorpus" ] || fail "$ucorpus does not exist (the unifier probe fixtures)"
+pids=$(ls "$ucorpus" | grep -E '^[a-z0-9-]+\.txt$' | grep -v '^ids\.txt$' | sed 's/\.txt$//' | sort)
+[ -n "$pids" ] || fail "no probe fixtures in $ucorpus"
+pcount=$(printf '%s\n' "$pids" | wc -l)
+if [ ! -f "$ucorpus/ids.txt" ]; then
+  fail "$ucorpus/ids.txt is missing: it is the list Driver.lean runs for the unifier probes"
+fi
+pmanifest=$(grep -E '^[a-z0-9-]+$' "$ucorpus/ids.txt" | sort)
+if [ "$pmanifest" != "$pids" ]; then   # @gate unify-manifest
+  echo "corpus/unify/ids.txt lists $(printf '%s\n' "$pmanifest" | wc -l) probes, the directory holds $pcount"
+  diff <(printf '%s\n' "$pmanifest") <(printf '%s\n' "$pids") | grep '^[<>]' | sed 's/^/  /'
+  fail "the probe manifest and the probe directory disagree"
+fi
+
+gleam_uni=$(mktemp); lean_uni=$(mktemp); recorded_uni=$(mktemp)
+grep -o '^UNI .*' "$gleam_out" > "$gleam_uni" || true
+grep -o '^UNI .*' "$lean_out" > "$lean_uni" || true
+sed -n '/^BEGIN UNIFY FIXTURES/,$p' "$gleam_out" > "$recorded_uni"
+GLEAM_UNI_FOUND=$(grep -c '^UNI ' "$gleam_uni")
+LEAN_UNI_FOUND=$(grep -c '^UNI ' "$lean_uni")
+[ "$GLEAM_UNI_FOUND" = "$pcount" ] \
+  || fail "the Gleam harness printed $GLEAM_UNI_FOUND probe lines, the corpus has $pcount probes"
+[ "$LEAN_UNI_FOUND" = "$pcount" ] \
+  || fail "Driver.lean printed $LEAN_UNI_FOUND probe lines for $pcount probes"   # @gate unify-count
+
+pagree=0; pdiffer=0
+for id in $pids; do
+  gline=$(grep -m1 "^UNI $id " "$gleam_uni")
+  lline=$(grep -m1 "^UNI $id " "$lean_uni")
+  [ -n "$gline" ] || fail "no Gleam probe line for $id"
+  [ -n "$lline" ] || fail "no mirror probe line for $id"
+  if [ "$gline" = "$lline" ]; then   # @gate unify-line-compare
+    pagree=$((pagree + 1))
+  else
+    pdiffer=$((pdiffer + 1))
+    echo "FAIL probe $id: the unifier and the mirror disagree"
+    echo "  unifier ${gline#* res }"
+    echo "  mirror  ${lline#* res }"
+  fi
+
+  # the fixture's own expectation, re-derived from what the unifier actually reported
+  expected=$(grep -m1 '^expect ' "$ucorpus/$id.txt" | sed 's/^expect //')
+  res=${gline#* res }
+  case "$res" in
+    "(ok "*                 ) kind=ok ;;
+    "(error recursive "*    ) kind=recursive ;;
+    "(error (missing_row "* ) kind=missing_row ;;
+    "(error (same_tail "*   ) kind=same_tail ;;
+    "(error (mismatch "*    ) kind=mismatch ;;
+    *) kind=out-of-fuel ;;
+  esac
+  # @gate unify-expect
+  [ "$expected" = "$kind" ] \
+    || fail "probe $id expects $expected but the unifier reported $kind"
+
+  generated=$(awk -v id="$id" '
+    $0 == "BEGIN UNIFY FIXTURE " id { on = 1; next }
+    $0 == "END UNIFY FIXTURE " id { exit }
+    on { print }
+  ' "$recorded_uni")
+  on_disk=$(cat "$ucorpus/$id.txt")   # @gate unify-record
+  if [ "$generated" != "$on_disk" ]; then
+    echo "FAIL probe $id: the fixture file is not what the harness generates"
+    diff <(printf '%s\n' "$generated") "$ucorpus/$id.txt" | grep '^[<>]' | head -6 | sed 's/^/  /'
+    fail "regenerate it with: gleam run --target javascript --module eyg/analysis/class_/corpus_harness"
+  fi
+done
+
+pins=$(for id in $pids; do grep -m1 '^pins ' "$ucorpus/$id.txt" | sed 's/^pins //'; done | sort -u)
+arms=$(for id in $pids; do grep -m1 '^arm ' "$ucorpus/$id.txt" | sed 's/^arm //'; done | sort -u)
+# every mirrored unifier function must be pinned by at least one probe, otherwise the corpus
+# claims a coverage it cannot back up
+missing_pin=0
+for pin in unify.gleam#do_unify unify.gleam#do_occurs_and_levels unify.gleam#rewrite_row unify.gleam#rewrite_effect unify.gleam#unify_with_bindings; do
+  printf '%s\n' "$pins" | grep -qx "$pin" || { echo "no probe pins $pin"; missing_pin=1; }
+done
+[ "$missing_pin" = "0" ] || fail "the probes do not cover every mirrored unifier function"   # @gate unify-pin-coverage
+
+arm_count=$(printf '%s\n' "$arms" | grep -c . || true)
+[ "$arm_count" -ge 15 ] || fail "only $arm_count distinct arms are pinned, the corpus claims at least 15"   # @gate unify-arm-count
+
+echo "unifier functions pinned by the probes: $(echo $pins | tr ' ' ',')"
+echo "unifier arms exercised by the probes: $(echo $arms | tr ' ' ',')"
+[ "$pdiffer" = "0" ] || { echo "FAIL $pdiffer of $pcount probes disagree"; exit 1; }
+echo "OK unifier: $pcount probes, $pagree agree, $pdiffer differ"
+
+rm -f "$gleam_out" "$gleam_err" "$gleam_lines" "$lean_out" "$lean_lines" "$idem_lines" "$lean_idem" "$recorded" "$gleam_uni" "$lean_uni" "$recorded_uni" "$build_err"

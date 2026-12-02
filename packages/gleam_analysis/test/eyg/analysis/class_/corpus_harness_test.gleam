@@ -47,3 +47,56 @@ pub fn corpus_covers_every_reachable_report_test() {
 pub fn corpus_has_enough_cases_test() {
   should.equal(list.length(h.cases()) >= 12, True)
 }
+
+/// Each unifier probe's recorded expectation is what `unify_with_bindings` actually returns
+/// for its inputs. This is the same kind of pin as the report-kind check above, one level
+/// down: it holds the *unifier* to its behaviour, independent of the class pass.
+pub fn unifier_probes_match_their_expectations_test() {
+  list.each(h.probes(), fn(probe) {
+    should.equal(h.probe_actual(probe), probe.expect)
+  })
+}
+
+/// A probe may not lean on a reason the Lean mirror does not model, and its fixtures may not
+/// contain a constructor the driver cannot parse.
+pub fn unifier_probes_stay_inside_the_mirror_test() {
+  list.each(h.probes(), fn(probe) {
+    let text =
+      list.append(h.probe_record(probe), [h.probe_line(probe)])
+      |> string.join("\n")
+    should.equal(string.contains(text, "UNSUPPORTED"), False)
+  })
+}
+
+/// Every function of `type_/binding/unify.gleam` that the mirror models is pinned by at least
+/// one probe: the worklist loop, the occurs-and-levels scan, the row rewrite, the effect
+/// rewrite, and the re-resolution `unify_with_bindings` does before reporting a mismatch.
+pub fn unifier_probes_cover_every_mirrored_unifier_function_test() {
+  let pins =
+    h.probes()
+    |> list.map(fn(probe) { probe.pins })
+    |> list.unique
+    |> list.sort(string.compare)
+  should.equal(pins, [
+    "unify.gleam#do_occurs_and_levels",
+    "unify.gleam#do_unify",
+    "unify.gleam#rewrite_effect",
+    "unify.gleam#rewrite_row",
+    "unify.gleam#unify_with_bindings",
+  ])
+}
+
+/// At least twenty probes and fifteen distinct arms, so the unifier coverage is a designed
+/// set rather than a handful of convenient examples.
+pub fn unifier_probes_have_enough_coverage_test() {
+  let arms = h.probes() |> list.map(fn(probe) { probe.arm }) |> list.unique
+  should.equal(list.length(h.probes()) >= 20, True)
+  should.equal(list.length(arms) >= 15, True)
+}
+
+/// No two probes share an id: the fixture file name is the id, so a duplicate would silently
+/// overwrite a fixture.
+pub fn unifier_probe_ids_are_unique_test() {
+  let ids = h.probes() |> list.map(fn(probe) { probe.id })
+  should.equal(list.length(ids) == list.length(list.unique(ids)), True)
+}

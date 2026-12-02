@@ -549,6 +549,104 @@ def printIdem (c : Case) : String :=
       "IDEM " ++ c.id ++ " fp " ++ fp ++ " res " ++ res
   | .inr _ => ""
 
+-- -------------------------------------------------------------- an unifier probe
+
+/-- One unifier probe: the two types and the store the Gleam harness feeds to
+`unify_with_bindings` in `type_/binding/unify.gleam`. The Gleam half computes its line from
+the table in `corpus_harness.gleam`; this file rebuilds it from the fixture and runs the
+mirror's `unifyWithBindingsF`, `occursF`, `rewriteRowF` and `rewriteEffectF`. The gate
+compares the two lines. Agreement here pins which arm of the worklist loop ran and what the
+store looked like afterwards; it is not a theorem that the Lean definitions are the Gleam
+functions. -/
+structure Probe where
+  id : String
+  -- Which Gleam function the probe is about, e.g. `unify.gleam#rewrite_row`.
+  pins : String
+  -- The arm of that function the probe exercises, spelled so the gate can list coverage.
+  arm : String
+  expect : String
+  fuel : Nat
+  level : Nat
+  t1 : Ty
+  t2 : Ty
+  store : Store
+
+def emptyProbe : Probe :=
+  { id := "", pins := "", arm := "", expect := "", fuel := 0, level := 0
+    t1 := Ty.empty, t2 := Ty.empty, store := [] }
+
+-- A Gleam `Dict` has no iteration order, and the mirror's store is an association list built
+-- by `filter`-then-append, so both sides sort by index before printing. Written out as an
+-- insertion sort because this Lean toolchain has no `List.sort` (the same reason
+-- `sortLabels` is written out in Theorems.lean).
+def insertByIndex (entry : Nat × Binding) (list : Store) : Store :=
+  match list with
+  | [] => [entry]
+  | x :: xs => if entry.fst < x.fst then entry :: x :: xs else x :: insertByIndex entry xs
+
+def sortStore : Store -> Store
+  | [] => []
+  | x :: xs => insertByIndex x (sortStore xs)
+
+def printStore (s : Store) : String :=
+  joinWith " " (List.map (fun e =>
+    "binding " ++ toString e.fst ++ " " ++ printBinding e.snd) (sortStore s))
+
+def printURes : URes -> String
+  | URes.ok s => "(ok " ++ printStore s ++ ")"
+  | URes.error r s => "(error " ++ printReason r ++ " " ++ printStore s ++ ")"
+  | URes.outOfFuel => "(out-of-fuel)"
+
+def probeField (fuel : Nat) (acc : Probe) (line : String) : Except String Probe := do
+  let (key, ts) ← parseLine line
+  match key with
+  | "id" =>
+      let (value, _) ← takeAtom fuel ts
+      pure { acc with id := value }
+  | "pins" =>
+      let (value, _) ← takeAtom fuel ts
+      pure { acc with pins := value }
+  | "arm" =>
+      let (value, _) ← takeAtom fuel ts
+      pure { acc with arm := value }
+  | "expect" =>
+      let (value, _) ← takeAtom fuel ts
+      pure { acc with expect := value }
+  | "fuel" =>
+      let (value, _) ← takeNat fuel ts
+      pure { acc with fuel := value }
+  | "level" =>
+      let (value, _) ← takeNat fuel ts
+      pure { acc with level := value }
+  | "probe" => do
+      let (left, ts) ← parseType fuel ts
+      let (right, _) ← parseType fuel ts
+      pure { acc with t1 := left, t2 := right }
+  | "binding" => do
+      let (key, ts) ← takeNat fuel ts
+      let (binding, _) ← parseBinding fuel ts
+      pure { acc with store := acc.store ++ [(key, binding)] }
+  | other => Except.error ("unknown probe field: " ++ other)
+
+def parseProbe (lines : List String) : Except String Probe := go lines emptyProbe
+where
+  go : List String -> Probe -> Except String Probe
+    | [], acc => pure acc
+    | line :: rest, acc => do
+        let acc ← probeField corpusFuel acc line
+        go rest acc
+
+-- The mirror's unifier is bounded by fuel (obligation 3); the Gleam loop is not. A probe is
+-- meaningful only while the bound is far above the worklist the probe runs, so the fixture's
+-- `fuel` is echoed in the line and the gate shows `(out-of-fuel)` if a probe ever gets that
+-- close to the bound.
+def printProbeLine (p : Probe) : String :=
+  "UNI " ++ p.id ++ " lvl " ++ toString p.level
+    ++ " store " ++ printStore p.store
+    ++ " t1 " ++ printTy p.t1
+    ++ " t2 " ++ printTy p.t2
+    ++ " res " ++ printURes (unifyWithBindingsF p.fuel p.t1 p.t2 p.level p.store)
+
 -- ---------------------------------------------------------------------- entry
 
 def usage : IO UInt32 := do
@@ -573,6 +671,23 @@ def runIds : String -> List String -> IO UInt32
       let later ← runIds dir rest
       pure (max code later)
 
+def probeReport (dir : String) (id : String) : IO UInt32 := do
+  let lines ← IO.FS.lines (dir ++ "/unify/" ++ id ++ ".txt")
+  match parseProbe lines.toList with
+  | Except.error message =>
+      IO.eprintln ("FAIL " ++ id ++ " does not parse: " ++ message)
+      pure 1
+  | Except.ok p =>
+      IO.println (printProbeLine p)
+      pure 0
+
+def runProbeIds : String -> List String -> IO UInt32
+  | _, [] => pure 0
+  | dir, id :: rest => do
+      let code ← probeReport dir id
+      let later ← runProbeIds dir rest
+      pure (max code later)
+
 -- With no case list the driver reads the manifest `corpus/ids.txt`, so the whole table can be
 -- printed with `lake env lean --run Driver.lean formal/lean/corpus`. check_corpus.sh gates that
 -- manifest against the directory listing, so a fixture nobody runs cannot hide.
@@ -584,12 +699,23 @@ def main (args : List String) : IO UInt32 :=
   match args with
   | [] => usage
   | dir :: caseIds => do
-      if caseIds.length == 0 then
-        let manifest ← idsFromManifest dir
-        if manifest.length == 0 then
-          IO.eprintln ("FAIL " ++ dir ++ "/ids.txt lists no cases")
-          return 1
+      let caseCode ←
+        if caseIds.length == 0 then
+          let manifest ← idsFromManifest dir
+          if manifest.length == 0 then
+            IO.eprintln ("FAIL " ++ dir ++ "/ids.txt lists no cases")
+            pure 1
+          else
+            runIds dir manifest
         else
-          runIds dir manifest
+          runIds dir caseIds
+      -- The unifier probes always come from their own manifest: they are a separate corpus,
+      -- one line per probe, and the gate compares each with the Gleam harness's line for the
+      -- same inputs.
+      let probeManifest ← idsFromManifest (dir ++ "/unify")
+      if probeManifest.length == 0 then
+        IO.eprintln ("FAIL " ++ dir ++ "/unify/ids.txt lists no probes")
+        pure (max caseCode 1)
       else
-        runIds dir caseIds
+        let probeCode ← runProbeIds dir probeManifest
+        pure (max caseCode probeCode)

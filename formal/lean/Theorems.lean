@@ -520,7 +520,12 @@ def rewriteEffectF : Nat -> String -> Ty -> Nat -> Store -> Ty -> EffRes
     | Ty.effectExtend l lift reply rest =>
       if nameEq l req then .ok (lift, reply) rest s
       else match rewriteEffectF k req rest lvl s check with
-        | .ok eff' rest' s' => .ok eff' (Ty.effectExtend l eff'.1 eff'.2 rest') s'
+        -- Gleam rebuilds this position with the effect it found *here*, `other_eff`,
+        -- not with the one the search returned: `let rest = t.EffectExtend(l, other_eff,
+        -- new_tail)`. Found by the unifier probes in `formal/lean/corpus/unify/` - the
+        -- class corpus never reaches this arm, which is why it stayed unseen until the
+        -- unifier was tested on its own.
+        | .ok eff' rest' s' => .ok eff' (Ty.effectExtend l lift reply rest') s'
         | .fail r s' => .fail r s'
         | .outOfFuel => .outOfFuel
     | Ty.var _ i =>

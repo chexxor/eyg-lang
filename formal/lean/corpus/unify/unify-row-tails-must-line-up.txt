@@ -1,0 +1,7 @@
+id unify-row-tails-must-line-up
+pins unify.gleam#rewrite_row
+arm row-rewrite-aligns-the-two-tails
+expect missing_row
+fuel 500
+level 1
+probe (field a int empty) (field b string (field a int empty))

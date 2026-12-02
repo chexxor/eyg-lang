@@ -113,3 +113,18 @@ ctx_defs=$(grep -cE '^(pub )?(fn|type) ' "$ctx" || true)
 ctx_mirrored=$(grep -c 'Mirrors `contextual.gleam#' Theorems.lean || true)
 [ "${ctx_defs:-0}" -gt 0 ] || fail "no definitions found in $ctx: the census cannot bound the inference mirror"
 say "inference/levels_j/contextual.gleam, report side mirrored, do_infer not (obligation 9)" "$ctx_mirrored of $ctx_defs definitions cited here, $(wc -l < "$ctx") lines"
+
+# --- the unifier probes. These numbers come from the fixture files themselves, so the corpus
+# cannot claim coverage it does not have: adding a probe raises the counts here and the reader
+# documents have to quote the gate that prints them.
+ucorpus="$here/corpus/unify"
+[ -d "$ucorpus" ] || fail "$ucorpus is missing (the corpus gate needs the unifier probes)"
+probe_count=$(ls "$ucorpus" | grep -c '\.txt$' || true)
+probe_count=$((probe_count - 1))   # ids.txt is the manifest, not a probe
+pin_list=$(sed -n 's/^pins //p' "$ucorpus"/*.txt | tr ',' ' ' | tr -s ' ' '\n' | sort -u | grep -c . || true)
+arm_list=$(sed -n 's/^arm //p' "$ucorpus"/*.txt | sort -u | grep -c . || true)
+unify_cited=$(grep -c 'Mirrors `unify.gleam#' Theorems.lean || true)
+[ "${probe_count:-0}" -gt 0 ] || fail "no unifier probes in $ucorpus"
+say "unifier probes in corpus/unify/" "$probe_count"
+say "  distinct unify.gleam functions pinned by a probe" "$pin_list of $unify_cited unify definitions cited in the mirror"
+say "  distinct unifier arms exercised" "$arm_list"

@@ -27,6 +27,7 @@ import eyg/analysis/class_/elaborate as e
 import eyg/analysis/inference/levels_j/contextual as j
 import eyg/analysis/type_/binding
 import eyg/analysis/type_/binding/error
+import eyg/analysis/type_/binding/unify
 import eyg/analysis/type_/isomorphic as t
 import eyg/ir/tree as ir
 import eyg/parser
@@ -327,6 +328,354 @@ pub fn cases() -> List(Case) {
       classes: [monoid()],
       cid_types: [],
       externals: [],
+    ),
+  ]
+}
+
+// ---------------------------------------------------------- the unifier probes
+//
+// `type_/binding/unify.gleam` is mirrored in `formal/lean/Theorems.lean` as `step`,
+// `doUnifyF`, `occursF`, `rewriteRowF` and `rewriteEffectF`. The class corpus reaches the
+// unifier only through the whole pass, so nothing in it says which arm of the worklist
+// loop ran on which input. Each probe calls `unify_with_bindings` directly with a pair of
+// types and a store, and prints one line:
+//
+//   UNI <id> lvl <level> store <store entries> t1 <type> t2 <type> res <outcome>
+//
+// `formal/lean/Driver.lean` reads the same inputs from
+// `formal/lean/corpus/unify/<id>.txt` and prints the mirror's answer for them; the gate
+// compares the two lines, re-derives each probe's recorded expectation, and checks the
+// fixture on disk is the record this harness just generated. As with the class corpus this
+// is agreement between two implementations over these inputs, not a theorem that the Lean
+// definitions are the Gleam functions.
+//
+// A probe whose store does not hold an entry for a variable it mentions is deliberately
+// left out: `do_occurs_and_levels`, `rewrite_row` and `resolve` panic there in Gleam
+// (`let assert Ok(binding) = dict.get(bindings, i)`), so the mirror's written-out default
+// for that case (obligation 6) cannot be pinned by running both sides. The `pins` field
+// names the Gleam function each probe is about.
+pub type Probe {
+  Probe(
+    id: String,
+    pins: String,
+    arm: String,
+    expect: String,
+    fuel: Int,
+    level: Int,
+    t1: binding.Mono,
+    t2: binding.Mono,
+    store: dict.Dict(Int, binding.Binding),
+  )
+}
+
+fn var(index: Int) -> binding.Mono {
+  t.Var(index)
+}
+
+fn fun(
+  arg: binding.Mono,
+  effect_: binding.Mono,
+  result_: binding.Mono,
+) -> binding.Mono {
+  t.Fun(arg, effect_, result_)
+}
+
+fn row(label: String, field: binding.Mono, rest: binding.Mono) -> binding.Mono {
+  t.RowExtend(label, field, rest)
+}
+
+fn effect(
+  label: String,
+  eff: #(binding.Mono, binding.Mono),
+  rest: binding.Mono,
+) -> binding.Mono {
+  t.EffectExtend(label, eff, rest)
+}
+
+fn entries(
+  list: List(#(Int, binding.Binding)),
+) -> dict.Dict(Int, binding.Binding) {
+  list.fold(list, dict.new(), fn(table, entry) {
+    dict.insert(table, entry.0, entry.1)
+  })
+}
+
+pub fn probes() -> List(Probe) {
+  [
+    Probe(
+      id: "unify-identical-variable",
+      pins: "unify.gleam#do_unify",
+      arm: "identical-variable",
+      expect: "ok",
+      fuel: 500,
+      level: 1,
+      t1: var(0),
+      t2: var(0),
+      store: entries([]),
+    ),
+    Probe(
+      id: "unify-bind-unbound-variable",
+      pins: "unify.gleam#do_unify",
+      arm: "bind-an-unbound-variable",
+      expect: "ok",
+      fuel: 500,
+      level: 1,
+      t1: var(0),
+      t2: t.Integer,
+      store: entries([#(0, binding.Unbound(1))]),
+    ),
+    Probe(
+      id: "unify-two-unbound-variables",
+      pins: "unify.gleam#do_unify",
+      arm: "bind-two-unbound-variables",
+      expect: "ok",
+      fuel: 500,
+      level: 1,
+      t1: var(0),
+      t2: var(1),
+      store: entries([#(0, binding.Unbound(1)), #(1, binding.Unbound(3))]),
+    ),
+    Probe(
+      id: "unify-unwrap-bound-both-sides",
+      pins: "unify.gleam#do_unify",
+      arm: "unwrap-a-bound-variable-on-both-sides",
+      expect: "ok",
+      fuel: 500,
+      level: 1,
+      t1: var(0),
+      t2: var(1),
+      store: entries([
+        #(0, binding.Bound(t.Integer)),
+        #(1, binding.Bound(t.Integer)),
+      ]),
+    ),
+    Probe(
+      id: "unify-occurs-clamps-level",
+      pins: "unify.gleam#do_occurs_and_levels",
+      arm: "occurs-check-clamps-a-younger-level",
+      expect: "ok",
+      fuel: 500,
+      level: 1,
+      t1: var(0),
+      t2: fun(var(1), t.Empty, var(1)),
+      store: entries([#(0, binding.Unbound(1)), #(1, binding.Unbound(5))]),
+    ),
+    Probe(
+      id: "unify-occurs-recursive",
+      pins: "unify.gleam#do_occurs_and_levels",
+      arm: "occurs-check-reports-a-recursive-type",
+      expect: "recursive",
+      fuel: 500,
+      level: 1,
+      t1: var(0),
+      t2: fun(var(0), t.Empty, t.Integer),
+      store: entries([#(0, binding.Unbound(1))]),
+    ),
+    Probe(
+      id: "unify-occurs-follows-a-bound-variable",
+      pins: "unify.gleam#do_occurs_and_levels",
+      arm: "occurs-check-follows-a-bound-variable",
+      expect: "recursive",
+      fuel: 500,
+      level: 1,
+      t1: var(0),
+      t2: t.List(var(1)),
+      store: entries([
+        #(0, binding.Unbound(1)),
+        #(1, binding.Bound(t.List(var(0)))),
+      ]),
+    ),
+    Probe(
+      id: "unify-arrow-components",
+      pins: "unify.gleam#do_unify",
+      arm: "unify-a-function-componentwise",
+      expect: "ok",
+      fuel: 500,
+      level: 2,
+      t1: fun(t.Integer, t.Empty, t.Integer),
+      t2: fun(var(0), var(1), var(2)),
+      store: entries([
+        #(0, binding.Unbound(2)),
+        #(1, binding.Unbound(2)),
+        #(2, binding.Unbound(2)),
+      ]),
+    ),
+    Probe(
+      id: "unify-list-element",
+      pins: "unify.gleam#do_unify",
+      arm: "unify-a-list-element",
+      expect: "ok",
+      fuel: 500,
+      level: 1,
+      t1: t.List(t.Integer),
+      t2: t.List(var(0)),
+      store: entries([#(0, binding.Unbound(1))]),
+    ),
+    Probe(
+      id: "unify-promise-never",
+      pins: "unify.gleam#do_unify",
+      arm: "unify-a-promise-and-never",
+      expect: "ok",
+      fuel: 500,
+      level: 1,
+      t1: t.Promise(t.Never),
+      t2: t.Promise(var(0)),
+      store: entries([#(0, binding.Unbound(1))]),
+    ),
+    Probe(
+      id: "unify-leaf-mismatch",
+      pins: "unify.gleam#do_unify",
+      arm: "report-a-mismatch-of-two-leaves",
+      expect: "mismatch",
+      fuel: 500,
+      level: 1,
+      t1: t.Integer,
+      t2: t.String,
+      store: entries([]),
+    ),
+    Probe(
+      id: "unify-row-order-reordered",
+      pins: "unify.gleam#rewrite_row",
+      arm: "row-rewrite-skips-earlier-fields",
+      expect: "ok",
+      fuel: 500,
+      level: 1,
+      t1: row("a", t.Integer, row("b", t.String, t.Empty)),
+      t2: row("b", t.String, row("a", t.Integer, t.Empty)),
+      store: entries([]),
+    ),
+    Probe(
+      id: "unify-row-tails-must-line-up",
+      pins: "unify.gleam#rewrite_row",
+      arm: "row-rewrite-aligns-the-two-tails",
+      expect: "missing_row",
+      fuel: 500,
+      level: 1,
+      t1: row("a", t.Integer, t.Empty),
+      t2: row("b", t.String, row("a", t.Integer, t.Empty)),
+      store: entries([]),
+    ),
+    Probe(
+      id: "unify-row-missing-on-empty",
+      pins: "unify.gleam#rewrite_row",
+      arm: "row-rewrite-reports-a-missing-field",
+      expect: "missing_row",
+      fuel: 500,
+      level: 1,
+      t1: row("a", t.Integer, t.Empty),
+      t2: t.Empty,
+      store: entries([]),
+    ),
+    Probe(
+      id: "unify-row-tail-extends-a-variable",
+      pins: "unify.gleam#rewrite_row",
+      arm: "row-rewrite-extends-an-unbound-row-tail",
+      expect: "missing_row",
+      fuel: 500,
+      level: 1,
+      t1: row("a", t.Integer, row("c", t.String, t.Empty)),
+      t2: row("b", t.String, var(0)),
+      store: entries([#(0, binding.Unbound(3))]),
+    ),
+    Probe(
+      id: "unify-row-same-tail",
+      pins: "unify.gleam#rewrite_row",
+      arm: "row-rewrite-same-tail-guard",
+      expect: "same_tail",
+      fuel: 500,
+      level: 1,
+      t1: row("a", t.Integer, var(0)),
+      t2: row("b", t.String, var(0)),
+      store: entries([#(0, binding.Unbound(1))]),
+    ),
+    Probe(
+      id: "unify-row-through-a-bound-variable",
+      pins: "unify.gleam#rewrite_row",
+      arm: "row-rewrite-follows-an-already-bound-variable",
+      expect: "missing_row",
+      fuel: 500,
+      level: 1,
+      t1: row("a", t.Integer, t.Empty),
+      t2: var(0),
+      store: entries([#(0, binding.Bound(row("b", t.String, t.Empty)))]),
+    ),
+    Probe(
+      id: "unify-union-rows-in-order",
+      pins: "unify.gleam#do_unify",
+      arm: "unify-two-union-rows-in-order",
+      expect: "ok",
+      fuel: 500,
+      level: 1,
+      t1: t.Union(row("a", t.Integer, row("b", t.String, t.Empty))),
+      t2: t.Union(row("a", var(0), row("b", t.String, t.Empty))),
+      store: entries([#(0, binding.Unbound(1))]),
+    ),
+    Probe(
+      id: "unify-union-row-order-matters",
+      pins: "unify.gleam#rewrite_row",
+      arm: "row-rewrite-is-order-sensitive",
+      expect: "missing_row",
+      fuel: 500,
+      level: 1,
+      t1: t.Union(row("a", t.Integer, t.Empty)),
+      t2: t.Union(row("b", t.String, t.Empty)),
+      store: entries([]),
+    ),
+    Probe(
+      id: "unify-effect-order-reordered",
+      pins: "unify.gleam#rewrite_effect",
+      arm: "effect-rewrite-skips-earlier-effects",
+      expect: "ok",
+      fuel: 500,
+      level: 1,
+      t1: effect(
+        "io",
+        #(fun(t.Integer, t.Empty, t.Integer), t.Empty),
+        effect("sleep", #(fun(t.Empty, t.Empty, t.Empty), t.Empty), t.Empty),
+      ),
+      t2: effect(
+        "sleep",
+        #(fun(t.Empty, t.Empty, t.Empty), t.Empty),
+        effect("io", #(fun(t.Integer, t.Empty, t.Integer), t.Empty), t.Empty),
+      ),
+      store: entries([]),
+    ),
+    Probe(
+      id: "unify-effect-tails-must-line-up",
+      pins: "unify.gleam#rewrite_effect",
+      arm: "effect-rewrite-aligns-the-two-tails",
+      expect: "missing_row",
+      fuel: 500,
+      level: 1,
+      t1: effect("fetch", #(fun(t.String, t.Empty, t.String), t.Empty), t.Empty),
+      t2: effect(
+        "sleep",
+        #(fun(t.Empty, t.Empty, t.Empty), t.Empty),
+        effect("fetch", #(fun(t.String, t.Empty, t.String), t.Empty), t.Empty),
+      ),
+      store: entries([]),
+    ),
+    Probe(
+      id: "unify-effect-tail-extends-a-variable",
+      pins: "unify.gleam#rewrite_effect",
+      arm: "effect-rewrite-extends-an-unbound-row-tail",
+      expect: "missing_row",
+      fuel: 500,
+      level: 1,
+      t1: effect("io", #(fun(t.Integer, t.Empty, t.Integer), t.Empty), t.Empty),
+      t2: effect("sleep", #(fun(t.Empty, t.Empty, t.Empty), t.Empty), var(0)),
+      store: entries([#(0, binding.Unbound(4))]),
+    ),
+    Probe(
+      id: "unify-effect-same-tail",
+      pins: "unify.gleam#unify_with_bindings",
+      arm: "effect-rewrite-same-tail-re-resolves-the-report",
+      expect: "mismatch",
+      fuel: 500,
+      level: 1,
+      t1: effect("io", #(fun(t.Integer, t.Empty, t.Integer), t.Empty), var(0)),
+      t2: effect("sleep", #(fun(t.Empty, t.Empty, t.Empty), t.Empty), var(0)),
+      store: entries([#(0, binding.Unbound(1))]),
     ),
   ]
 }
@@ -839,16 +1188,108 @@ pub fn record(one: Run) -> List(String) {
   )
 }
 
-/// Print one line per case, plus the fixture records `check_corpus.sh` compares against the
-/// files in `formal/lean/corpus/`. The records are printed in the same run, so the gate that
-/// checks them needs no second compile.
+/// The store as canonical text, sorted by index so the two sides print the same order: a
+/// Gleam `Dict` has no iteration order, and the mirror's association list is built by
+/// `filter`-then-append. Same rule as the `binding` lines of a class fixture.
+fn store_text(store: dict.Dict(Int, binding.Binding)) -> String {
+  store
+  |> dict.to_list
+  |> list.sort(fn(left, right) { int.compare(left.0, right.0) })
+  |> list.map(fn(entry) {
+    "binding " <> int.to_string(entry.0) <> " " <> binding_text(entry.1)
+  })
+  |> string.join(" ")
+}
+
+fn unify_result_text(
+  result: Result(
+    dict.Dict(Int, binding.Binding),
+    #(error.Reason, dict.Dict(Int, binding.Binding)),
+  ),
+) -> String {
+  case result {
+    Ok(store) -> "(ok " <> store_text(store) <> ")"
+    Error(#(reason, store)) ->
+      "(error " <> reason_text(reason) <> " " <> store_text(store) <> ")"
+  }
+}
+
+/// The probe's outcome reduced to the word its fixture records as `expect`: `ok`, or the
+/// reason the worklist reported. `probe_reports_match_their_expectations_test` asserts it.
+pub fn probe_actual(probe: Probe) -> String {
+  case unify.unify_with_bindings(probe.t1, probe.t2, probe.level, probe.store) {
+    Ok(_) -> "ok"
+    Error(#(reason, _)) ->
+      case reason {
+        error.Recursive -> "recursive"
+        error.MissingRow(_label) -> "missing_row"
+        error.SameTail(_expected, _given) -> "same_tail"
+        error.TypeMismatch(_expected, _given) -> "mismatch"
+        _ -> "UNSUPPORTED"
+      }
+  }
+}
+
+pub fn probe_line(probe: Probe) -> String {
+  "UNI "
+  <> probe.id
+  <> " lvl "
+  <> int.to_string(probe.level)
+  <> " store "
+  <> store_text(probe.store)
+  <> " t1 "
+  <> mono(probe.t1)
+  <> " t2 "
+  <> mono(probe.t2)
+  <> " res "
+  <> unify_result_text(unify.unify_with_bindings(
+    probe.t1,
+    probe.t2,
+    probe.level,
+    probe.store,
+  ))
+}
+
+/// The fixture the Lean driver reads for one probe. `fuel` is the mirror's unifier bound
+/// (obligation 3); the Gleam unifier has none, so a probe is only meaningful while the bound
+/// is far above the worklist the probe actually runs.
+pub fn probe_record(probe: Probe) -> List(String) {
+  list.append(
+    [
+      "id " <> probe.id,
+      "pins " <> probe.pins,
+      "arm " <> probe.arm,
+      "expect " <> probe.expect,
+      "fuel " <> int.to_string(probe.fuel),
+      "level " <> int.to_string(probe.level),
+      "probe " <> mono(probe.t1) <> " " <> mono(probe.t2),
+    ],
+    probe.store
+      |> dict.to_list
+      |> list.sort(fn(left, right) { int.compare(left.0, right.0) })
+      |> list.map(fn(entry) {
+        "binding " <> int.to_string(entry.0) <> " " <> binding_text(entry.1)
+      }),
+  )
+}
+
+/// Print one line per case, one line per unifier probe, and the fixture records
+/// `check_corpus.sh` compares against the files under `formal/lean/corpus/`. The records are
+/// printed in the same run, so the gate that checks them needs no second compile.
 pub fn main() {
   let runs = list.map(cases(), run)
   list.each(runs, fn(one) { io.println(table(one)) })
+  list.each(probes(), fn(probe) { io.println(probe_line(probe)) })
   io.println("BEGIN FIXTURES")
   list.each(runs, fn(one) {
     io.println("BEGIN FIXTURE " <> one.spec.id)
     list.each(record(one), io.println)
     io.println("END FIXTURE " <> one.spec.id)
+  })
+  io.println("BEGIN UNIFY FIXTURES")
+  list.each(probes(), fn(probe) {
+    io.println("BEGIN UNIFY FIXTURE " <> probe.id)
+    list.each(probe_record(probe), io.println)
+    io.println("END UNIFY FIXTURE " <> probe.id)
   })
 }

@@ -1,0 +1,7 @@
+id unify-union-row-order-matters
+pins unify.gleam#rewrite_row
+arm row-rewrite-is-order-sensitive
+expect missing_row
+fuel 500
+level 1
+probe (uni (field a int empty)) (uni (field b string empty))

@@ -1,0 +1,7 @@
+id unify-identical-variable
+pins unify.gleam#do_unify
+arm identical-variable
+expect ok
+fuel 500
+level 1
+probe (v 0) (v 0)

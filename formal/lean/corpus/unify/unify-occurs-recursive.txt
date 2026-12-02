@@ -1,0 +1,8 @@
+id unify-occurs-recursive
+pins unify.gleam#do_occurs_and_levels
+arm occurs-check-reports-a-recursive-type
+expect recursive
+fuel 500
+level 1
+probe (v 0) (-> (v 0) empty int)
+binding 0 (unbound 1)

@@ -1,0 +1,8 @@
+id unify-row-same-tail
+pins unify.gleam#rewrite_row
+arm row-rewrite-same-tail-guard
+expect same_tail
+fuel 500
+level 1
+probe (field a int (v 0)) (field b string (v 0))
+binding 0 (unbound 1)

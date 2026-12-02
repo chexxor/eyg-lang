@@ -153,18 +153,20 @@ if [ -n "$badguide" ]; then
 fi
 guide_cites=$(for f in $docs; do fold "$f"; done | grep -ohE 'class_dictionaries\.md:[0-9]+' | grep -c . || true)
 
-# the corpus gate's two output lines, quoted by the reader documents, must be what the gate
+# the corpus gate's summary lines, quoted by the reader documents, must be what the gate
 # actually prints right now. A fixture added or removed changes the count, and the page must change
-# with it.
+# with it. Every line the gate prints that states a number is checked, so a probe added to either
+# half of the corpus cannot be quietly dropped from the prose.
 corpus_out=$(sh formal/lean/check_corpus.sh) || { echo "STALE: the corpus gate does not pass, so nothing it quotes can be confirmed"; exit 1; }
-corpus_kinds=$(printf '%s\n' "$corpus_out" | grep -m1 '^report kinds covered by the corpus: ')
-corpus_ok=$(printf '%s\n' "$corpus_out" | grep -m1 '^OK corpus: ')
+corpus_lines=$(printf '%s\n' "$corpus_out" | grep -E '^(report kinds covered by the corpus: |idempotence: |OK corpus: |unifier functions pinned by the probes: |unifier arms exercised by the probes: |OK unifier: )')
 badcorpus=$( {
-  [ -n "$corpus_kinds" ] || echo "check_corpus.sh prints no report-kind line"
-  [ -n "$corpus_ok" ] || echo "check_corpus.sh prints no OK corpus line"
+  [ -n "$corpus_lines" ] || echo "check_corpus.sh prints no summary line"
   for f in guides/understanding_the_formal_proof.md formal/README.md; do
-    grep -qF "$corpus_kinds" "$f" || echo "$f does not quote the corpus report-kind line the gate prints"
-    grep -qF "$corpus_ok" "$f" || echo "$f does not quote the corpus agreement line the gate prints"
+    while IFS= read -r line; do
+      grep -qF "$line" "$f" || echo "$f does not quote the line the corpus gate prints: $line"
+    done <<EOF
+$corpus_lines
+EOF
   done
 } )
 if [ -n "$badcorpus" ]; then
@@ -314,12 +316,13 @@ if [ -n "$badaudit" ]; then
   exit 1
 fi
 
+corpus_count=$(printf '%s\n' "$corpus_lines" | grep -c .)
 checked=$(printf '%s\n' "$pairs" | grep -c .)
 if [ -n "$bad" ]; then
   printf '%s\n' "$bad"
   echo "STALE: $(printf '%s\n' "$bad" | grep -c .) of $checked name citations point at the wrong line"
   exit 1
 fi
-ok_line="OK citations: $checked name citations checked, 0 stale, $live_lines lines / $live_theorems theorems quoted by the notes and confirmed, $pointer_count gate-script pointers landing on their @gate line, $guide_cites guide line citations anchored to a named section header, $census_lines coverage-boundary lines quoted verbatim by both reader documents, 2 corpus output lines quoted verbatim by both reader documents, 1 audit-trail line quoted verbatim by formal/README.md"
+ok_line="OK citations: $checked name citations checked, 0 stale, $live_lines lines / $live_theorems theorems quoted by the notes and confirmed, $pointer_count gate-script pointers landing on their @gate line, $guide_cites guide line citations anchored to a named section header, $census_lines coverage-boundary lines quoted verbatim by both reader documents, $corpus_count corpus output lines quoted verbatim by both reader documents, 1 audit-trail line quoted verbatim by formal/README.md"
 grep -qF "$ok_line" formal/README.md || { echo "formal/README.md quotes a result of this gate that is not the current one"; exit 1; }
 echo "$ok_line"

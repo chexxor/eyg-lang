@@ -1,0 +1,9 @@
+id unify-unwrap-bound-both-sides
+pins unify.gleam#do_unify
+arm unwrap-a-bound-variable-on-both-sides
+expect ok
+fuel 500
+level 1
+probe (v 0) (v 1)
+binding 0 (bound int)
+binding 1 (bound int)

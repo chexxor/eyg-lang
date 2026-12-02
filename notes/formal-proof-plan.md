@@ -1,6 +1,6 @@
 ---
 name: formal-proof-plan
-description: The Lean 4 plan for machine-checking the metatheory of notes/metatheory-class-dictionaries.md, now paired with what was actually installed and proved — the candidate provers measured on this host, the chosen tool and why, the toolchain install under ~/.local and the measured glibc verdict, formal/lean/Theorems.lean (3669 lines, 123 theorems, one #print axioms each, 0 sorry/axiom/variable/native_decide/trust, 0 printed axiom set naming the unproved-goal marker), what that file does NOT check, and the gate that re-measures all of it (sh formal/lean/check.sh).
+description: The Lean 4 plan for machine-checking the metatheory of notes/metatheory-class-dictionaries.md, now paired with what was actually installed and proved — the candidate provers measured on this host, the chosen tool and why, the toolchain install under ~/.local and the measured glibc verdict, formal/lean/Theorems.lean (3674 lines, 123 theorems, one #print axioms each, 0 sorry/axiom/variable/native_decide/trust, 0 printed axiom set naming the unproved-goal marker), what that file does NOT check, and the gate that re-measures all of it (sh formal/lean/check.sh).
 date: 2026-11-24
 ---
 
@@ -548,8 +548,8 @@ named in the section above. The blocks now count 16 + 13 + 0 + 11 + 4 + 8 + 4 + 
 can be theorems about a function that is not the sequent system).
 
 *Proved:* **now proved.** The inductive relations below exist and the three bridges are
-in the file: `candidates_already_unique :1681, `choose_iff_select :1693,
-`elab_iff :1784. The observable half that was proved first is still there and still
+in the file: `candidates_already_unique`:1686, `choose_iff_select`:1698,
+`elab_iff`:1789. The observable half that was proved first is still there and still
 load-bearing:
 of the same claim, by `t0_allCandidates_names` / `t0_candidate_names` (every
 candidate carries one of the two names the rules name), `t0_allCandidates_origin` /
@@ -822,22 +822,22 @@ for n in choose_iff_select elab_iff candidates_already_unique unify_needs_no_fue
          coherence_of_scope reported_or_rewritten; do grep -c "$n" Theorems.lean; done   # 2 5 2 1 0 0 0 0 0 — nine names, nine numbers
 ```
 
-1. **The sequent relations now exist.** `WellFormed `:1504`, `Pin `:1515`, `Index`
-   `:1528`, `Fits `:1547`, `Select `:1559`, `Elab `:1575`, one constructor per rule in
+1. **The sequent relations now exist.** `WellFormed `:1509`, `Pin `:1520`, `Index`:
+   `:1533`, `Fits `:1552`, `Select `:1564`, `Elab `:1580`, one constructor per rule in
    `notes/metatheory-class-dictionaries.md`, each cited with a
    `Rules notes/metatheory-class-dictionaries.md:NNN (RuleName)` line that the gate
    re-derives. The three bridges that make theorem 0 non-vacuous are proved:
-   `candidates_already_unique :1681, `choose_iff_select :1693, `elab_iff :1784,
-   with `wellFormed_iff `:1599`, `pin_iff :1621, `fits_iff :1634 and
-   `index_iff_candidates :1661 as the supporting equivalences — six `↔`, one per relation. What is still open is the *reach* of the relations:
+   `candidates_already_unique`:1686, `choose_iff_select`:1698, `elab_iff`:1789,
+   with `wellFormed_iff `:1604`, `pin_iff`:1626, `fits_iff`:1639 and
+   `index_iff_candidates`:1666 as the supporting equivalences — six `↔`, one per relation. What is still open is the *reach* of the relations:
    that every well-typed hole has a derivation needs the base inference pass (obligation
    9), and `unify_needs_no_fuel` is still unproved. `fuel` and `level` are explicit
    arguments of `Pin`, `Fits` and `Select` precisely so a derivation can be indexed by the
    run that produced it.
-2. **The guide's two programs are Lean literals.** `guide_program1_selects_monoid_int :1980 and
-   `guide_program2_selects_published_monoid_int :2006 are `rfl` on closed
-   `Expr` values, and `guide_program1_is_an_elab_derivation :2013 /
-   `guide_program2_is_an_elab_derivation :2023 turn each run into an `Elab` derivation
+2. **The guide's two programs are Lean literals.** `guide_program1_selects_monoid_int`:1985 and
+   `guide_program2_selects_published_monoid_int`:2011 are `rfl` on closed
+   `Expr` values, and `guide_program1_is_an_elab_derivation`:2018 /
+   `guide_program2_is_an_elab_derivation`:2028 turn each run into an `Elab` derivation
    through `elab_iff`. `Guide.lean` as a separate file was never created; the literals live
    in `Theorems.lean` so the audit block stays one file.
 3. **`unify_needs_no_fuel` was not proved**, and no fuel bound sufficient for every
@@ -968,16 +968,27 @@ against 6; `packages/gleam_parser` 1432 lines, 0 mirrored; `contextual.gleam` 72
 the two reader documents, all re-derived from what is on disk.
 
 The fourth territory is a test, not a count. `check_corpus.sh` runs the shipped Gleam pass and the
-Lean mirror over the same 17 fixtures in `formal/lean/corpus/` and compares the tables line for
-line; `Driver.lean` is the mirror half (definitions and IO only — `check.sh` asserts it declares 0
-theorems). It is deliberately *not* invoked by `check.sh`: it needs a Gleam toolchain as well as
-Lean, and the world-model claim that checks this file has a 20 s budget, so the corpus gate runs as
-its own command. Measured 2026-11-27:
+Lean mirror over the same 17 fixtures in `formal/lean/corpus/` and the same 23 unifier probes in
+`formal/lean/corpus/unify/`, and compares the tables line for line; `Driver.lean` is the mirror half
+(definitions and IO only — `check.sh` asserts it declares 0 theorems). It is deliberately *not*
+invoked by `check.sh`: it needs a Gleam toolchain as well as Lean, and the world-model claim that
+checks this file has a 20 s budget, so the corpus gate runs as its own command. Measured 2026-12-02:
 
 ```text
 report kinds covered by the corpus: ambiguous,class_ill_formed,class_mismatch,missing,not_a_member,ok,undetermined,unresolved
+idempotence: 6 cases re-elaborated, 6 fixed points, 0 differing
 OK corpus: 17 cases, 17 agree, 0 differ
+unifier functions pinned by the probes: unify.gleam#do_occurs_and_levels,unify.gleam#do_unify,unify.gleam#rewrite_effect,unify.gleam#rewrite_row,unify.gleam#unify_with_bindings
+unifier arms exercised by the probes: bind-an-unbound-variable,bind-two-unbound-variables,effect-rewrite-aligns-the-two-tails,effect-rewrite-extends-an-unbound-row-tail,effect-rewrite-same-tail-re-resolves-the-report,effect-rewrite-skips-earlier-effects,identical-variable,occurs-check-clamps-a-younger-level,occurs-check-follows-a-bound-variable,occurs-check-reports-a-recursive-type,report-a-mismatch-of-two-leaves,row-rewrite-aligns-the-two-tails,row-rewrite-extends-an-unbound-row-tail,row-rewrite-follows-an-already-bound-variable,row-rewrite-is-order-sensitive,row-rewrite-reports-a-missing-field,row-rewrite-same-tail-guard,row-rewrite-skips-earlier-fields,unify-a-function-componentwise,unify-a-list-element,unify-a-promise-and-never,unify-two-union-rows-in-order,unwrap-a-bound-variable-on-both-sides
+OK unifier: 23 probes, 23 agree, 0 differ
 ```
+
+The probes exist because the 17 fixtures reach `unify` only as a black box. Each probe is a pair of
+types plus a binding store, handed to the shipped `unify.gleam#unify_with_bindings` on one side and
+the mirror's `unifyWithBindingsF` on the other. That is how the mirror's first unifier bug surfaced:
+`rewriteEffectF` rebuilt a position from the effect the search returned rather than the effect
+standing at that position, and only a direct probe of the unifier exposed it. No theorem mentions
+`rewriteEffectF`, so no proof had to change — which is exactly what the corpus is for.
 
 The decision behind that layout: agreement between two implementations on 17 inputs is the strongest
 thing available for a correspondence that cannot be machine-checked, and it is still not a proof. It
@@ -1025,6 +1036,9 @@ packages/gleam_parser (files, lines)       6 1432
 packages/gleam_analysis (files, lines)     8 2641
   of those, mirrored by this file          6
 inference/levels_j/contextual.gleam, report side mirrored, do_infer not (obligation 9) 14 of 50 definitions cited here, 722 lines
+unifier probes in corpus/unify/            23
+  distinct unify.gleam functions pinned by a probe 5 of 6 unify definitions cited in the mirror
+  distinct unifier arms exercised          23
 grep -c 'Rules notes/metatheory-class-dictionaries.md:' Theorems.lean 6
 rule citation line numbers re-derived against the live note 88,104,120,124,129,153,160,171,187
 rules named by a citation (WellFormed Pin Index Specificity Select Fits Elab) 7

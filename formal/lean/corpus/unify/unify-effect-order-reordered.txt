@@ -1,0 +1,7 @@
+id unify-effect-order-reordered
+pins unify.gleam#rewrite_effect
+arm effect-rewrite-skips-earlier-effects
+expect ok
+fuel 500
+level 1
+probe (effect io (-> int empty int) empty (effect sleep (-> empty empty empty) empty empty)) (effect sleep (-> empty empty empty) empty (effect io (-> int empty int) empty empty))

@@ -1,0 +1,9 @@
+id unify-two-unbound-variables
+pins unify.gleam#do_unify
+arm bind-two-unbound-variables
+expect ok
+fuel 500
+level 1
+probe (v 0) (v 1)
+binding 0 (unbound 1)
+binding 1 (unbound 3)

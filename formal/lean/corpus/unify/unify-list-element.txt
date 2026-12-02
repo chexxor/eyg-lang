@@ -1,0 +1,8 @@
+id unify-list-element
+pins unify.gleam#do_unify
+arm unify-a-list-element
+expect ok
+fuel 500
+level 1
+probe (list int) (list (v 0))
+binding 0 (unbound 1)
