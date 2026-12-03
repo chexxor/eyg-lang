@@ -38,15 +38,18 @@ the command that re-checks each one. Task state and session narrative do not bel
 | ADR-000-world-model | ## Context Sessions start in this repository with no memory of the last one. | human | 2026-12-03 |
 | ADR-001-ir-as-the-stable-interface | ## Context EYG has no surface syntax. | human | 2026-12-03 |
 | capability-records | Proposal under consideration: should an EYG program name the effects it needs as a *record value*, the way early ... | delegate | 2026-12-03 |
+| hole-vs-unreadable | A milestone plan, not a change. | delegate | 2026-12-03 |
 | multiline-strings | ## Why Three facts, each from a command run while writing this page. | delegate | 2026-12-03 |
+| publish-check-gate | Proposal: run the analysis pass locally, before any network call, when publishing. | delegate | 2026-12-03 |
 | record-merge | Proposal: build one record from two, the second record's fields winning. | delegate | 2026-12-03 |
+| release-attestation | Proposal: record *what was checked* about a published module, next to the module, so a consumer does not have to re-run ... | delegate | 2026-12-03 |
 | surface-ir-bridge | **Claim, not proved:** no theorem in `formal/lean/Theorems.lean` connects EYG source text to the IR, and no theorem in ... | delegate | 2026-12-03 |
 | adding-a-backend | A backend reads `Node(Expression, meta)` and produces something that runs. | human | 2026-12-03 |
 | adding-an-ir-node | A new node is not a syntax change. | human | 2026-12-03 |
 
 ## Where to look for a claim
 
-- entities: 8 · invariants: 3 · decisions: 6 · runbooks: 2 · traps: 4
-- suspect right now: none
+- entities: 8 · invariants: 3 · decisions: 9 · runbooks: 2 · traps: 4
+- suspect right now: formal.corpus
 - re-check everything: `npm run world` · checks: `npm run world:lint` · regenerate this index: `npm run world:map`
 <!-- END GENERATED -->
