@@ -18,6 +18,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 | packages/ | Gleam source of the language, compiler, CLI, overlay, hub and website packages. |
 | spaces/ | Published Overlay spaces (spaces/oss) built on the packages here. |
 | spec/ | Language specification and the machine-readable IR and evaluation suites. |
+| spike/ | Throwaway measurement of what an EYG IR backend costs. Not shipped, not tested by entry.eyg. |
 
 ## Claim index
 
@@ -45,7 +46,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 
 ## Where to look for a claim
 
-- entities: 8 · invariants: 3 · decisions: 6 · runbooks: 2 · traps: 3
+- entities: 8 · invariants: 3 · decisions: 6 · runbooks: 2 · traps: 4
 - suspect right now: none
 - re-check everything: `npm run world` · checks: `npm run world:lint` · regenerate this index: `npm run world:map`
 <!-- END GENERATED -->

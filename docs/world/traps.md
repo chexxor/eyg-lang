@@ -15,3 +15,7 @@ tool calls to a wrong assumption.
 - 2026-11-21 — the BEAM half of the CONTRIBUTING gate cannot run on this host: no `erl`, `erlc`
   or `escript`, so use the container invocation given there. Never `,z`/`,Z` on a bind mount (it
   relabels the tree to `container_file_t`), never `-u 1000:1000` (rootless maps a subuid). verify: `test -z "$(command -v escript)" && podman images --format '{{.Repository}}:{{.Tag}}' | grep -qx 'docker.io/library/erlang:27-slim'`
+
+- 2026-12-03 — a slow `eyg run` is not the parser. Parsing an 88-line program is 99 ms and
+  inference of a 400-node program is ~2 ms; the ~1 s is the first *applied* hub reference, fetched
+  again every run because the cache is built per process. verify: `grep -q 'cache.empty()' packages/gleam_cli/src/eyg/cli/run.gleam && grep -q 'pub type Cache' packages/gleam_hub/src/eyg/hub/cache.gleam`
