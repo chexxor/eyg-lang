@@ -41,9 +41,9 @@ which is `parse` → `parse_with(code, origin, False)`
 Three consequences, in order of severity:
 
 1. **A module using `"""` cannot be published.** The lexer only accepts a triple-quote
-   block when `blocks` is true, so the upload path fails at parse. Read from the code;
-   the installed `eyg v0.1.0` does not have the feature at all, so this is not a
-   measurement.
+   block when `blocks` is true, so the upload path fails at parse. Measured on this
+   branch by running the CLI from the source (`gleam run -m eyg_cli` in
+   `packages/gleam_cli`): a triple-quote block fails to parse without the flag.
 2. **A module with a class hole cannot be published.** The pass never runs, so the hole
    stays an unbound identifier, and the hub's own gate reports `missing_variable` and
    answers `422 unsound` (`packages/hub/src/hub/modules/controller.gleam:78`).
@@ -116,25 +116,19 @@ half-hour fallback.
 
 ## Verification performed
 
-Run on 2026-12-03 from the repository root, branch `modula`, installed CLI `eyg v0.1.0`.
+Run on 2026-12-03 on branch `modula`. The class pass and the `"""` lexer are not in the
+released binary (`eyg v0.1.0`), so every command below ran the branch CLI:
+`gleam run --target javascript --runtime bun -m eyg_cli -- <args>` from
+`packages/gleam_cli`.
 
-```sh
-eyg parse -c 'let s = """
-  hello
-  """
-s'
-```
+| command | exit | result |
+| --- | --- | --- |
+| `parse -c` a program with a `"""` block | 1 | `error: unexpected ""` at position 23, "the expression is complete but there are leftover tokens" |
+| `parse --classes /tmp/empty_table.json -c` the same program | 0 | `{"0":"l","l":"s","t":{"0":"v","l":"s"},"v":{"0":"s","v":"hello"}}` |
+| `share --classes /tmp/empty_table.json -c` the same program | 1 | the same parse error - the flag is stripped by `take_classes` and dropped by `classes(parsed)` |
+| `publish testpkg /tmp/block.eyg --classes /tmp/empty_table.json` | 1 | `No signatories created...` - the flag is accepted with no complaint and never reaches the parse |
+| `sh formal/lean/check_corpus.sh` | 0 | `OK corpus: 17 cases, 17 agree, 0 differ`; `OK unifier: 23 probes, 23 agree, 0 differ`; `idempotence: 6 cases re-elaborated, 6 fixed points, 0 differing` |
 
-exits 1 with `error: unexpected '""' at position 23` — the expression is complete but
-there are leftover tokens. Without the flag the block is not a delimiter.
-
-```sh
-sh formal/lean/check_corpus.sh
-```
-
-exits 0 and prints `OK corpus: 17 cases, 17 agree, 0 differ`, `OK unifier: 23 probes, 23
-agree, 0 differ`, and the idempotence line quoted above.
-
-`--classes` reaching the lexer was read at `opt_in.gleam:37-39` and
-`source.gleam:70-76`; it could not be exercised through the installed binary, which
-predates the feature.
+The second row is the whole answer to the IR question in one line: the block became an
+ordinary `"0": "s"` node holding `"hello"`, with the layout rules applied before the
+value was built.
