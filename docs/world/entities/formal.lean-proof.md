@@ -3,7 +3,7 @@ id: formal.lean-proof
 type: entity
 owner: delegate
 status: current
-verified_at: 2026-12-02
+verified_at: 2026-12-03
 verify: 'T=$(grep -c "^theorem " formal/lean/Theorems.lean); C=$(grep -c "Mirrors " formal/lean/Theorems.lean); sh formal/lean/check.sh | tail -1 | grep -qx "OK formal/lean: $T theorems, $T #print axioms lines, $C citation lines, 0 sorry/axiom/variable/native_decide/trust, 0 sorryAx" && [ "$C" -ge 89 ] && grep -q "levels_j/contextual.gleam" formal/lean/Theorems.lean && grep -q "theorem elab_preservation_report" formal/lean/Theorems.lean && grep -q "theorem elab_recheck_fails_with_witness" formal/lean/Theorems.lean'
 confidence: high
 sources: [formal/lean/Theorems.lean, formal/lean/check.sh, formal/lean/check_audit.sh, formal/lean/census.sh, formal/lean/lean-toolchain, notes/formal-proof-plan.md]

@@ -61,10 +61,11 @@ steps)` is the example this page keeps returning to.
 And the sentence that orients everything below it, stated here so it is not buried in a
  table: **the pass is a function from IR to IR, and every theorem in
 [`formal/lean/Theorems.lean`](../formal/lean/Theorems.lean) is a statement about that
-function.** It is not a statement about running a program. The pass is reached from one CLI
-command, `eyg elaborate`, never from `eyg run`, `eyg eval` or `eyg check`, and the `eyg`
-binary installed on this host (`eyg --version` → `eyg v0.1.0`) has no `elaborate` subcommand
-at all.
+function.** It is not a statement about running a program. The pass is reached from the CLI
+only under one flag, `--classes <table>`: `eyg elaborate` always runs it, and `eyg run`,
+`eyg eval` and `eyg check` run it only when they are given a table, never without one. The
+`eyg` binary installed on this host (`eyg --version` → `eyg v0.1.0`) has neither the flag nor
+an `elaborate` subcommand, so on this host no command runs the pass at all.
 
 ## The layer map
 
@@ -82,21 +83,24 @@ An EYG program passes through these layers. The proof covers exactly one of them
 Two things the **yes** in column 5 does not mean. It means a Lean function mirrors that Gleam
 function and theorems about it are proved — not that the theorems run on programs you can run,
 and not that the mirror was checked against the Gleam code (it was not; that is obligation 1).
-And layer 4 is currently *not* on the path a program takes: the pass is not called by `eyg run`,
-`eyg eval` or `eyg check`. Both halves of that are spelled out immediately below.
+And layer 4 is currently *not* on the path a program takes unless the program is run with the
+opt-in flag: the pass is not called by `eyg run`, `eyg eval` or `eyg check` when no class
+table is given. Both halves of that are spelled out immediately below.
 
-The pass at layer 4 is reached from exactly one place in the whole source tree:
+The pass is called from exactly one place in the whole source tree:
 
 ```
 grep -rn 'elaborate\.elaborate' --include='*.gleam' packages/*/src | grep -v '/build/'
-# packages/gleam_cli/src/eyg/cli/elaborate.gleam:72:  case elaborate.elaborate(tree, classes, context, references, instances) {
+# packages/gleam_cli/src/eyg/cli/internal/opt_in.gleam:122:  system.Done(elaborate.elaborate(tree, classes, context, references, instances))
 ```
 
-which is the `eyg elaborate` command, and the command's own header says it plainly
-([`packages/gleam_cli/src/eyg/cli/elaborate.gleam:3`](../packages/gleam_cli/src/eyg/cli/elaborate.gleam)):
-"This is the only place the pass is reachable from the CLI." `eyg run`, `eyg eval` and `eyg
-check` never call it. So the proved layer is a pass that today sits *beside* the pipeline,
-not inside it.
+which is `opt_in.elaborate_tree`, the one function every command that runs the pass calls.
+`eyg elaborate` is the command whose whole job is the pass
+([`packages/gleam_cli/src/eyg/cli/elaborate.gleam:2`](../packages/gleam_cli/src/eyg/cli/elaborate.gleam)):
+"This is the command whose whole job is the pass. `run`, `eval`, `check`, `compile`, `parse`
+and `script` also run it, but only when the caller gives them a class table with `--classes`;
+without the flag they never touch it." So the proved layer is a pass that today sits *beside*
+the pipeline, entering it only under the flag.
 
 Which `eyg` you type matters, and the worked example below uses the second of these two:
 the binary installed on this host (`~/.local/bin/eyg`, `eyg --version` → `eyg v0.1.0`) has no
@@ -1140,9 +1144,9 @@ Two runs from
 [`guides/class_dictionaries.md`](../class_dictionaries.md) are written here as `Expr` values -
 the IR the pass actually consumes - together with the `FirstPass` data the base inference pass
 would have produced. The first is the fence under `Example 1: one call site, behaviour chosen
-by type` (`class_dictionaries.md:383`), the dictionary in scope. The second is not Example 2; it
+by type` (`class_dictionaries.md:389`), the dictionary in scope. The second is not Example 2; it
 is the published-instance run the same guide describes under `Instances the program does not
-have in scope` (`class_dictionaries.md:449`), where the
+have in scope` (`class_dictionaries.md:455`), where the
 table entry carries a `content` id instead of a label, so the rewritten hole becomes a
 `Reference` node rather than a variable.
 
@@ -1284,8 +1288,8 @@ an in-scope instance is just a binding.
 Two documents are prerequisites for this section, and neither is on the three-file reading path
 above: [`guides/class_dictionaries.md`](../class_dictionaries.md) for the class table as data and
 the two instance kinds (`Example 1: one call site, behaviour chosen by type` at
-`class_dictionaries.md:383`, `Instances the program does not have in scope` at
-`class_dictionaries.md:449`), and
+`class_dictionaries.md:389`, `Instances the program does not have in scope` at
+`class_dictionaries.md:455`), and
 [`class_/error.gleam`](../packages/gleam_analysis/src/eyg/analysis/class_/error.gleam) for the
 `Failure`/`Reason` vocabulary the reports below print.
 
@@ -1825,7 +1829,7 @@ wc -l < packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.g
 grep -cE '^  [A-Z][A-Za-z0-9_]*([({].*)?$' packages/gleam_analysis/src/eyg/analysis/type_/binding/error.gleam  # 15 constructors of error.Reason (the file has one pub type), vs 6 mirrored
 grep -c '^  | ' formal/lean/Theorems.lean                                  # 345 Lean constructor clauses, all inductives
 git hash-object packages/gleam_ir/src/eyg/ir/tree.gleam                    # 1fb9a7ad… — the sha the mirror must cite
-grep -rn 'elaborate\.elaborate' --include='*.gleam' packages/*/src | grep -v '/build/'   # one hit, cli/elaborate.gleam:72
+grep -rn 'elaborate\.elaborate' --include='*.gleam' packages/*/src | grep -v '/build/'   # one hit, cli/internal/opt_in.gleam:122
 ```
 
 Two figures on this page cannot be re-derived by grep. The axiom distribution in

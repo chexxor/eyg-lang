@@ -1,6 +1,10 @@
 //// Run the class-dictionary elaboration pass over a program and print what it did.
 ////
-//// This is the only place the pass is reachable from the CLI. It takes the class
+//// This is the command whose whole job is the pass. `run`, `eval`, `check`, `compile`,
+//// `parse` and `script` also run it, but only when the caller gives them a class table
+//// with `--classes <table>`; without the flag they never touch it. Everything that runs
+//// the pass goes through `eyg/cli/internal/opt_in.gleam`, so there is one implementation
+//// and one switch. It takes the class
 //// table as data (`eyg/cli/internal/class_table`) because the language has no
 //// surface syntax for declaring a class, and prints the rewritten program as the
 //// same IR JSON `eyg parse` prints, because that is the format the rewrite works

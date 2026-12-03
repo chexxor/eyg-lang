@@ -30,7 +30,7 @@ Projects in this repo introduce extra contraints, over regular programming langu
 - Write assertions and ordered effect expectations with [aok](./guides/writing_tests_with_aok.md).
 - File and import path resolution is explained in [`guides/file_resolution.md`](./guides/file_resolution.md).
 - To install from source see [`./guides/install_from_source.md`](./guides/install_from_source.md).
-- Class dictionaries (choosing a record by type) are described in [`guides/class_dictionaries.md`](./guides/class_dictionaries.md). Note that the `class monoid(a) { … }` spelling in that guide is documentation notation for a JSON class table: the parser has no `class` keyword, and only `eyg elaborate` runs the pass.
+- Class dictionaries (choosing a record by type) are described in [`guides/class_dictionaries.md`](./guides/class_dictionaries.md). Note that the `class monoid(a) { … }` spelling in that guide is documentation notation for a JSON class table: the parser has no `class` keyword, and the pass runs only when a class table is supplied.
 - The class pass and the `"""` string blocks are both opt-in, switched on by one flag, `--classes <table>` (`--classes -` reads the table from stdin). Neither `elaborate` nor that flag is in the released CLI: the binary you get from `https://eyg.run/install` lexes and parses exactly as it did before, so anything that uses them runs from this repository.
 - To understand the machine-checked proof of that pass, start with [`guides/understanding_the_formal_proof.md`](./guides/understanding_the_formal_proof.md); the entry point at the proof itself is [`formal/README.md`](./formal/README.md).
 

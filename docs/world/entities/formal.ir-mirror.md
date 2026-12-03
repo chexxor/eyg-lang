@@ -3,7 +3,7 @@ id: formal.ir-mirror
 type: entity
 owner: delegate
 status: current
-verified_at: 2026-12-02
+verified_at: 2026-12-03
 verify: 'B=$(git hash-object packages/gleam_ir/src/eyg/ir/tree.gleam); grep -q "blob $B)" formal/lean/Theorems.lean && grep -q "inductive Expr : Type" formal/lean/Theorems.lean && grep -q "inductive Ref : Type" formal/lean/Theorems.lean && [ "$(grep -cE "^theorem (nodes_eq_children|replaceNode_written|rewrite_shape|rewrite_nodes_length|rewrite_pos) " formal/lean/Theorems.lean)" = 5 ] && grep -q "pub type Expression" packages/gleam_ir/src/eyg/ir/tree.gleam && test -f spec/ir_suite.json'
 confidence: high
 sources: [packages/gleam_ir/src/eyg/ir/tree.gleam, formal/lean/Theorems.lean, spec/ir_suite.json, guides/understanding_the_formal_proof.md, notes/formal-proof-plan.md]

@@ -175,6 +175,92 @@ if [ -n "$badcorpus" ]; then
   exit 1
 fi
 
+# Which commands can reach the class pass, and whether the prose still says so. The pass is
+# reached through `opt_in.program`, so the set of commands that can run it is whatever calls
+# that function - it is not a sentence someone remembers. A page that still says "only
+# elaborate runs the pass" describes a branch that no longer exists, and that is precisely the
+# kind of sentence that invites a wrong reading of what the proof covers. Both directions are
+# checked: every command the source wires is named in the guide, and the stale claim is
+# refused wherever it appears.
+reach=$(grep -rl 'opt_in\.program' packages/gleam_cli/src/eyg/cli | sed 's#.*/##; s#\.gleam$##' | sort)
+badreach=$(mktemp)
+for c in $reach; do
+  grep -q "eyg $c" guides/class_dictionaries.md || echo "guides/class_dictionaries.md never names eyg $c, which calls opt_in.program" >> "$badreach"
+done
+for f in README.md guides/syntax.md guides/class_dictionaries.md guides/understanding_the_formal_proof.md; do
+  grep -q -- '--classes' "$f" || echo "$f does not name the --classes flag that gates the pass" >> "$badreach"
+  if grep -qE 'Nothing else calls the pass|Only .eyg elaborate. runs (that|the) pass|not wired to the pass|pass runs only under .eyg elaborate' "$f"; then
+    echo "$f claims the pass is reachable from elaborate alone, which the source contradicts" >> "$badreach"
+  fi
+done
+if [ -s "$badreach" ]; then
+  sort -u "$badreach"
+  echo "STALE: the prose about which commands run the class pass disagrees with the source"
+  rm -f "$badreach"
+  exit 1
+fi
+rm -f "$badreach"
+reach_count=$(printf '%s\n' "$reach" | grep -c .)
+
+# Gleam source lines quoted in the reader documents, of the shape
+#   # packages/.../file.gleam:122:  the text of line 122
+# That is a claim about one specific line of one specific file, and until now nothing read it.
+# The gate re-reads the file and compares, trimmed.
+quotes=$(for f in $docs; do fold "$f"; done | grep -E '^[[:space:]]*# *[A-Za-z0-9_/.-]+\.gleam:[0-9]+: ' || true)
+badquote=$(mktemp)
+quote_count=0
+while IFS= read -r q; do
+  [ -n "$q" ] || continue
+  body=$(printf '%s' "$q" | sed 's/^[[:space:]]*# //')
+  path=${body%%:*}
+  rest=${body#*:}
+  n=${rest%%:*}
+  text=${rest#*:}
+  quote_count=$((quote_count + 1))
+  if [ ! -f "$path" ]; then echo "$q names a file that is not in the tree" >> "$badquote"; continue; fi
+  actual=$(sed -n "${n}p" "$path")
+  a=$(printf '%s' "$actual" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+  b=$(printf '%s' "$text" | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')
+  [ "$a" = "$b" ] || echo "$path:$n is quoted as \"$b\" but the file reads \"$a\"" >> "$badquote"
+done <<EOF
+$quotes
+EOF
+if [ -s "$badquote" ]; then
+  sort -u "$badquote"
+  echo "STALE: a Gleam source line quoted in the reader documents is not the line the file has"
+  rm -f "$badquote"
+  exit 1
+fi
+rm -f "$badquote"
+
+# Bare citations into Gleam source, `path/file.gleam:NNN` or `:NNN-MMM`. They quote no text, so
+# the gate cannot check what the line says; it checks that the path resolves to exactly one
+# file in the tree and that the cited line is inside it.
+gitfiles=$(git ls-files 'packages/*/*.gleam')
+badpath=$(mktemp)
+path_count=0
+for c in $(for f in $docs; do fold "$f"; done | grep -ohE '[A-Za-z0-9_/.-]+\.gleam:[0-9]+(-[0-9]+)?' | sort -u); do
+  p=${c%:*}
+  spec=${c##*.gleam:}
+  file=$(printf '%s\n' "$gitfiles" | awk -v p="$p" '$0 == p || $0 ~ "/" p "$"' | head -1)
+  matches=$(printf '%s\n' "$gitfiles" | awk -v p="$p" '$0 == p || $0 ~ "/" p "$"' | grep -c .)
+  if [ "$matches" = "0" ]; then echo "$c names a Gleam file that is not in the tree" >> "$badpath"; continue; fi
+  if [ "$matches" -gt 1 ]; then echo "$c is ambiguous: $matches files match the cited path" >> "$badpath"; continue; fi
+  path_count=$((path_count + 1))
+  lines=$(wc -l < "$file")
+  first=${spec%%-*}; last=${spec##*-}
+  if [ "$first" -lt 1 ] || [ "$last" -gt "$lines" ]; then
+    echo "$c cites line $spec of $file, which has $lines lines" >> "$badpath"
+  fi
+done
+if [ -s "$badpath" ]; then
+  sort -u "$badpath"
+  echo "STALE: a citation into Gleam source points outside the file it names"
+  rm -f "$badpath"
+  exit 1
+fi
+rm -f "$badpath"
+
 # the coverage-boundary block the reader documents quote must be the live output of
 # formal/lean/census.sh, not a remembered copy of it. Both directions: a line the gate prints and
 # the page does not quote is a fact the reader never sees; a line the page quotes and the gate no
@@ -339,6 +425,6 @@ if [ -n "$bad" ]; then
   echo "STALE: $(printf '%s\n' "$bad" | grep -c .) of $checked name citations point at the wrong line"
   exit 1
 fi
-ok_line="OK citations: $checked name citations checked, 0 stale, $live_lines lines / $live_theorems theorems quoted by the notes and confirmed, $pointer_count gate-script pointers landing on their @gate line, $guide_cites guide line citations anchored to a named section header, $census_lines coverage-boundary lines quoted verbatim by both reader documents, $corpus_count corpus output lines quoted verbatim by both reader documents, 1 audit-trail line quoted verbatim by formal/README.md"
+ok_line="OK citations: $checked name citations checked, 0 stale, $live_lines lines / $live_theorems theorems quoted by the notes and confirmed, $pointer_count gate-script pointers landing on their @gate line, $guide_cites guide line citations anchored to a named section header, $census_lines coverage-boundary lines quoted verbatim by both reader documents, $corpus_count corpus output lines quoted verbatim by both reader documents, 1 audit-trail line quoted verbatim by formal/README.md, $quote_count quoted Gleam source lines re-read from the file, $path_count Gleam path citations resolved in range, $reach_count commands that reach the class pass named in the guide"
 grep -qF "$ok_line" formal/README.md || { echo "formal/README.md quotes a result of this gate that is not the current one"; exit 1; }
 echo "$ok_line"

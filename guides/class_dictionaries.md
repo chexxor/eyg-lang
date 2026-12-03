@@ -6,14 +6,18 @@ description: How the modula class-dictionary elaboration works - a class is a re
 ## Read this first
 
 This page documents the class-dictionary functionality added on the `modula` branch.
-It is experimental, in `packages/gleam_analysis/src/eyg/analysis/class_/`, and exactly
-one command reaches it:
+It is experimental, in `packages/gleam_analysis/src/eyg/analysis/class_/`, and it is
+opt-in: no command runs the pass unless it is given a class table with
+`--classes <table>` (`--classes -` reads the table from stdin).
 
-- **`eyg elaborate` runs the pass.** It takes a program and a class table as JSON, prints
-  the dictionary selected for every class hole, then the rewritten program as IR JSON.
-  Nothing else calls the pass: `eyg run`, `eyg eval` and `eyg check` never do, and a
-  program that writes a class name where a dictionary belongs still fails in them, and
-  has always failed, with an undefined-variable error.
+- **`eyg elaborate` is the command whose whole job is the pass.** It takes a program and a
+  class table as JSON, prints the dictionary selected for every class hole, then the
+  rewritten program as IR JSON. It always runs the pass; it has no other mode.
+- **`eyg run`, `eyg eval`, `eyg check`, `eyg compile`, `eyg parse` and `eyg script` run the
+  same pass when they are given a table with `--classes`, and never without it.** A program
+  that writes a class name where a dictionary belongs still fails in them when the flag is
+  absent, and has always failed, with an undefined-variable error - which is exactly what
+  the `run`, `eval` and `check` fences on this page record.
 - the pass is exercised by `gleam test` in `packages/gleam_analysis` and in
   `packages/gleam_cli`, where `test/eyg/cli/class_holes_test.gleam` pins what `check`,
   `eval` and `run` still do with a class name, and
@@ -33,10 +37,12 @@ Re-check who calls the pass:
 grep -rn "import eyg/analysis/class_/elaborate" packages --include=*.gleam
 ```
 
-Six hits, and only two of them are non-test code: `packages/gleam_cli/src/eyg/cli/elaborate.gleam`
-and its internal `packages/gleam_cli/src/eyg/cli/internal/class_table.gleam`. The other four
-are tests - the pass' own test in the analysis package, the corpus harness in that package,
-and the CLI's two test files.
+Six hits, and only two of them are non-test code: `packages/gleam_cli/src/eyg/cli/internal/opt_in.gleam`
+(the pass' only call site, line 122) and `packages/gleam_cli/src/eyg/cli/internal/class_table.gleam`
+(the JSON reader it uses). The other four are tests - the pass' own test in the analysis
+package, the corpus harness in that package, and the CLI's two test files. `eyg/cli/elaborate.gleam`
+itself calls the pass through `opt_in.elaborate_tree`, which is why it does not appear in this
+grep: the wiring lives in one module so the commands cannot disagree about it.
 
 A wider `grep -rn "class_/elaborate" packages --include=*.gleam` prints 13 lines across nine
 files; the seven extra lines are comments in `packages/gleam_analysis` source and tests that
@@ -175,10 +181,10 @@ One call site, three types, three dictionaries, and nothing in the source names 
 instance. Add `add_record_a_b` to the scope and a new type works at the same call site.
 
 Every `elaborate` fence on this page is a program that will not run as written: `add` is
-an unbound name, and only the pass turns it into one of the bindings in scope. `run`,
-`eval` and `check` are not wired to the pass, and `elaborate` is not in a released binary,
-so each of them fails on it exactly as it fails on any undefined name - these two fences
-record that, and the gate runs them:
+an unbound name, and only the pass turns it into one of the bindings in scope. The fences
+below are run without `--classes`, so the pass never sees them and each fails on `add`
+exactly as it fails on any undefined name; `elaborate` is not in a released binary either.
+These two fences record that, and the gate runs them:
 
 ```eyg
 // run
@@ -634,7 +640,7 @@ name a dictionary the program never asked for
 
 | limit | what happens | where |
 | --- | --- | --- |
-| The pass runs only under `eyg elaborate`. | `variable undefined` / `missing variable` as always in `run`, `eval`, `check`. | `packages/gleam_cli/test/eyg/cli/class_holes_test.gleam` |
+| A class hole needs the class table. | Without `--classes` the hole is not a hole: `variable undefined` / `missing variable` as always in `run`, `eval`, `check`, `compile`, `parse` and `script`. | `packages/gleam_cli/test/eyg/cli/class_holes_test.gleam` |
 | The class table is JSON, not source. | A class the caller did not put in the table is not a hole: its name stays an undefined variable. | `packages/gleam_cli/src/eyg/cli/internal/class_table.gleam` |
 | A class label declared twice is refused. | `class entry 1 'monoid' repeats class 'monoid' declared at entry 0`, exit 1, whichever order the two entries are written in. `hole` looks a hole's label up with `list.find`, so without the rule the table decides which rows a use site is checked against by array position: measured, `[{plain monoid}, {monoid with an extra field}]` selected `monoid_int` and the reverse order failed with `missing row 'extra'`. | `packages/gleam_cli/src/eyg/cli/internal/class_table.gleam`, `a_class_label_declared_twice_is_rejected_test`, `the_repeated_label_names_both_entries_test` |
 | An instance entry under a name the naming convention cannot reach is inert. | `candidates` only ever asks for `c_h` and `c_any`, so a table entry named `monoid_extra` - resolvable in the reference table handed to inference - neither fills a hole nor joins the candidates: measured, `error: missing dictionary 'monoid_int'` with hint `define 'monoid_int' in scope, or 'monoid_any' for one that fits every type`, exit 1, so the report names the dictionary the convention asks for rather than the entry the table offered. Odd names are not refused, so the decoder does not have to know how a head is spelled. | `packages/gleam_cli/src/eyg/cli/internal/class_table.gleam`, `an_instance_entry_no_head_can_reach_is_never_consulted_test`, `an_unreachable_instance_name_does_not_make_a_hole_ambiguous_test` |

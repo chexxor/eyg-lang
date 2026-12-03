@@ -3,7 +3,7 @@ id: ADR-000-world-model
 type: adr
 owner: human
 status: accepted
-verified_at: 2026-12-02
+verified_at: 2026-12-03
 verify: "test -d docs/world/entities && test -f .pi/settings.json"
 confidence: high
 sources: [docs/world/00-map.md, docs/world/invariants.md, .pi/settings.json]
