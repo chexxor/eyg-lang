@@ -18,6 +18,11 @@ the same nodes.
 | CEK interpreter, `packages/gleam_interpreter` | 1368 lines in `src/eyg/interpreter/` (9 files; `state.gleam` 280, `builtin.gleam` 433) | Gleam data: `Value(m)` is a tagged type over the IR | explicit continuation stack; `Perform`/`Handle` are delimited continuations |
 | JS transpiler, `packages/gleam_compiler` | 501 lines (`js.gleam` 373, `ir.gleam` 128) | native JS values | a `bind`/`handle` trampoline emitted into the generated JS |
 
+Two throwaway backends were also written to measure the cost of a target, and are kept as
+evidence rather than as shipped code: `spike/eyg2wasm/` (IR → WebAssembly text) and
+`spike/eyg2llvm/` (IR → LLVM IR, compiled with clang in a container). Both read the same 119
+fixtures and both diff their output against `eyg eval`.
+
 The interpreter is a *reference* implementation: it is what `spec/evaluation/` suites are written
 against. The transpiler is a *translation* implementation: it rewrites the IR into another IR
 first, then emits text.
@@ -110,22 +115,53 @@ The migration that this repository can actually afford, in order:
 
 ## The three constructors that do not translate
 
-Measured with the WebAssembly spike in [`spike/eyg2wasm/`](../spike/eyg2wasm/) (see
-[`spike/eyg2wasm/RESULTS.md`](../spike/eyg2wasm/RESULTS.md)): 18 of 21 constructors lowered,
-12 of the 30 builtins registered in
-`packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam` (`all()`, L397-433) are
-implemented, all 119 fixtures assembled, 40 agreeing with the reference interpreter.
+Measured twice, on two different targets:
 
-- **`Perform` / `Handle`** — WebAssembly has no resumable stack. The options are: copy the Wasm
-  stack into linear memory (the approach used for Go and for "Delimited Continuations for
+| spike | target | code | constructors lowered | builtins | fixtures | agreement with `eyg eval` |
+| --- | --- | --- | --- | --- | --- | --- |
+| [`spike/eyg2wasm/`](../spike/eyg2wasm/) | WebAssembly text (wabt) | 1840 lines | 18 of 21 | 12 of 30 | 119 assembled | 40 agree, 32 mismatch, 47 refused |
+| [`spike/eyg2llvm/`](../spike/eyg2llvm/) | LLVM IR (clang 22.1.3) | 1524 lines | 18 of 21 | 12 of 30 | 119 compiled | 68 agree, 7 mismatch, 44 refused |
+
+The same three constructors are refused on both, for the same reasons:
+
+- **`Perform` / `Handle`** — neither Wasm nor LLVM has a resumable stack. The options are: copy
+  the stack into memory (the approach used for Go and for "Delimited Continuations for
   WebAssembly"), use CPS in the target language, or refuse the node. Refusing is honest if the
   backend says so.
 - **`Reference`** — resolving a CID needs a fetch, a cache and a trust decision. That is a
   runtime, not a lowering. A backend targeted at a sandbox may legitimately refuse it and require
   the caller to supply resolved modules.
-- **Everything else** is a value-model problem, not an expressiveness problem. The spike had to
-  invent a 16-byte cell representation for values because WebAssembly has no values. That is
-  where the lines went.
+- **Everything else** is a value-model problem, not an expressiveness problem. The Wasm spike had
+  to invent a 16-byte cell because WebAssembly has no values; the LLVM spike had to write 890
+  lines of runtime because LLVM has no closures, no records and no partial application. That is
+  where the lines went, in both cases.
+
+LLVM is better than Wasm in exactly one way, and it is worth naming: it has pointers and typed
+memory, so a closure's function and a record's chain can live in `ptr` fields instead of being
+laundered through `i64`. Everything else had to be written by hand on both targets.
+
+## What LLVM and MLIR would each require
+
+**LLVM IR as a target** is viable and measured: 119/119 fixtures compile and run. The price is
+the runtime — 890 of the spike's 1524 lines — and the semantics you must not quietly change:
+
+- a value is a boxed 40-byte cell `{tag, a, b, c, d}`; `Vacant` is tag 7. A hole *is* a valid LLVM
+  value once everything is boxed, which is precisely the point: you can keep EYG's semantics only
+  by discarding LLVM's type system.
+- `string_length` counts bytes, not graphemes (`"ß↑e̊"` is 8 in the spike, 3 in the reference).
+  Graphemes need a Unicode library, which is a dependency, not a lowering detail.
+- record field order and duplicate-field behaviour are not fixed by the IR; the reference uses a
+  `Dict`, the spike used a cons chain, and the two disagree.
+- integer division, divide-by-zero and equality all have to be expressed as values rather than as
+  host traps.
+
+**MLIR as a framework** is an *estimate*, not a measurement — MLIR could not be installed on this
+host or in the container the spikes used (`apk search mlir` returns nothing), so no MLIR backend
+was written. Anchored on the LLVM number, an MLIR backend would need the same value model, plus a
+dialect definition and verifiers in C++, plus lowering passes to the LLVM dialect. EYG already has
+the dialect shape informally (`Node(Expression, m)` → `gleam_compiler`'s private lowering → JS).
+The cost of adopting MLIR is not writing MLIR; it is letting an external C++ toolchain own the
+surface that published CIDs depend on.
 
 ---
 
@@ -140,9 +176,10 @@ Yes, but not a free one. Measured options:
 | compile to JS, then JS→Wasm | the value model entirely | nothing, but the toolchain is a research prototype (JS²) or a bundled JS engine inside Wasm (Javy, StarlingMonkey AOT) | works, but you ship a JavaScript engine, and the guarantee you wanted from Wasm is gone |
 | ship a small VM as Wasm | per-target lowering | a byte-code plus one interpreter | the pattern most managed-language Wasm runtimes actually use; worth prototyping before writing 1300 lines of runtime |
 
-The honest conclusion: **the IR is not the obstacle, the runtime is.** Any backend is a runtime
-project. A backend that only covers the pure core — no `Perform`, no `Handle`, no `Reference` —
-is a realistic first target and is roughly what the spike achieved.
+The honest conclusion, from two spikes rather than one: **the IR is not the obstacle, the runtime
+is.** Any backend is a runtime project. A backend that only covers the pure core — no `Perform`,
+no `Handle`, no `Reference` — is a realistic first target and is roughly what both spikes
+achieved.
 
 ---
 

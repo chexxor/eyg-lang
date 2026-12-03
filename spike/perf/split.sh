@@ -9,7 +9,8 @@
 #   eyg run     parsing + inference + evaluation + effects
 #
 # Median of 5 runs, milliseconds. Run it from the directory that contains the
-# program's input file.
+# program's input file; the default fixture is fixtures/solve.eyg in this
+# directory.
 
 set -u
 
@@ -25,14 +26,16 @@ median() {
   printf '%s\n' "${vals[@]}" | sort -n | sed -n '3p'
 }
 
-file=${1:-$HOME/Git/AOC_2026_EYG/day01/solve.eyg}
+here="$(cd "$(dirname "$0")" && pwd)"
+file=${1:-$here/fixtures/solve.eyg}
+cdir="$(dirname "$file")"
 
 echo "file: $file"
 echo "source lines: $(wc -l < "$file")"
 
 parse=$(median eyg parse "$file")
 check=$(median eyg check "$file")
-run=$(median eyg run "$file")
+run=$(cd "$cdir" && median eyg run "$file")
 
 printf '%-14s %6s ms\n' "parse" "$parse"
 printf '%-14s %6s ms  (inference = check - parse = %s ms)\n' "parse+infer" "$check" "$((check - parse))"

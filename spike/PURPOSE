@@ -1,14 +1,29 @@
 Throwaway measurement of what an EYG IR backend costs. Not shipped, not tested by entry.eyg.
 
-Method, so the numbers are read correctly: the spike emits WebAssembly *text* and lets wabt
-assemble, validate and run it (`node_modules/wabt/bin/wat2wasm`, `wasm-validate`, `wasm-interp`).
-A hand-rolled WASM byte encoder was tried first and abandoned; it is kept as evidence in
-`eyg2wasm/attic/wasm_bytes.gleam` (outside `src/`, so Gleam never compiles it) so the cost of the
-serializer can be reported separately from the cost of the lowering.
+There are two spikes, on two targets, reading the same 119 fixtures built from `spec/`:
 
-Run it:
+- `eyg2wasm/` — IR → WebAssembly text, assembled and run with wabt.
+- `eyg2llvm/` — IR → LLVM IR, compiled and run with clang 22.1.3 inside an Alpine container
+  (clang is not installed on this host; `gcc` is also required or clang fails to link).
+
+Method, so the numbers are read correctly: the Wasm spike emits WAT *text* and lets wabt
+assemble, validate and run it (`node_modules/wabt/bin/wat2wasm`, `wasm-validate`,
+`wasm-interp`). A hand-rolled WASM byte encoder was tried first and abandoned; it is kept as
+evidence in `eyg2wasm/attic/wasm_bytes.gleam` (outside `src/`, so Gleam never compiles it) so the
+cost of the serializer can be reported separately from the cost of the lowering.
+
+Both spikes emit text rather than binary, and both diff their output against `eyg eval`. That is
+the point: the comparison is between two backends built the same way.
+
+Run them:
+
     cd spike/eyg2wasm
     gleam run --module eyg2wasm/main --target javascript --runtime node
     node_modules/wabt/bin/wat2wasm out.wat -o out.wasm
     node_modules/wabt/bin/wasm-validate out.wasm
     node_modules/wabt/bin/wasm-interp out.wasm --run-all-exports
+
+    cd spike/eyg2llvm
+    ./gen.sh && ./emit.sh && ./classify.sh
+
+Results are in `eyg2wasm/RESULTS.md` and `eyg2llvm/RESULTS.md`.

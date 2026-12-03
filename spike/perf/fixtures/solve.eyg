@@ -1,0 +1,88 @@
+let list = @standard.list
+let integer = @standard.integer
+let str = @standard.string
+let keylist = @standard.keylist
+
+let sorting = import "./sort.eyg"
+
+
+let cwd = match perform CWD({}) {
+  Ok(cwd) -> { cwd }
+  Error(_) -> { "/" }
+}
+let path = !string_append(cwd, "/input.txt")
+
+let split = (string, value_to_split_on) -> {
+  let parts = !string_split(string, value_to_split_on)
+  [parts.head, ..parts.tail]
+}
+
+let remove_whitespace = (s) -> {
+  str.replace(s, " ", "")
+}
+
+let clean_list = (l) -> {
+  list.filter_map(integer.parse, l)
+}
+
+let group_by_value = (list) -> {
+  let f = (item, acc) -> {
+    // Does the keylist have this item?
+    match keylist.pop(acc, item) {
+      Ok(val) -> {
+        // If so, pop it off, update the value, and re-add it.
+        [ {key: item, value: [item, ..val.value]}, ..val.rest ]
+      }
+      Error(_) -> {
+        // Otherwise, add the item to the keylist
+        [ {key: item, value: [item]}, ..acc ]
+      }
+    }
+  }
+  !list_fold(list, [], f)
+}
+
+let take = (pairs, count) -> {
+  !list_fold(pairs, [], (item, acc) -> {
+    match !int_compare(list.length(acc), count) {
+      Lt(_) -> { [item, ..acc] }
+      | (_) -> { acc }
+    }
+  })
+}
+
+let ids_of = (pairs) -> {
+  list.map(pairs, (item) -> { !int_to_string(item.key) })
+}
+
+let report = (label, ids) -> {
+  @standard.string.concat([label, ": ", @standard.string.join(ids, ", "), "\n"])
+}
+
+
+match perform ReadFile({path, offset: 0, limit: 1000000}) {
+  Ok(bytes) -> {
+    match !string_from_binary(bytes) {
+      Ok(str) -> {
+        let item_lines = clean_list(split(str, "\n"))
+        let grouped = group_by_value(item_lines)
+        let compare_val_length = (a, b) -> {
+          !int_compare(list.length(a.value), list.length(b.value))
+        }
+        let sorted_asc = sorting.sort_by(grouped, compare_val_length)
+        let bottom_three = take(sorted_asc, 3)
+        let _ = perform StandardOut(report("bottom three values: ", ids_of(bottom_three)))
+        let sorted_desc = list.reverse(sorting.sort_by(grouped, compare_val_length))
+        let top_three = take(sorted_desc, 3)
+        perform StandardOut(report("top three values: ", ids_of(top_three)))
+      }
+      Error(reason) -> {
+        perform StandardOut("Failed to parse the file into a string.")
+      }
+    }
+  }
+  Error(reason) -> {
+    perform StandardOut("Failed to read the input file.")
+  }
+}
+

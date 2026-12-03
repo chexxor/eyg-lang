@@ -4,9 +4,9 @@ type: adr
 owner: human
 status: accepted
 verified_at: 2026-12-03
-verify: "for c in Variable Lambda Apply Let Binary Integer String Tail Cons Vacant Empty Extend Select Overwrite Tag Case NoCases Perform Handle Builtin Reference; do grep -q \"^  $c\" packages/gleam_ir/src/eyg/ir/tree.gleam || exit 1; done && grep -q 'stable interface' spec/README.md && test -f spike/eyg2wasm/RESULTS.md && test -f guides/ir_backends.md"
+verify: "for c in Variable Lambda Apply Let Binary Integer String Tail Cons Vacant Empty Extend Select Overwrite Tag Case NoCases Perform Handle Builtin Reference; do grep -q \"^  $c\" packages/gleam_ir/src/eyg/ir/tree.gleam || exit 1; done && grep -q 'stable interface' spec/README.md && test -f spike/eyg2wasm/RESULTS.md && test -f spike/eyg2llvm/RESULTS.md && test -f guides/ir_backends.md && grep -q '24,810' spike/eyg2llvm/RESULTS.md"
 confidence: high
-sources: [spec/README.md, packages/gleam_ir/src/eyg/ir/tree.gleam, packages/gleam_ir/src/eyg/ir/dag_json.gleam, packages/gleam_compiler/src/eyg/compiler/ir.gleam, packages/gleam_interpreter/src/eyg/interpreter/state.gleam, spike/eyg2wasm/RESULTS.md, guides/ir.md, guides/ir_backends.md, notes/ir-design-landscape.md]
+sources: [spec/README.md, packages/gleam_ir/src/eyg/ir/tree.gleam, packages/gleam_ir/src/eyg/ir/dag_json.gleam, packages/gleam_compiler/src/eyg/compiler/ir.gleam, packages/gleam_interpreter/src/eyg/interpreter/state.gleam, spike/eyg2wasm/RESULTS.md, spike/eyg2llvm/RESULTS.md, guides/ir.md, guides/ir_backends.md, notes/ir-design-landscape.md]
 supersedes: null
 superseded_by: null
 ---
@@ -78,12 +78,23 @@ forms and wabt 1.0.39 with `--enable-gc` cannot parse `struct`. `externref` does
   stack copying (Asyncify) or the delimited-continuation extension from Wasm/k (Pinckney et al.,
   DLS 2020, arXiv:2010.01723). A language interface that cannot express its own effect nodes is
   not an interface.
-- **LLVM IR** — typed, lowered, no partial application, no content addressing. Adopting it means
-  giving up `Vacant` (a hole is not a valid LLVM value) and the CID model.
+- **LLVM IR** — measured, not assumed. A second backend (`spike/eyg2llvm/`, see
+  [`spike/eyg2llvm/RESULTS.md`](../../../spike/eyg2llvm/RESULTS.md)) lowered the same 119
+  fixtures to LLVM IR, compiled all 119 with clang 22.1.3 and ran them. It is 1524 lines, of
+  which 890 are a hand-written value runtime and only 17 on average are the lowering of the
+  program itself. 18 of 21 constructors are expressible; `Perform`, `Handle` and `Reference` are
+  refused — the same three as on WebAssembly, for the same reason (no resumable stack, no fetch).
+  Adopting LLVM as the *interface* would mean every published program being a boxed 40-byte cell:
+  `Vacant` is representable in LLVM (it is tag 7 in the cell), but only by giving up the type
+  system LLVM exists for. LLVM also has no graphemes, so `string_length("ß↑e̊")` returns 8 there
+  and 3 in the reference implementation — a semantic divergence the IR does not settle.
 - **MLIR** — the useful idea is dialects: many IRs, one framework, explicit lowering
   (Lattner et al., arXiv:2002.11054). EYG already does this informally. Adopting MLIR as the
   *interface* would move the compatibility surface out of EYG's control and put it in a C++
-  toolchain; adopting its *pattern* costs nothing and is already done.
+  toolchain; adopting its *pattern* costs nothing and is already done. This is an **estimate, not
+  a measurement**: MLIR could not be installed on this host or in the Alpine container the spike
+  used (`apk search mlir` returns nothing), so no MLIR backend was written. See the labelled
+  section in `spike/eyg2llvm/RESULTS.md`.
 - **JVM bytecode / BEAM** — both carry a VM and a module format that assume a class/module system
   and a host runtime EYG does not have. They are targets, not interfaces.
 - **GHC External Core** — the closest analogue to what EYG has: a small core language published as
@@ -96,8 +107,9 @@ forms and wabt 1.0.39 with `--enable-gc` cannot parse `struct`. `externref` does
 
 + A new syntax, editor or runtime is a parser plus a renderer, not a language change.
 + Published addresses are stable as long as the node set is stable.
-- A backend is a runtime project. The spike's 1840 lines are the price of one target, and most of
-  it is the value model, not the lowering.
+- A backend is a runtime project. The WebAssembly spike is 1840 lines and the LLVM spike 1524;
+  in both, the majority is the value model, not the lowering. On LLVM, 890 of 1524 lines are the
+  runtime and the mean program lowering is 17 lines.
 - `Perform`, `Handle` and `Reference` are the boundary of what any sandboxed backend can run;
   backends must state plainly that they refuse them rather than pretend support.
 - Adding a constructor is a compatibility event: every pattern match on `Expression(m)` in
@@ -114,9 +126,10 @@ The decision is not permanent. It changes if any of these becomes true, and each
 2. **WasmGC becomes available in the target environments.** Then a Wasm backend stops needing a
    hand-built value model, and the cost estimate above (1840 lines) is no longer the right number.
    Re-run `spike/eyg2wasm/measure.sh` on a WasmGC host before deciding.
-3. **Performance becomes the constraint.** The measured interpreter cost is ~2.4 s fixed overhead
-   for a program with hub references and a superlinear growth with input size (`spike/perf/`);
-   if evaluation time dominates, a compiling backend becomes worth the runtime project.
+3. **Performance becomes the constraint.** The measured interpreter cost is ~2.6 s fixed for the
+   vendored benchmark program and 51 s on its full 1990-line input, growing superlinearly with
+   input volume (`spike/perf/`, `./scaling.sh`); if evaluation time dominates, a compiling backend
+   becomes worth the runtime project — and the LLVM spike says what that project actually costs.
 4. **The hub's address space needs to survive an IR change.** If a future IR is ever introduced,
    it must ship as a *dialect* with a mapping to v1, and every old CID must still resolve. If that
    mapping cannot be written, the IR cannot change.

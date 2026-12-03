@@ -30,14 +30,19 @@ of in-memory dicts. Nothing is written between runs, so every invocation pays th
 Inference of a 400-node program costs about 2 ms. So the ~1 s overhead in a real program is
 reference resolution plus type-checking each dependency module, not the language.
 
-## A real program: `~/Git/AOC_2026_EYG/day01/solve.eyg`
+## A real program, vendored in this directory
 
-`./split.sh` (88 source lines, 7 distinct references, one local `import`, 1990-line input):
+The benchmark is `fixtures/solve.eyg` (88 source lines, 7 distinct references, one local
+`import`, 1990-line input). It is a copy of a real program; see
+[`fixtures/README.md`](fixtures/README.md) for where it came from and what was changed. Nothing
+outside the repository is needed to reproduce these numbers.
+
+`./split.sh` run from `spike/perf/`:
 
 ```
-parse         99 ms
-parse+infer  1930 ms
-run          1604 ms
+parse         105 ms
+parse+infer  2035 ms  (inference = check - parse = 1930 ms)
+run         47391 ms  (eval+effects = run - check = 45356 ms)
 ```
 
 Both `check` and `run` type-check (a type error is reported by `eyg run` too). The difference
@@ -48,19 +53,20 @@ between them is the dependency walk, not the evaluation.
 `./scaling.sh` runs the same program against a truncated input:
 
 ```
-   1 input lines:   2495 ms
-   5 input lines:   2490 ms
-  20 input lines:   2524 ms
-  50 input lines:   2596 ms
- 100 input lines:   2888 ms
- 250 input lines:   4509 ms
- 500 input lines:   8943 ms
+   1 input lines:   4621 ms
+   5 input lines:   2568 ms
+  20 input lines:   2592 ms
+  50 input lines:   2804 ms
+ 100 input lines:   2935 ms
+ 250 input lines:   5597 ms
+ 500 input lines:   8892 ms
+1990 input lines:  51345 ms
 ```
 
-The real 1990-line input takes 48-52 s. Reading the curve: ~2.5 s fixed (startup + fetch +
-type-checking the dependencies), then evaluation grows superlinearly with input volume. Between
-100 and 500 lines the time goes from 2.9 s to 8.9 s — 5× the data for 3× the lines is not a
-linear increase.
+The first line is an outlier (cold cache, one-shot fetch pattern); from 5 to 100 lines the cost
+is flat at ~2.6-2.9 s, which is the fixed cost: startup, reference fetch and type-checking the
+dependencies. After that it grows with input volume: 250 lines is 5.6 s, 500 is 8.9 s, the full
+1990 lines is 51 s. 5× the data for 3× the lines between 100 and 500 is not a linear increase.
 
 ## The hot spots, named
 
