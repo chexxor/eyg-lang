@@ -67,7 +67,7 @@ Every function in EYG takes one argument. `f(x, y)` in the surface syntax is
 convenience — it is the only application form, which is why `Extend`, `Select`, `Tag`, `Case`
 and `Cons` are all partial applications rather than special syntax.
 
-Two constructors have no arguments at all (`Tail`, `Cons`, `Vacant`, `Empty`, `NoCases`). They
+Five constructors take no arguments at all: `Tail`, `Cons`, `Vacant`, `Empty`, `NoCases`. They
 exist so that *everything* is a value: `Cons` by itself is a function waiting for two
 arguments, not a syntax rule.
 
@@ -109,14 +109,19 @@ text ──lex──▶ tokens ──parse──▶ Node(Location) ──▶ ana
   content-addressed archive. CIDs are CIDv1 / sha256 / base32.
 
 You can see the whole pipeline from the CLI: `eyg parse <file>` prints the IR, and
-`eyg eval -c '<ir json>'` runs it. Try this to build intuition:
+`eyg eval -c '<ir json>'` runs it. Try this to build intuition (all three commands were run and
+printed what is shown):
 
 ```bash
-eyg parse -c 'let x = 1 in x'
+eyg parse -c 'let x = 1 x'      # surface syntax -> IR
+eyg parse -c '{"0":"l","l":"x","v":{"0":"i","v":1},"t":{"0":"v","l":"x"}}'
 eyg eval -c '{"0":"l","l":"x","v":{"0":"i","v":1},"t":{"0":"v","l":"x"}}'
 ```
 
-Both print the same value; the second is the IR written by hand.
+The first two print the same JSON: an IR document is a program. The third prints `1` — the IR
+written by hand, evaluated. Note that the nested `let` in EYG surface syntax is `let x = 1 x`
+(value then continuation), not `let x = 1 in x`; see
+[`guides/syntax.md`](./syntax.md#let-bindings).
 
 ---
 

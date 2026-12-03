@@ -15,7 +15,7 @@ the same nodes.
 
 | backend | size | value model | how effects work |
 | --- | --- | --- | --- |
-| CEK interpreter, `packages/gleam_interpreter` | 1869 lines total (`state.gleam` 280) | Gleam data: `Value(m)` is a tagged type over the IR | explicit continuation stack; `Perform`/`Handle` are delimited continuations |
+| CEK interpreter, `packages/gleam_interpreter` | 1368 lines in `src/eyg/interpreter/` (9 files; `state.gleam` 280, `builtin.gleam` 433) | Gleam data: `Value(m)` is a tagged type over the IR | explicit continuation stack; `Perform`/`Handle` are delimited continuations |
 | JS transpiler, `packages/gleam_compiler` | 501 lines (`js.gleam` 373, `ir.gleam` 128) | native JS values | a `bind`/`handle` trampoline emitted into the generated JS |
 
 The interpreter is a *reference* implementation: it is what `spec/evaluation/` suites are written
@@ -112,8 +112,9 @@ The migration that this repository can actually afford, in order:
 
 Measured with the WebAssembly spike in [`spike/eyg2wasm/`](../spike/eyg2wasm/) (see
 [`spike/eyg2wasm/RESULTS.md`](../spike/eyg2wasm/RESULTS.md)): 18 of 21 constructors lowered,
-12 of 30 builtins implemented, all 119 fixtures assembled, 40 agreeing with the reference
-interpreter.
+12 of the 30 builtins registered in
+`packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam` (`all()`, L397-433) are
+implemented, all 119 fixtures assembled, 40 agreeing with the reference interpreter.
 
 - **`Perform` / `Handle`** — WebAssembly has no resumable stack. The options are: copy the Wasm
   stack into linear memory (the approach used for Go and for "Delimited Continuations for

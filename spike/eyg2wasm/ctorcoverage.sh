@@ -3,10 +3,11 @@
 # WAT validates, whether it runs, and whether the result matches `eyg eval`.
 set -u
 WABT=./node_modules/wabt/bin
+SPEC=../../spec/ir_suite.json
 printf '%-22s %-8s %-8s %-8s %s\n' constructor wat runs match
 pass=0; total=0
 for f in fixtures/n*.json; do
-  name=$(node -e 'const s=require("./spec/ir_suite.json");console.log(s[Number(process.argv[1].match(/n(\d+)/)[1])-1].name)' "$f")
+  name=$(node -e 'const s=require(require("path").resolve(process.argv[1]));console.log(s[Number(process.argv[2].match(/n(\d+)/)[1])-1].name)' "$SPEC" "$f")
   cp "$f" in.json
   gleam run --module eyg2wasm/main --target javascript --runtime node >stats.txt 2>/dev/null
   total=$((total+1))
