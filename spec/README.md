@@ -10,6 +10,8 @@ There is "no syntax" for the EYG language. This differs from most languages wher
 
 Tools that build on EYG do not have to reimplement parsing before they can work with programs as a structural level.
 
+A guided introduction to the representation itself is in [`../guides/ir.md`](../guides/ir.md); the contract a second runtime or compiler must keep is in [`../guides/ir_backends.md`](../guides/ir_backends.md).
+
 - Want your own syntax? Build a parser to target the IR and use the rest of the EYG tooling to run it. 
 - Need a new runtime? Use the EYG editor and build your own interpreter or compiler.
 - Fancy your own type system? Write your own and keep the editor and runtimes.
@@ -49,7 +51,7 @@ References are encoded as Content IDentifiers (CIDs).
 // apply(function, argument)
 {"0": "a", "f": expression, "a": expression}
 // let(label, value, then)
-{"0": "a", "l": label, "v": expression, "t": expression}
+{"0": "l", "l": label, "v": expression, "t": expression}
 // b already taken when adding binary
 // binary(value)
 {"0": "x", "v": bytes}

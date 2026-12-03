@@ -6,7 +6,7 @@ version: 1
 librarian: rotating
 
 human:
-  human: [invariants, 00-map, decisions]
+  human: [invariants, 00-map, decisions, runbooks]
 
 agents:
   delegate: [formal.lean-proof, formal.ir-mirror, formal.proof-guide, formal.mirror-coverage, formal.corpus, formal.audit-register, guide.fence-gate]

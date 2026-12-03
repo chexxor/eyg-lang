@@ -25,6 +25,7 @@ Projects in this repo introduce extra contraints, over regular programming langu
 - For the full CLI reference see [`packages/gleam_cli/README.md`](./packages/gleam_cli/README.md).
 - To create, protect, and use publishing identities see [`guides/managing_signatories.md`](./guides/managing_signatories.md).
 - The language syntax is described in [`guides/syntax.md`](./guides/syntax.md), including the opt-in `"""` string blocks.
+- Programs are intermediate representations, not text: see [`guides/ir.md`](./guides/ir.md). To write your own runtime or compiler, see [`guides/ir_backends.md`](./guides/ir_backends.md).
 - Every `!builtin` is catalogued in [`guides/builtins_reference.md`](./guides/builtins_reference.md).
 - Full effect reference is in [`./guides/cli_effects_reference.md`](./guides/cli_effects_reference.md).
 - Write assertions and ordered effect expectations with [aok](./guides/writing_tests_with_aok.md).

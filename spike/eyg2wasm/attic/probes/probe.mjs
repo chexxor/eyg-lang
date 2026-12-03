@@ -1,0 +1,23 @@
+function uleb(n){ const o=[]; do{ let b=n&127; n>>=7; if(n) b|=128; o.push(b);}while(n); return o; }
+function sec(id, content){ return [id, ...uleb(content.length), ...content]; }
+function mod(body){
+  const types=[0x01, 0x60, 0x02,0x7f,0x7f, 0x01,0x7f];
+  const locals=[0x01, 0x01, 0x7f];            // 1 group: 1 local of type i32
+  const fnbody=[...locals, ...body, 0x0b];
+  const code=[0x01, ...uleb(fnbody.length), ...fnbody];
+  const mem=[0x01,0x01,0x01,0x01];
+  return Buffer.from([0,0x61,0x73,0x6d,1,0,0,0,
+    ...sec(1, types), ...sec(3, [0x01, 0x00]), ...sec(5, mem), ...sec(10, code)]);
+}
+const tests={
+ "no block":                 [0x20,0x00],
+ "block empty":              [0x02,0x00, 0x20,0x00],
+ "block i32":                [0x02,0x7f, 0x41,0x07],
+ "if empty":                [0x20,0x00, 0x04,0x00, 0x0b, 0x20,0x00],
+ "loop empty":              [0x03,0x00, 0x0c,0x00, 0x0b, 0x20,0x00],
+ "block/loop/if br2":       [0x02,0x00, 0x03,0x00, 0x20,0x00, 0x04,0x00, 0x0c,0x02, 0x0b, 0x0b, 0x0b, 0x20,0x00],
+};
+for(const [n,b] of Object.entries(tests)){
+  try{ new WebAssembly.Module(mod(b)); console.log(n.padEnd(22),"OK"); }
+  catch(e){ console.log(n.padEnd(22),"FAIL:", e.message); }
+}

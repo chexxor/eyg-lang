@@ -1,0 +1,14 @@
+Throwaway measurement of what an EYG IR backend costs. Not shipped, not tested by entry.eyg.
+
+Method, so the numbers are read correctly: the spike emits WebAssembly *text* and lets wabt
+assemble, validate and run it (`node_modules/wabt/bin/wat2wasm`, `wasm-validate`, `wasm-interp`).
+A hand-rolled WASM byte encoder was tried first and abandoned; it is kept as evidence in
+`eyg2wasm/attic/wasm_bytes.gleam` (outside `src/`, so Gleam never compiles it) so the cost of the
+serializer can be reported separately from the cost of the lowering.
+
+Run it:
+    cd spike/eyg2wasm
+    gleam run --module eyg2wasm/main --target javascript --runtime node
+    node_modules/wabt/bin/wat2wasm out.wat -o out.wasm
+    node_modules/wabt/bin/wasm-validate out.wasm
+    node_modules/wabt/bin/wasm-interp out.wasm --run-all-exports
