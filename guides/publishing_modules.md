@@ -84,6 +84,21 @@ of [`ir-version-attribute`](../docs/world/proposed/ir-version-attribute.md),
 ## Known gaps
 
 - There is no search endpoint on the hub; you need a CID or a package name.
+- You cannot ask the hub which releases a CID belongs to. `GET /packages/pull` returns the whole
+  release chain (`packages/hub/src/hub/packages/controller.gleam:106-115`) and you search it
+  yourself; there is no per-CID route (`packages/hub/src/hub/router.gleam:13-42`), and the
+  `entities` parameter the pull API parses is never applied to the query
+  (`packages/untethered/src/untethered/ledger/schema.gleam:87-103`,
+  `packages/hub/src/hub/packages/data.gleam:135-147`). The SQL already has the column for it -
+  `package_entries.module` - it is just not exposed.
+- One CID can be released under several package names: uniqueness is on `(package, version_)`,
+  not on `module`, so the reverse lookup is a set rather than a single answer.
+- Nothing is installed. There is no `install` command, and `run`, `check` and `compile` each start
+  from an empty cache, so every invocation refetches what it needs.
+- The CID of a local file cannot be computed locally: the CID is the sha256 of the DAG-CBOR
+  encoding (`packages/gleam_ir/src/eyg/ir/cid.gleam:8-22`), while `eyg parse` prints the JSON data
+  model (`packages/gleam_cli/src/eyg/cli/parse.gleam:16`). The only command that prints a CID for
+  a file is `share`, which has already uploaded it (`share.gleam:25`).
 - The gate's refusal gives no reason in the response body (`422 "unsound"` only).
 - Relative references are not preserved. `eyg publish` resolves every `Relative` reference and
   rewrites it to a `Content` reference (`packages/gleam_cli/src/eyg/cli/share.gleam:103-146`),

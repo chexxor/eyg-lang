@@ -6,7 +6,7 @@ status: proposed
 verified_at: 2026-12-04
 verify: "grep -q 'pub fn route' packages/hub/src/hub/router.gleam && grep -q 'ir.pin(source' packages/gleam_cli/src/eyg/cli/share.gleam && grep -q 'Release(package: String, version: Int, module: v1.Cid)' packages/gleam_hub/src/eyg/hub/publisher.gleam && grep -q 'previous: Option(v1.Cid)' packages/untethered/src/untethered/substrate.gleam && grep -q 'CREATE TABLE package_entries' packages/hub/priv/migrations/20260404073658-create_package_entries_table.sql && ! grep -qi 'search' packages/hub/src/hub/router.gleam"
 confidence: medium
-sources: [packages/hub/src/hub/router.gleam, packages/hub/src/hub/modules/bundle.gleam, packages/hub/src/hub/modules/data.gleam, packages/hub/priv/migrations/20260401191017-create_module_table.sql, packages/hub/priv/migrations/20260404073658-create_package_entries_table.sql, packages/untethered/src/untethered/substrate.gleam, packages/gleam_hub/src/eyg/hub/publisher.gleam, packages/gleam_cli/src/eyg/cli/share.gleam, packages/gleam_cli/src/eyg/cli/publish.gleam, guides/workspace_modules.md, docs/world/proposed/ir-version-attribute.md, docs/world/proposed/attestation-record.md, docs/world/proposed/publish-local-gate.md]
+sources: [packages/hub/src/hub/router.gleam, packages/hub/src/hub/modules/bundle.gleam, packages/hub/src/hub/modules/data.gleam, packages/hub/priv/migrations/20260401191017-create_module_table.sql, packages/hub/priv/migrations/20260404073658-create_package_entries_table.sql, packages/untethered/src/untethered/substrate.gleam, packages/gleam_hub/src/eyg/hub/publisher.gleam, packages/gleam_cli/src/eyg/cli/share.gleam, packages/gleam_cli/src/eyg/cli/publish.gleam, guides/workspace_modules.md, docs/world/proposed/ir-version-attribute.md, docs/world/proposed/attestation-record.md, docs/world/proposed/publish-local-gate.md, docs/world/proposed/origin-resolution.md]
 supersedes: null
 superseded_by: null
 ---
@@ -90,6 +90,9 @@ pretend to be.
 5. **Keep the repository where it belongs.** Issues, pull requests, discussion, history, and the
    editor UX that humans need are not the artifact and should not be addressed by it. The
    repository is where a fix is *made*; the ledger is where a fix is *published*.
+
+The endpoints, the event schema and the contract an editor or language server would implement are
+worked out in [`origin-resolution`](origin-resolution.md).
 
 ## Precedents, in one table
 
