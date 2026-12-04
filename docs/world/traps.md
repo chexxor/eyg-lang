@@ -23,3 +23,7 @@ tool calls to a wrong assumption.
 - 2026-12-04 — in `spike/eyg2llvm`, a fixture the independent reader cannot decode writes no
   `out.ll`, so `emit.sh` copies the previous fixture's module into `ll/<name>.ll` and the corpus
   count looks right while one entry is a duplicate. verify: `grep -q 'rm -f out.ll' spike/eyg2llvm/emit.sh && grep -q 'fn cid() -> d.Decoder(String)' spike/eyg2llvm/src/eyg2llvm/ir.gleam`
+
+- 2026-12-04 — the release ledger is not one chain per package. An entry's `entity` is inherited
+  from its `previous`, and `version` is set equal to `sequence`, so a release can join another
+  package's chain and inherit that chain's version number. verify: `grep -q 'NEW.entity := parent_record.entity' packages/hub/priv/migrations/20260404073658-create_package_entries_table.sql && grep -q 'version = sequence' packages/gleam_cli/src/eyg/cli/internal/client.gleam`

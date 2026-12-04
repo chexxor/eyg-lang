@@ -4,9 +4,9 @@ type: adr
 owner: delegate
 status: proposed
 verified_at: 2026-12-04
-verify: "grep -q 'cache.empty()' packages/gleam_cli/src/eyg/cli/run.gleam && grep -q 'signatories_dir' packages/gleam_cli/src/eyg/cli/internal/store.gleam && grep -q 'pub fn pull(request, context)' packages/hub/src/hub/packages/controller.gleam && grep -q 'module TEXT GENERATED ALWAYS AS' packages/hub/priv/migrations/20260404073658-create_package_entries_table.sql && ! grep -qi 'release' packages/hub/src/hub/router.gleam && grep -q 'cid        TEXT        PRIMARY KEY' packages/hub/priv/migrations/20260401191017-create_module_table.sql && ! grep -qi 'url\|repository\|docs' packages/hub/priv/migrations/20260401191017-create_module_table.sql && grep -q 'PullParameters(since: Int, limit: Int, entities: List(String))' packages/untethered/src/untethered/ledger/schema.gleam && grep -q 'WHERE id > $1' packages/hub/src/hub/packages/data.gleam && grep -q 'Reference(Pinned(release))' packages/gleam_ir/src/eyg/ir/tree.gleam && ! grep -qi 'install' packages/gleam_cli/src/eyg/cli/args.gleam"
+verify: "grep -q 'cache.empty()' packages/gleam_cli/src/eyg/cli/run.gleam && grep -q 'signatories_dir' packages/gleam_cli/src/eyg/cli/internal/store.gleam && grep -q 'pub fn pull(request, context)' packages/hub/src/hub/packages/controller.gleam && grep -q 'module TEXT GENERATED ALWAYS AS' packages/hub/priv/migrations/20260404073658-create_package_entries_table.sql && ! grep -qi 'release' packages/hub/src/hub/router.gleam && grep -q 'cid        TEXT        PRIMARY KEY' packages/hub/priv/migrations/20260401191017-create_module_table.sql && ! grep -qi 'url\|repository\|docs' packages/hub/priv/migrations/20260401191017-create_module_table.sql && grep -q 'PullParameters(since: Int, limit: Int, entities: List(String))' packages/untethered/src/untethered/ledger/schema.gleam && grep -q 'WHERE id > $1' packages/hub/src/hub/packages/data.gleam && grep -q 'Reference(Pinned(release))' packages/gleam_ir/src/eyg/ir/tree.gleam && ! grep -qi 'install' packages/gleam_cli/src/eyg/cli/args.gleam && grep -q 'version = sequence' packages/gleam_cli/src/eyg/cli/internal/client.gleam && grep -q 'EYG_ORIGIN' packages/gleam_cli/src/eyg/cli/internal/config.gleam && ! grep -q 'CREATE INDEX ON package_entries (module)' packages/hub/priv/migrations/20260404073658-create_package_entries_table.sql"
 confidence: high
-sources: [packages/gleam_cli/src/eyg/cli/args.gleam, packages/gleam_cli/src/eyg/cli/run.gleam, packages/gleam_cli/src/eyg/cli/fetch.gleam, packages/gleam_cli/src/eyg/cli/parse.gleam, packages/gleam_cli/src/eyg/cli/internal/store.gleam, packages/hub/src/hub/router.gleam, packages/hub/src/hub/packages/controller.gleam, packages/hub/src/hub/packages/data.gleam, packages/hub/priv/migrations/20260404073658-create_package_entries_table.sql, packages/hub/priv/migrations/20260401191017-create_module_table.sql, packages/hub/priv/migrations/20260401191451-create_module_uploads_table.sql, packages/untethered/src/untethered/ledger/schema.gleam, packages/gleam_ir/src/eyg/ir/tree.gleam, packages/gleam_ir/src/eyg/ir/cid.gleam, packages/vscode-eyg/README.md, docs/world/proposed/repository-architecture.md, docs/world/proposed/attestation-record.md]
+sources: [packages/gleam_cli/src/eyg/cli/args.gleam, packages/gleam_cli/src/eyg/cli/run.gleam, packages/gleam_cli/src/eyg/cli/fetch.gleam, packages/gleam_cli/src/eyg/cli/parse.gleam, packages/gleam_cli/src/eyg/cli/internal/store.gleam, packages/gleam_cli/src/eyg/cli/internal/client.gleam, packages/gleam_cli/src/eyg/cli/internal/config.gleam, packages/hub/src/hub/router.gleam, packages/hub/src/hub/packages/controller.gleam, packages/hub/src/hub/packages/data.gleam, packages/hub/priv/migrations/20260404073658-create_package_entries_table.sql, packages/hub/priv/migrations/20260401191017-create_module_table.sql, packages/hub/priv/migrations/20260401191451-create_module_uploads_table.sql, packages/untethered/src/untethered/ledger/schema.gleam, packages/gleam_ir/src/eyg/ir/tree.gleam, packages/gleam_ir/src/eyg/ir/cid.gleam, packages/vscode-eyg/README.md, docs/world/proposed/repository-architecture.md, docs/world/proposed/attestation-record.md]
 supersedes: null
 superseded_by: null
 ---
@@ -62,6 +62,30 @@ Live check against `eyg.run` on 2026-12-04: the entire ledger is 9 entries, all 
 `dnsimple@1`). Fetching each of those module CIDs returns a document containing **zero**
 reference nodes - each published module is a closed DAG.
 
+### The shape of the ledger, and where it misleads
+
+Five things anyone building on it has to know:
+
+- **A package already has a content-addressed identity.** Each chain carries an `entity`: the CID
+  of its root entry (`sequence: 1`, `previous: null`), assigned by the insert trigger
+  (`set_package_entry_entity_and_seq`, `20260404073658-create_package_entries_table.sql`). The
+  nine live entries sit on seven distinct entities.
+- **`entity` is inherited from `previous`, not derived from the package name.** One live entry
+  chains across packages: `clara_hello` version 2, sequence 2, `previous` = the entry CID of
+  `standard` version 1. The entity therefore identifies *a chain*, not a package; the `package`
+  field in the payload is the only per-package key. The cause is not determined - the CLI picks
+  `previous` from `cache.package(index, package)`, keyed by name (`internal/client.gleam:160-181`) -
+  so this entry did not arrive through that path.
+- **A release's version is its position in the chain it joined.** `submit_release` sets
+  `version = sequence` (`internal/client.gleam:167-171`), which is why that cross-chain entry has
+  version 2 while `clara_hello` has no version 1.
+- **Pagination is by ledger id and the response carries no cursor.** `list_events` filters
+  `WHERE id > $1` (`data.gleam:135-147`); each entry carries its own `cursor`, so the next page is
+  `since=<last cursor>`. `limit` defaults to 1000 (`schema.gleam:77-103`). Today the ledger fits in
+  one page.
+- **`list_packages()` is unreachable.** It queries `latest_releases` (`data.gleam:89-97`) and is
+  used only in a test; no route calls it.
+
 ## The design
 
 One rule, from [`repository-architecture`](repository-architecture.md): **an address may only
@@ -93,7 +117,12 @@ GET /entries/<cid>                -> one ledger entry, by its own CID
 ```
 
 All three are queries over a table that already has the columns. `list_events` should honour the
-`entities` parameter it already accepts.
+`entities` parameter it already accepts. Add `CREATE INDEX ON package_entries (module)`: the
+migration indexes `previous`, `(entity, seq)` and `(package, version_)`, but not `module`, which is
+the column a reverse lookup filters on.
+
+The hub's base URL is not fixed - it is `https://eyg.run` unless `EYG_ORIGIN` overrides it
+(`internal/config.gleam:31-36`). An extension reads that value rather than hardcoding a host.
 
 ### 3. Events that say where a module came from
 
@@ -136,6 +165,11 @@ something that answers a question.
 - **Two sources of truth for documentation** - a docs CID and a README. The ledger is the answer
   an address resolves to; the README is a mirror. Mirrors drift. Mitigation: generate the
   README *from* the docs entry, not the other way around.
+- **The chain is not the package.** An entry's `entity` is inherited from its `previous`, and one
+  live entry already chains a release of one package onto another package's chain. Any lookup that
+  treats the entity as the package identity is wrong before it starts. The reverse index in §2
+  must key on `package` and `module`, and the schema should reject a `previous` whose entry belongs
+  to a different package.
 - **Locator abuse.** A signed locator for the wrong repository is worse than no locator. It must
   be labelled as a claim, and the UI copy is part of the design, not a detail.
 - **An install store needs invalidation and locking.** Today's per-process cache is simple
@@ -154,7 +188,7 @@ Run 2026-12-04 from the repository root, branch `modula`, HEAD `615a80f`, instal
 grep -ic install packages/gleam_cli/src/eyg/cli/args.gleam                       # 0, exit 1
 grep -c 'cache.empty()' packages/gleam_cli/src/eyg/cli/*.gleam                   # 8 across 8 files, exit 0
 grep -qi release packages/hub/src/hub/router.gleam                                # exit 1
-curl -s 'https://eyg.run/packages/pull?limit=200&since=0'                        # HTTP 200, 9 entries, all type release
+curl -s 'https://eyg.run/packages/pull?limit=200&since=0'                        # HTTP 200, 9 entries, 7 distinct entities, one cross-package chain
 curl -s 'https://eyg.run/modules/baguqeerapnc2kcnwhalkspdm6ahgmlvwqbm65ghe3eegodsnxuzsedgpihja'  # HTTP 200, no reference nodes
 ```
 

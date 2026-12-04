@@ -73,7 +73,9 @@ of [`ir-version-attribute`](../docs/world/proposed/ir-version-attribute.md),
 ## Maintaining a module
 
 - A release is a chain entry. Version numbers come from the chain's `sequence`, not from a
-  field you set.
+  field you set - and a release joins whatever chain its `previous` entry belongs to. The hub does
+  not check that `previous` is from the same package, so a mis-linked release inherits another
+  package's version number.
 - A published module's CID cannot change. If the code changes, the CID changes, and the next
   release points at the new one.
 - `@name` resolves to the latest pulled release; `@name:3` and `@name:3:<cid>` are stable.

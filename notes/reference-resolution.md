@@ -32,3 +32,10 @@ Two consequences for whoever builds the resolution path:
   CID can sit in several packages' chains.
 
 The design for closing this is `docs/world/proposed/origin-resolution.md`.
+
+Also measured, and easy to get wrong: an entry's `entity` is the CID of the chain root and is
+inherited from `previous` (`20260404073658-create_package_entries_table.sql`), and the CLI sets
+`version = sequence` (`internal/client.gleam:167-171`). So the chain is not the package - on the
+live hub one entry, `clara_hello@2`, chains onto `standard@1`. Paging is `since=<last entry's
+cursor>`; the pull response itself carries no cursor. `data.list_packages()` exists but no route
+calls it.
