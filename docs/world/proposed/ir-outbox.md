@@ -175,3 +175,119 @@ so existing programs and the existing `effects_suite.json` cases are untouched.
 - `spec/ir_suite.json` and `spec/evaluation/effects_suite.json` gain the cases that pin the
   encoding and the decision path, so a second runtime or compiler must honor the `Outbox` to
   stay valid.
+
+## Examples: the gap, in expressions
+
+The shortest illustration of what the current IR cannot say. Today, a program's effects are
+decided by the *one* `rule_mapping` the CLI's `setup` received as an argument. The program
+itself cannot declare which effects it may perform or under which policy field.
+
+**Today — the surface is a property of the runner, not the program:**
+
+```
+// The program just names the effect. Which policy field decides it? The one the CLI
+// was told about, via rule_mapping. The IR does not say.
+perform ReadFile({path: "/some/path", offset: 0, limit: 100})
+perform WriteFile({path: "/other/path", contents: bytes})
+```
+
+Run that same IR under `rule_mapping = [#("ReadFile", PolicyField("read"))]` and `WriteFile`
+is filtered out of the harness — it "can never be called" (`policy.match_rules`,
+`packages/overlay/src/overlay/policy.gleam:38-46`). Run it under a `rule_mapping` that also
+mentions `WriteFile` and it is callable. **The IR is identical; the surface differs by the
+runner's argument.** That is the gap.
+
+**With the `Outbox` node — the surface is content:**
+
+```
+// The program declares its own effect surface in its own IR.
+// The Outbox node carries the rules (label -> field) and the policy value they gate on.
+Outbox(
+  rules: [#{"ReadFile", PolicyField("read")}, #{"WriteFile", PolicyField("write")}],
+  policy: <the policy value, e.g. decoded from a record with .read and .write fields>
+)
+perform ReadFile({path: "/some/path", offset: 0, limit: 100})   // gated on field "read"
+perform WriteFile({path: "/other/path", contents: bytes})       // gated on field "write"
+```
+
+The same IR now *says* "I may perform `ReadFile` under the field `read` and `WriteFile` under
+the field `write`", and a second runtime reading the IR sees the same surface without the CLI
+having to be told it. The `Outbox` node is read once, at the root, by the evaluator, which feeds
+its `rules` to `policy.match_rules` and its `policy` value to `policy.decode_policy` — the two
+functions that already exist (`packages/overlay/src/overlay/policy.gleam:38` and `:70`).
+
+**The per-domain case the codemode Phase 2 needs:** a program that reads under one field and
+writes under another, in the same body, each gated by the field the `Outbox` declared —
+
+```
+Outbox(
+  rules: [#{"ReadFile", PolicyField("read")}, #{"WriteFile", PolicyField("write")},
+          #{"Search", PolicyField("search")}],
+  policy: <policy value>
+)
+let readme = perform ReadFile({path: "/proj/README.md", offset: 0, limit: 2000})  // "read"
+let written = perform WriteFile({path: "/tmp/out.txt", contents: bytes})          // "write"
+let found = perform Search({path: "/proj", pattern: "**/*.eyg", limit: 20})       // "search"
+```
+
+No CLI change is needed to add the `Search` pairing: the program introduces the label→field
+pairing itself, in its own IR. That is the Phase-2 capability — extending the surface without
+touching the CLI's `rule_mapping` argument.
+
+## Questions answered
+
+**How is this different from defining new effects?**
+It is not. The `Outbox` does not define a new effect; it declares which *existing* effects a
+program may perform and under which policy field. The effect set (`ReadFile`, `WriteFile`,
+`Search`, …) is the harness's; the `Outbox` gates a subset of it onto named fields. Defining a
+new effect is a separate, harness-level change (a new interface in the harness, a new `dag_json`
+row, a new handler). The `Outbox` is about *declaring the surface of existing effects*, not
+*adding effects*.
+
+**How does one define a new effect now, without the `Outbox`?**
+By changing the harness: add the effect's interface to the harness the CLI builds, add its
+decoder/encoder row to `dag_json`, and add its handler to the effect loop. Then the CLI's
+`rule_mapping` argument must mention the new label or the effect is filtered out. All of that is
+a runner-side change; the program cannot introduce a new effect in its own IR today. The `Outbox`
+changes only the *declaration* step (which existing effects, under which fields) — it does not
+change the *definition* step (adding a genuinely new effect is still a harness change).
+
+**Why "Outbox"?**
+Because the node is the program's outgoing declaration of what it is allowed to do — a box of
+rules the program ships with itself, the way an outbox holds outgoing mail. It is not a value a
+computation produces; it is a marker the evaluator reads once, at the root, to learn the
+program's effect surface. The name signals "this is the program's statement of its own
+capabilities, carried on the IR", in contrast to `Perform` (an effect being performed) and
+`Handle` (a handler being installed).
+
+**Does this let a codemode user bypass restrictions on other effects by shadowing existing
+effects and their policies?**
+No. The `Outbox` cannot shadow or override an existing effect's policy. It *declares* which
+existing effects are gated on which fields; the *decision* of each gated effect still goes
+through `policy.decide`, the single seam, with the policy value the `Outbox` carries. A program
+cannot use an `Outbox` to make a `ReadFile` that the session's policy would refuse into a
+`ReadFile` that is allowed — the `Outbox` names the field, the policy value on that field makes
+the decision, and `policy.decide` is still the seam. What the `Outbox` *can* do is let a program
+declare a surface the runner would not have exposed by default (e.g. gate `Search` on a field
+the CLI's `rule_mapping` did not mention), but only within the effects the harness already
+defines and the policy value it carries. It is a *declaration* of the surface, not a *bypass* of
+the decision.
+
+**If the `Outbox` declares new effects, where is the handler defined?**
+It does not declare new effects, so there is no new handler. The handlers for the effects it
+gates are the harness's existing handlers, unchanged. The `Outbox` is read by the evaluator to
+learn the surface; it is not a handler and it does not install one. (The codemode guard's
+boundary fact 7 — a program whose parse names a `handle` clause is refused — is a separate
+boundary the `Outbox` does not reopen.)
+
+**In the examples, how is the policy different from a handler?**
+The *handler* is what performs the effect once it is allowed: the harness's code for
+`ReadFile` actually reads the file. The *policy* is what decides whether the effect is allowed
+at all: `policy.decide` answers `Pass(value)` (the handler runs with what you hand back) or
+`Mock(reason)` (the policy answers the program itself, in the shape the effect's reply type
+allows). The `Outbox` carries the *policy* (the value `policy.decide` consults) and the *rules*
+(which effects are gated on which fields); it does not carry a handler. In the example above,
+the `Outbox`'s `policy` value is what `policy.decide` reads to answer each `perform`; the
+`ReadFile` handler that actually reads the file is the harness's, and it runs only if
+`policy.decide` answers `Pass`. The policy is the gate; the handler is the action behind the
+gate.
