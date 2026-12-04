@@ -4,9 +4,9 @@ type: adr
 owner: delegate
 status: proposed
 verified_at: 2026-12-04
-verify: "test -f guides/ir.md && grep -q 'no surface syntax' guides/ir.md && grep -q 'no syntax' spec/README.md && [ \"$(grep -L '## Why' guides/*.md | wc -l)\" -gt 20 ] && ! grep -qi 'why this guide exists' guides/*.md"
+verify: "test -f guides/ir.md && grep -q 'no surface syntax' guides/ir.md && grep -q 'no syntax' spec/README.md && [ \"$(grep -L '## Why' guides/*.md | wc -l)\" -gt 20 ] && [ \"$(grep -il 'why this guide exists' guides/*.md | wc -l)\" -eq 2 ] && grep -q 'Why this guide exists' guides/publishing_modules.md && grep -q 'Why this guide exists' guides/consuming_shared_modules.md"
 confidence: high
-sources: [guides/ir.md, guides/syntax.md, guides/ir_backends.md, spec/README.md, docs/world/decisions/ADR-001-ir-as-the-stable-interface.md, docs/world/entities/guide.fence-gate.md, docs/world/decisions/ADR-000-world-model.md]
+sources: [guides/ir.md, guides/syntax.md, guides/ir_backends.md, guides/publishing_modules.md, guides/consuming_shared_modules.md, spec/README.md, docs/world/decisions/ADR-001-ir-as-the-stable-interface.md, docs/world/entities/guide.fence-gate.md, docs/world/decisions/ADR-000-world-model.md]
 supersedes: null
 superseded_by: null
 ---
@@ -27,7 +27,7 @@ from most languages where the surface syntax is the public interface and IR/AST 
 implementation detail."
 
 But that reason is only reachable if the reader already knows to look. Measured on `modula`
-at `ed96b11`, 28 markdown files live in `guides/`. Three have a `## Why` section
+at `ed96b11`, 28 markdown files lived in `guides/`. Three had a `## Why` section
 (`guides/ir.md`, `guides/class_dictionaries.md`, `guides/embedding_in_gleam.md`). Five
 mention "why" anywhere at all. The other 25 begin with what the reader can do:
 "Reference for effects implemented by the eyg CLI", "Work with the GitHub API", "How to list
@@ -92,10 +92,13 @@ has ("EYG has no syntax, so what is a program?") and points at the declaration i
 Run on 2026-12-04 from the repository root, branch `modula`, HEAD `ed96b11`:
 
 ```sh
-ls guides/*.md | wc -l                # 28, exit 0
-grep -l '## Why' guides/*.md | wc -l  # 3, exit 0
-grep -L '## Why' guides/*.md | wc -l  # 25, exit 0
+ls guides/*.md | wc -l                       # 30, exit 0
+grep -l '## Why' guides/*.md | wc -l         # 5, exit 0
+grep -L '## Why' guides/*.md | wc -l         # 25, exit 0
+grep -il 'why this guide exists' guides/*.md # 2 files, exit 0
 ```
 
-No guide contains the phrase "why this guide exists". No new tooling was written; the
-proposal is the tooling decision, not the tooling.
+The two files that already follow the convention are the guides written while this proposal
+was open: `guides/publishing_modules.md` and `guides/consuming_shared_modules.md`, each opened
+by a `## Why this guide exists` section. No new tooling was written; the proposal is the
+tooling decision, not the tooling.
