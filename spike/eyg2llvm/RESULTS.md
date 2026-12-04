@@ -71,12 +71,12 @@ be written by hand in both cases.
 | fixtures emitted | 119 of 119 |
 | fixtures that compile with clang | 119 of 119 |
 | output identical to `eyg eval` | 68 |
-| output differs | 7 |
-| nodes the backend refuses | 44 fixtures |
+| output differs | 6 |
+| nodes the backend refuses | 45 fixtures |
 | IR constructors expressible | 18 of 21 |
 | constructors refused | `Perform`, `Handle`, `Reference` |
 | builtins implemented | 12 of the 30 in `packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam` (`all()`, L397-433) |
-| native binary size | 23,736–26,321 bytes, mean 24,870 |
+| native binary size | 24,864–25,192 bytes, mean 24,904 |
 | constructor fixtures matching the interpreter | 17 of 22 (`./ctorcoverage.sh`) |
 
 The three refusals are the same three as in the WebAssembly spike, for the same reason. LLVM has
@@ -84,14 +84,19 @@ no resumable stack, so `Perform`/`Handle` have nothing to suspend; and resolving
 fetch, which is an effect, not a lowering. A compiled backend has to ship a runtime *for*
 references, which is exactly the "backend is a runtime project" finding.
 
-## What the seven mismatches are
+## What the six mismatches are
 
 | fixture | EYG | LLVM spike | class |
 | --- | --- | --- | --- |
 | n5, x27, x28 | `Binary(1 bytes): AQ==` | `"..."` raw bytes | printing shape |
 | x36, x37 | `{person: "new", place: "Burnley"}` | duplicate fields, insertion order | record semantics |
 | x94 | `3` (`string_length` of `"ß↑e̊"`) | `8` | graphemes vs bytes |
-| n20 | abort on an unfetchable CID | `error: variable undefined: foo` | reference handling |
+
+A seventh row used to be `n20`, a `Reference` node, listed as a reference-handling mismatch. It
+was not a mismatch: the spike's independent IR reader could not decode a CID at all, so `n20`
+produced no module and `emit.sh` copied the previous fixture's `out.ll` into `ll/n20.ll`. `n20`
+is decoded now and classified as a refusal (`rejected nodes: Reference`), which is why refusals
+are 45 and mismatches 6.
 
 Two of these are honest host limits. LLVM has no notion of a Unicode grapheme, so
 `string_length` returns bytes; EYG's reference implementation uses Gleam graphemes. A compiled
@@ -124,6 +129,12 @@ of them are documented in LLVM tutorials aimed at people coming from a high-leve
    terminator; `\22` is one byte, not two. Getting this wrong fails the whole translation unit.
 4. Two nodes needing the same constructor emitted the same function twice. Names have to be
    derived from the constructor, not from a counter.
+5. `emit.sh` wrote `ll/$name.ll` from whatever `out.ll` was lying around. A fixture the reader
+   could not decode wrote no `out.ll`, so its entry in the corpus was another fixture's module.
+   The reader also misread the reference node: dag-cbor writes a CID as the tagged map
+   `{"/": "baguq..."}`, and `ir.gleam` looked for a `"/"` field on the node itself. Both are fixed
+   (`rm -f out.ll` before each run; a `cid()` decoder reading `l` as a map) and the corpus was
+   regenerated.
 
 Those are not language problems, they are the friction of hand-writing IR. A real backend would
 generate through a library, not a string concat.

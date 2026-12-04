@@ -19,3 +19,7 @@ tool calls to a wrong assumption.
 - 2026-12-03 — a slow `eyg run` is not the parser. Parsing an 88-line program is 99 ms and
   inference of a 400-node program is ~2 ms; the ~1 s is the first *applied* hub reference, fetched
   again every run because the cache is built per process. verify: `grep -q 'cache.empty()' packages/gleam_cli/src/eyg/cli/run.gleam && grep -q 'pub type Cache' packages/gleam_hub/src/eyg/hub/cache.gleam`
+
+- 2026-12-04 — in `spike/eyg2llvm`, a fixture the independent reader cannot decode writes no
+  `out.ll`, so `emit.sh` copies the previous fixture's module into `ll/<name>.ll` and the corpus
+  count looks right while one entry is a duplicate. verify: `grep -q 'rm -f out.ll' spike/eyg2llvm/emit.sh && grep -q 'Reference' spike/eyg2llvm/ll/n20.stats`

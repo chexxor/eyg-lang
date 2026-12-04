@@ -6,6 +6,7 @@
 //// build before it can compile anything at all.
 
 import gleam/bit_array
+import gleam/dict
 import gleam/dynamic/decode as d
 import gleam/json
 
@@ -39,6 +40,18 @@ pub const codes = [
   "v", "f", "a", "l", "x", "i", "s", "ta", "c", "z", "u", "e", "g", "o", "t", "m",
   "n", "p", "h", "b", "#", "@", ".",
 ]
+
+fn cid() -> d.Decoder(String) {
+  d.then(
+    d.dict(d.string, d.string),
+    fn(parts) {
+      case dict.get(parts, "/") {
+        Ok(value) -> d.success(value)
+        Error(_) -> d.failure("", "CID map has no '/' entry")
+      }
+    },
+  )
+}
 
 fn labelled(for: fn(String) -> Node) -> d.Decoder(Node) {
   use label <- d.field("l", d.string)
@@ -98,8 +111,10 @@ fn decoder() -> d.Decoder(Node) {
     "p" -> labelled(Perform)
     "h" -> labelled(Handle)
     "b" -> labelled(Builtin)
+    // dag-cbor writes a CID as a tagged map, {"/": "baguq..."}, so a content
+    // reference is `l` holding that map, not a plain string.
     "#" -> {
-      use target <- d.field("/", d.string)
+      use target <- d.field("l", cid())
       d.success(Reference("cid:" <> target))
     }
     "@" -> {

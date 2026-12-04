@@ -120,7 +120,7 @@ Measured twice, on two different targets:
 | spike | target | code | constructors lowered | builtins | fixtures | agreement with `eyg eval` |
 | --- | --- | --- | --- | --- | --- | --- |
 | [`spike/eyg2wasm/`](../spike/eyg2wasm/) | WebAssembly text (wabt) | 1840 lines | 18 of 21 | 12 of 30 | 119 assembled | 40 agree, 32 mismatch, 47 refused |
-| [`spike/eyg2llvm/`](../spike/eyg2llvm/) | LLVM IR (clang 22.1.3) | 1524 lines | 18 of 21 | 12 of 30 | 119 compiled | 68 agree, 7 mismatch, 44 refused |
+| [`spike/eyg2llvm/`](../spike/eyg2llvm/) | LLVM IR (clang 22.1.3) | 1524 lines | 18 of 21 | 12 of 30 | 119 compiled | 68 agree, 6 mismatch, 45 refused |
 
 The same three constructors are refused on both, for the same reasons:
 
