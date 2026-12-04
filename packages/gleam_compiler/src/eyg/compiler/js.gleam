@@ -268,6 +268,10 @@ let do_handle = (label, handler, m) => {
   const self = (x) => bind(f(self), (g) => g(x));
   return f(self);
 }"
+    "never" ->
+      "let never = (value) => {
+  throw {eygBreak: {IncorrectTerm: \"Never\"}};
+}"
     "int_subtract" -> "let int_subtract = (x) => (y) => x - y"
     "int_multiply" -> "let int_multiply = (x) => (y) => x * y"
     "int_divide" ->

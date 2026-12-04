@@ -98,6 +98,13 @@ References are encoded as Content IDentifiers (CIDs).
 Builtins must behave the same way for all implementations.
 There is a test suite available in this repo that for checking the behaviour of all builtins.
 
+The declared set is in [builtins.json](./builtins.json): for every builtin its name, arity,
+totality and declared type. A name that is not in that file is not a builtin; the type checker
+refuses it before anything runs. The tests that compare this file with the interpreter's table,
+the checker's types and the JavaScript backend's definitions are in
+`packages/gleam_interpreter/test/eyg/builtin_contract_test.gleam` and
+`packages/gleam_compiler/test/eyg/compile/builtin_contract_test.gleam`.
+
 The set of builtins is as small as possible so consistency accross implementations is achievable.
 Builtins should not be considered the EYG standard library.
 A larger library of functionality is maintained and available under the `@standard` package.

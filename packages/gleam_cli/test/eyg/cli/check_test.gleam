@@ -1,9 +1,13 @@
 import eyg/cli/check
 import eyg/cli/helpers
+import gleam/dynamic/decode
+import gleam/json
+import gleam/list
 import gleam/string
 import loam/sandbox
 import loam/source
 import multiformats/cid/v1
+import simplifile
 
 pub fn check_simple_expression_test() {
   let input = source.Code("3")
@@ -189,4 +193,49 @@ pub fn check_fails_unknown_ref_test() {
   let assert Error("") = output
   let assert [message] = sandbox.stdout
   assert string.contains(message, "missing reference")
+}
+
+// The checker's builtin set is the contract in spec/builtins.json: a name that is
+// not declared there is an error before anything runs, and every declared name
+// type checks. This is the end-to-end pin for "declared" - the tables themselves
+// are compared with the contract in the compiler and interpreter suites.
+pub fn check_rejects_an_undeclared_builtin_test() {
+  let input = source.Code("!not_a_real_builtin")
+  let assert #(sandbox.Returned(output), sandbox) =
+    check.execute(input, helpers.config)
+    |> sandbox.run(sandbox.sandbox())
+  let assert Error("") = output
+  let assert [message] = sandbox.stdout
+  assert string.contains(message, "missing variable '!not_a_real_builtin'")
+}
+
+fn declared_names() -> List(String) {
+  let assert Ok(text) = simplifile.read("../../spec/builtins.json")
+  let assert Ok(names) =
+    json.parse(text, {
+      use builtins <- decode.field(
+        "builtins",
+        decode.list({
+          use name <- decode.field("name", decode.string)
+          decode.success(name)
+        }),
+      )
+      decode.success(builtins)
+    })
+  names
+}
+
+pub fn check_accepts_every_declared_builtin_test() {
+  let names = declared_names()
+  let failures =
+    list.filter_map(names, fn(name) {
+      let assert #(sandbox.Returned(result), _sandbox) =
+        check.execute(source.Code("!" <> name), helpers.config)
+        |> sandbox.run(sandbox.sandbox())
+      case result {
+        Ok(0) -> Error(Nil)
+        _ -> Ok(name)
+      }
+    })
+  assert [] == failures
 }

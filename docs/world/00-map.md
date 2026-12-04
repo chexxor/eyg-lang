@@ -42,8 +42,9 @@ the command that re-checks each one. Task state and session narrative do not bel
 | attestation-record | The concrete version of [release-attestation](release-attestation.md): three columns, one type split, one endpoint. | delegate | 2026-12-04 |
 | capability-records | Proposal under consideration: should an EYG program name the effects it needs as a *record value*, the way early ... | delegate | 2026-12-04 |
 | doc-why-convention | Proposal: every end-user document in `guides/` must state, in its first screen, **why the document exists**, not only ... | delegate | 2026-12-04 |
+| ffi-layer | **Decided 2026-12-04: option A is adopted.** The boundary is a contract in `spec/builtins.json` and the tables that ... | delegate | 2026-12-04 |
 | hole-vs-unreadable | A milestone plan, not a change. | delegate | 2026-12-04 |
-| ir-outbox | **Claim:** the language already carries the full effect-policy machinery — `policy.Rule`, `policy.Policy`, `policy.match_rules`, `policy.decode_policy` and `policy.decide` — but the `rule_mapping` that drives it is **passed into the CLI's `setup`**, not carried on the program. | delegate | 2026-12-04 |
+| ir-outbox | **Claim:** the language already carries the full effect-policy machinery — `policy.Rule` (`PolicyField(String)` | ... | delegate | 2026-12-04 |
 | ir-version-attribute | Proposal: give an EYG IR document a **format version** that a consumer can read before it interprets the document, and ... | delegate | 2026-12-04 |
 | multiline-strings | ## Why Three facts, each from a command run while writing this page. | delegate | 2026-12-04 |
 | origin-resolution | **Claim:** the chain a consumer needs - *this CID → which package → what the docs say → where the source is* - is half ... | delegate | 2026-12-04 |
@@ -59,7 +60,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 
 ## Where to look for a claim
 
-- entities: 10 · invariants: 3 · decisions: 16 · runbooks: 2 · traps: 6
+- entities: 10 · invariants: 3 · decisions: 18 · runbooks: 2 · traps: 6
 - suspect right now: none
 - re-check everything: `npm run world` · checks: `npm run world:lint` · regenerate this index: `npm run world:map`
 <!-- END GENERATED -->

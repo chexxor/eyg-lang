@@ -1,0 +1,1080 @@
+{
+  "version": 1,
+  "why": "A builtin is the only place an EYG program reaches outside the IR. Its name is a bare string in the program, so the set of names, their types and their arity are the contract a runtime has to keep. This file is that contract as data. The reference interpreter, the type checker and the JavaScript backend each keep a table; the parity tests read this file and fail when a table no longer matches it.",
+  "how_to_read": [
+    "builtins: the names a program may write as !name. The checker rejects any name that is not here.",
+    "internal: functions the reference runtime needs to implement a builtin, which a program cannot name.",
+    "backend_helpers: definitions the JavaScript backend injects for the effect runtime. They are not part of the language and a runtime may implement effects any way it likes.",
+    "arity: the number of arguments the operation is applied to before it produces a value. Currying is part of the type, so arity and the arrow chain are recorded separately.",
+    "total: false means the operation can run forever. `fix` is the only builtin that can; a program that does not use it terminates."
+  ],
+  "type_grammar": {
+    "var": {
+      "t": "var",
+      "key": "quantified type variable, written q(key) in the analysis"
+    },
+    "fun": {
+      "t": "fun",
+      "arg": "T",
+      "effect": "T",
+      "ret": "T",
+      "note": "effect is {\"t\": \"empty\"} for a pure function"
+    },
+    "atom": [
+      "integer",
+      "string",
+      "binary",
+      "empty",
+      "never"
+    ],
+    "list": {
+      "t": "list",
+      "of": "T"
+    },
+    "record": {
+      "t": "record",
+      "rows": [
+        {
+          "label": "label",
+          "type": "T"
+        }
+      ],
+      "note": "rows are in the order the RowExtend chain is built; unit is a record with no rows"
+    },
+    "union": {
+      "t": "union",
+      "rows": [
+        {
+          "label": "label",
+          "type": "T"
+        }
+      ],
+      "note": "a result is the union Ok/Error, a boolean is the union True/False"
+    },
+    "promise": {
+      "t": "promise",
+      "of": "T"
+    }
+  },
+  "builtins": [
+    {
+      "name": "equal",
+      "arity": 2,
+      "total": true,
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "var",
+          "key": 0
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "fun",
+          "arg": {
+            "t": "var",
+            "key": 0
+          },
+          "effect": {
+            "t": "empty"
+          },
+          "ret": {
+            "t": "union",
+            "rows": [
+              {
+                "label": "True",
+                "type": {
+                  "t": "record",
+                  "rows": []
+                }
+              },
+              {
+                "label": "False",
+                "type": {
+                  "t": "record",
+                  "rows": []
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "fix",
+      "arity": 1,
+      "total": false,
+      "notes": "The fixed point operator. Its reference implementation self-applies through the internal builtin `fixed`; a runtime may implement it however it likes, as the JavaScript backend does with a closure.",
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "fun",
+          "arg": {
+            "t": "fun",
+            "arg": {
+              "t": "var",
+              "key": 0
+            },
+            "effect": {
+              "t": "var",
+              "key": 1
+            },
+            "ret": {
+              "t": "var",
+              "key": 2
+            }
+          },
+          "effect": {
+            "t": "empty"
+          },
+          "ret": {
+            "t": "fun",
+            "arg": {
+              "t": "var",
+              "key": 0
+            },
+            "effect": {
+              "t": "var",
+              "key": 1
+            },
+            "ret": {
+              "t": "var",
+              "key": 2
+            }
+          }
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "fun",
+          "arg": {
+            "t": "var",
+            "key": 0
+          },
+          "effect": {
+            "t": "var",
+            "key": 1
+          },
+          "ret": {
+            "t": "var",
+            "key": 2
+          }
+        }
+      }
+    },
+    {
+      "name": "never",
+      "arity": 1,
+      "total": true,
+      "notes": "Applied to any term it stops the run with IncorrectTerm. Nothing has the type Never, so it can only be reached by a program that already has a type error.",
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "never"
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "var",
+          "key": 1
+        }
+      }
+    },
+    {
+      "name": "int_compare",
+      "arity": 2,
+      "total": true,
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "integer"
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "fun",
+          "arg": {
+            "t": "integer"
+          },
+          "effect": {
+            "t": "empty"
+          },
+          "ret": {
+            "t": "union",
+            "rows": [
+              {
+                "label": "Lt",
+                "type": {
+                  "t": "record",
+                  "rows": []
+                }
+              },
+              {
+                "label": "Eq",
+                "type": {
+                  "t": "record",
+                  "rows": []
+                }
+              },
+              {
+                "label": "Gt",
+                "type": {
+                  "t": "record",
+                  "rows": []
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "int_add",
+      "arity": 2,
+      "total": true,
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "integer"
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "fun",
+          "arg": {
+            "t": "integer"
+          },
+          "effect": {
+            "t": "empty"
+          },
+          "ret": {
+            "t": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "int_subtract",
+      "arity": 2,
+      "total": true,
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "integer"
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "fun",
+          "arg": {
+            "t": "integer"
+          },
+          "effect": {
+            "t": "empty"
+          },
+          "ret": {
+            "t": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "int_multiply",
+      "arity": 2,
+      "total": true,
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "integer"
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "fun",
+          "arg": {
+            "t": "integer"
+          },
+          "effect": {
+            "t": "empty"
+          },
+          "ret": {
+            "t": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "int_divide",
+      "arity": 2,
+      "total": true,
+      "notes": "Division by zero is an Error, not a break. Integer division truncates toward zero.",
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "integer"
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "fun",
+          "arg": {
+            "t": "integer"
+          },
+          "effect": {
+            "t": "empty"
+          },
+          "ret": {
+            "t": "union",
+            "rows": [
+              {
+                "label": "Ok",
+                "type": {
+                  "t": "integer"
+                }
+              },
+              {
+                "label": "Error",
+                "type": {
+                  "t": "record",
+                  "rows": []
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "int_absolute",
+      "arity": 1,
+      "total": true,
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "integer"
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "integer"
+        }
+      }
+    },
+    {
+      "name": "int_parse",
+      "arity": 1,
+      "total": true,
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "string"
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "union",
+          "rows": [
+            {
+              "label": "Ok",
+              "type": {
+                "t": "integer"
+              }
+            },
+            {
+              "label": "Error",
+              "type": {
+                "t": "record",
+                "rows": []
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "int_to_string",
+      "arity": 1,
+      "total": true,
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "integer"
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "string"
+        }
+      }
+    },
+    {
+      "name": "string_append",
+      "arity": 2,
+      "total": true,
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "string"
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "fun",
+          "arg": {
+            "t": "string"
+          },
+          "effect": {
+            "t": "empty"
+          },
+          "ret": {
+            "t": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "string_split",
+      "arity": 2,
+      "total": true,
+      "notes": "Splitting on the empty string splits graphemes.",
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "string"
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "fun",
+          "arg": {
+            "t": "string"
+          },
+          "effect": {
+            "t": "empty"
+          },
+          "ret": {
+            "t": "record",
+            "rows": [
+              {
+                "label": "head",
+                "type": {
+                  "t": "string"
+                }
+              },
+              {
+                "label": "tail",
+                "type": {
+                  "t": "list",
+                  "of": {
+                    "t": "string"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "string_split_once",
+      "arity": 2,
+      "total": true,
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "string"
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "fun",
+          "arg": {
+            "t": "string"
+          },
+          "effect": {
+            "t": "empty"
+          },
+          "ret": {
+            "t": "union",
+            "rows": [
+              {
+                "label": "Ok",
+                "type": {
+                  "t": "record",
+                  "rows": [
+                    {
+                      "label": "pre",
+                      "type": {
+                        "t": "string"
+                      }
+                    },
+                    {
+                      "label": "post",
+                      "type": {
+                        "t": "string"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "label": "Error",
+                "type": {
+                  "t": "record",
+                  "rows": []
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "string_replace",
+      "arity": 3,
+      "total": true,
+      "notes": "Replaces every occurrence.",
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "string"
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "fun",
+          "arg": {
+            "t": "string"
+          },
+          "effect": {
+            "t": "empty"
+          },
+          "ret": {
+            "t": "fun",
+            "arg": {
+              "t": "string"
+            },
+            "effect": {
+              "t": "empty"
+            },
+            "ret": {
+              "t": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "string_uppercase",
+      "arity": 1,
+      "total": true,
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "string"
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "string"
+        }
+      }
+    },
+    {
+      "name": "string_lowercase",
+      "arity": 1,
+      "total": true,
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "string"
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "string"
+        }
+      }
+    },
+    {
+      "name": "string_starts_with",
+      "arity": 2,
+      "total": true,
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "string"
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "fun",
+          "arg": {
+            "t": "string"
+          },
+          "effect": {
+            "t": "empty"
+          },
+          "ret": {
+            "t": "union",
+            "rows": [
+              {
+                "label": "True",
+                "type": {
+                  "t": "record",
+                  "rows": []
+                }
+              },
+              {
+                "label": "False",
+                "type": {
+                  "t": "record",
+                  "rows": []
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "string_ends_with",
+      "arity": 2,
+      "total": true,
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "string"
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "fun",
+          "arg": {
+            "t": "string"
+          },
+          "effect": {
+            "t": "empty"
+          },
+          "ret": {
+            "t": "union",
+            "rows": [
+              {
+                "label": "True",
+                "type": {
+                  "t": "record",
+                  "rows": []
+                }
+              },
+              {
+                "label": "False",
+                "type": {
+                  "t": "record",
+                  "rows": []
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "string_length",
+      "arity": 1,
+      "total": true,
+      "notes": "Counts graphemes, not code points.",
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "string"
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "integer"
+        }
+      }
+    },
+    {
+      "name": "string_to_binary",
+      "arity": 1,
+      "total": true,
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "string"
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "binary"
+        }
+      }
+    },
+    {
+      "name": "string_from_binary",
+      "arity": 1,
+      "total": true,
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "binary"
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "union",
+          "rows": [
+            {
+              "label": "Ok",
+              "type": {
+                "t": "string"
+              }
+            },
+            {
+              "label": "Error",
+              "type": {
+                "t": "record",
+                "rows": []
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "binary_from_integers",
+      "arity": 1,
+      "total": true,
+      "notes": "Each element must be 0..255.",
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "list",
+          "of": {
+            "t": "integer"
+          }
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "binary"
+        }
+      }
+    },
+    {
+      "name": "binary_size",
+      "arity": 1,
+      "total": true,
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "binary"
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "integer"
+        }
+      }
+    },
+    {
+      "name": "binary_concat",
+      "arity": 2,
+      "total": true,
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "binary"
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "fun",
+          "arg": {
+            "t": "binary"
+          },
+          "effect": {
+            "t": "empty"
+          },
+          "ret": {
+            "t": "binary"
+          }
+        }
+      }
+    },
+    {
+      "name": "binary_compare",
+      "arity": 2,
+      "total": true,
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "binary"
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "fun",
+          "arg": {
+            "t": "binary"
+          },
+          "effect": {
+            "t": "empty"
+          },
+          "ret": {
+            "t": "union",
+            "rows": [
+              {
+                "label": "Lt",
+                "type": {
+                  "t": "record",
+                  "rows": []
+                }
+              },
+              {
+                "label": "Eq",
+                "type": {
+                  "t": "record",
+                  "rows": []
+                }
+              },
+              {
+                "label": "Gt",
+                "type": {
+                  "t": "record",
+                  "rows": []
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "binary_fold",
+      "arity": 3,
+      "total": true,
+      "notes": "Folds over the bytes. The reducer is an EYG function and may perform effects; it terminates when the reducer does.",
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "binary"
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "fun",
+          "arg": {
+            "t": "var",
+            "key": 1
+          },
+          "effect": {
+            "t": "empty"
+          },
+          "ret": {
+            "t": "fun",
+            "arg": {
+              "t": "fun",
+              "arg": {
+                "t": "integer"
+              },
+              "effect": {
+                "t": "var",
+                "key": 2
+              },
+              "ret": {
+                "t": "fun",
+                "arg": {
+                  "t": "var",
+                  "key": 1
+                },
+                "effect": {
+                  "t": "var",
+                  "key": 2
+                },
+                "ret": {
+                  "t": "var",
+                  "key": 1
+                }
+              }
+            },
+            "effect": {
+              "t": "var",
+              "key": 2
+            },
+            "ret": {
+              "t": "var",
+              "key": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "list_pop",
+      "arity": 1,
+      "total": true,
+      "notes": "An empty list is an Error.",
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "list",
+          "of": {
+            "t": "var",
+            "key": 0
+          }
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "union",
+          "rows": [
+            {
+              "label": "Ok",
+              "type": {
+                "t": "record",
+                "rows": [
+                  {
+                    "label": "head",
+                    "type": {
+                      "t": "var",
+                      "key": 0
+                    }
+                  },
+                  {
+                    "label": "tail",
+                    "type": {
+                      "t": "list",
+                      "of": {
+                        "t": "var",
+                        "key": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "label": "Error",
+              "type": {
+                "t": "record",
+                "rows": []
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "list_fold",
+      "arity": 3,
+      "total": true,
+      "notes": "Folds over a list. The reducer is an EYG function and may perform effects; it terminates when the reducer does.",
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "list",
+          "of": {
+            "t": "var",
+            "key": 0
+          }
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "fun",
+          "arg": {
+            "t": "var",
+            "key": 1
+          },
+          "effect": {
+            "t": "empty"
+          },
+          "ret": {
+            "t": "fun",
+            "arg": {
+              "t": "fun",
+              "arg": {
+                "t": "var",
+                "key": 0
+              },
+              "effect": {
+                "t": "var",
+                "key": 2
+              },
+              "ret": {
+                "t": "fun",
+                "arg": {
+                  "t": "var",
+                  "key": 1
+                },
+                "effect": {
+                  "t": "var",
+                  "key": 2
+                },
+                "ret": {
+                  "t": "var",
+                  "key": 1
+                }
+              }
+            },
+            "effect": {
+              "t": "var",
+              "key": 2
+            },
+            "ret": {
+              "t": "var",
+              "key": 1
+            }
+          }
+        }
+      }
+    }
+  ],
+  "internal": [
+    {
+      "name": "fixed",
+      "notes": "The reference interpreter's self-application step for `fix`. It is not declared by the type checker, so a program cannot name it; a runtime that implements `fix` another way does not need it."
+    }
+  ],
+  "backend_helpers": [
+    {
+      "name": "bind",
+      "notes": "Effect runtime plumbing emitted by the JavaScript backend when a program performs or handles an effect."
+    },
+    {
+      "name": "handle",
+      "notes": "Same as bind: backend plumbing, not a language builtin. The IR node `Handle` compiles to it."
+    }
+  ]
+}
