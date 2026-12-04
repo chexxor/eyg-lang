@@ -41,6 +41,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 | capability-records | Proposal under consideration: should an EYG program name the effects it needs as a *record value*, the way early ... | delegate | 2026-12-04 |
 | doc-why-convention | Proposal: every end-user document in `guides/` must state, in its first screen, **why the document exists**, not only ... | delegate | 2026-12-04 |
 | hole-vs-unreadable | A milestone plan, not a change. | delegate | 2026-12-04 |
+| ir-version-attribute | Proposal: give an EYG IR document a **format version** that a consumer can read before it interprets the document, and ... | delegate | 2026-12-04 |
 | multiline-strings | ## Why Three facts, each from a command run while writing this page. | delegate | 2026-12-04 |
 | publish-check-gate | Proposal: run the analysis pass locally, before any network call, when publishing. | delegate | 2026-12-04 |
 | publish-dialect-parity | Proposal: the publish path must run the same dialect and the same elaboration pass as `run`, `check` and `compile`, and ... | delegate | 2026-12-04 |
@@ -53,7 +54,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 
 ## Where to look for a claim
 
-- entities: 8 · invariants: 3 · decisions: 13 · runbooks: 2 · traps: 4
+- entities: 8 · invariants: 3 · decisions: 14 · runbooks: 2 · traps: 4
 - suspect right now: none
 - re-check everything: `npm run world` · checks: `npm run world:lint` · regenerate this index: `npm run world:map`
 <!-- END GENERATED -->
