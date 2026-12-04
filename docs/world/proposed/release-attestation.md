@@ -3,7 +3,7 @@ id: release-attestation
 type: adr
 owner: delegate
 status: proposed
-verified_at: 2026-12-03
+verified_at: 2026-12-04
 verify: "grep -q 'Release(package: String, version: Int, module: v1.Cid)' packages/gleam_hub/src/eyg/hub/publisher.gleam && ! grep -qi 'attest\|certif\|checked' packages/gleam_hub/src/eyg/hub/publisher.gleam && grep -q 'cid        TEXT        PRIMARY KEY' packages/hub/priv/migrations/20260401191017-create_module_table.sql && grep -q 'protect_package_entries_updates' packages/hub/priv/migrations/20260404073658-create_package_entries_table.sql"
 confidence: medium
 sources: [packages/gleam_hub/src/eyg/hub/publisher.gleam, packages/gleam_hub/src/eyg/hub/cache.gleam, packages/gleam_hub/src/eyg/hub/client.gleam, packages/hub/src/hub/modules/controller.gleam, packages/hub/src/hub/modules/data.gleam, packages/hub/priv/migrations/20260401191017-create_module_table.sql, packages/hub/priv/migrations/20260404073658-create_package_entries_table.sql, docs/world/proposed/publish-check-gate.md, docs/world/decisions/ADR-001-ir-as-the-stable-interface.md]

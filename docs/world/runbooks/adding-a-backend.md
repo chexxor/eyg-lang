@@ -3,7 +3,7 @@ id: adding-a-backend
 type: runbook
 owner: human
 status: current
-verified_at: 2026-12-03
+verified_at: 2026-12-04
 verify: "test -f packages/gleam_compiler/src/eyg/compiler/js.gleam && test -f packages/gleam_interpreter/src/eyg/interpreter/state.gleam && test -f spec/ir_suite.json && test -f spike/eyg2wasm/RESULTS.md && test -f spike/eyg2llvm/RESULTS.md && grep -q 'no syntax' spec/README.md"
 confidence: high
 sources: [spec/README.md, guides/ir_backends.md, packages/gleam_compiler/src/eyg/compiler/ir.gleam, packages/gleam_interpreter/src/eyg/interpreter/state.gleam, spike/eyg2wasm/RESULTS.md, spike/eyg2llvm/RESULTS.md]
