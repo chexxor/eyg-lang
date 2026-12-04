@@ -43,6 +43,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 | hole-vs-unreadable | A milestone plan, not a change. | delegate | 2026-12-04 |
 | ir-version-attribute | Proposal: give an EYG IR document a **format version** that a consumer can read before it interprets the document, and ... | delegate | 2026-12-04 |
 | multiline-strings | ## Why Three facts, each from a command run while writing this page. | delegate | 2026-12-04 |
+| origin-resolution | **Claim:** the chain a consumer needs - *this CID → which package → what the docs say → where the source is* - is half ... | delegate | 2026-12-04 |
 | publish-check-gate | Proposal: run the analysis pass locally, before any network call, when publishing. | delegate | 2026-12-04 |
 | publish-dialect-parity | Proposal: the publish path must run the same dialect and the same elaboration pass as `run`, `check` and `compile`, and ... | delegate | 2026-12-04 |
 | publish-local-gate | The concrete version of options A and B in [publish-check-gate](publish-check-gate.md): run the hub's gate in the CLI ... | delegate | 2026-12-04 |
@@ -55,7 +56,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 
 ## Where to look for a claim
 
-- entities: 8 · invariants: 3 · decisions: 15 · runbooks: 2 · traps: 5
+- entities: 8 · invariants: 3 · decisions: 16 · runbooks: 2 · traps: 5
 - suspect right now: none
 - re-check everything: `npm run world` · checks: `npm run world:lint` · regenerate this index: `npm run world:map`
 <!-- END GENERATED -->

@@ -64,7 +64,12 @@ Two things that surprise people:
 
 Those four gaps are written up as proposals in
 [`docs/world/proposed/`](../docs/world/proposed/): `ir-version-attribute`,
-`attestation-record`, `repository-architecture`, `publish-check-gate`.
+`attestation-record`, `repository-architecture`, `publish-check-gate`, `origin-resolution`.
+
+There is also no install step: nothing is written to disk. `run`, `check` and `compile` resolve
+references from an empty cache in the process that runs them, so the same module is fetched again
+on the next invocation. `origin-resolution` proposes a content-addressed local store and a
+`GET /modules/<cid>/releases` lookup, which is what an editor or language server would read.
 
 ## Finding the documentation today
 
