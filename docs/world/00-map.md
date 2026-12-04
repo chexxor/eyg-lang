@@ -48,13 +48,14 @@ the command that re-checks each one. Task state and session narrative do not bel
 | publish-local-gate | The concrete version of options A and B in [publish-check-gate](publish-check-gate.md): run the hub's gate in the CLI ... | delegate | 2026-12-04 |
 | record-merge | Proposal: build one record from two, the second record's fields winning. | delegate | 2026-12-04 |
 | release-attestation | Proposal: record *what was checked* about a published module, next to the module, so a consumer does not have to re-run ... | delegate | 2026-12-04 |
+| repository-architecture | **Prediction, stated as a proposal:** an EYG package repository needs four layers, and the line between them should be ... | delegate | 2026-12-04 |
 | surface-ir-bridge | **Claim, not proved:** no theorem in `formal/lean/Theorems.lean` connects EYG source text to the IR, and no theorem in ... | delegate | 2026-12-04 |
 | adding-a-backend | A backend reads `Node(Expression, meta)` and produces something that runs. | human | 2026-12-04 |
 | adding-an-ir-node | A new node is not a syntax change. | human | 2026-12-04 |
 
 ## Where to look for a claim
 
-- entities: 8 · invariants: 3 · decisions: 14 · runbooks: 2 · traps: 4
+- entities: 8 · invariants: 3 · decisions: 15 · runbooks: 2 · traps: 4
 - suspect right now: none
 - re-check everything: `npm run world` · checks: `npm run world:lint` · regenerate this index: `npm run world:map`
 <!-- END GENERATED -->

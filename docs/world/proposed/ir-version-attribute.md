@@ -98,6 +98,39 @@ added, a constructor's meaning changed, a node code renumbered, the `Vacant` rul
 new backend, a new builtin set, a different error message - no bump. Major only; a minor for
 additive changes that every existing consumer can still ignore safely.
 
+## Precedents
+
+Every format that solved this put the version in the container, not in the program.
+
+- **WebAssembly** - the binary opens with the magic `\0asm` and a four-byte version, and custom
+  sections are "ignored by the WebAssembly semantics" while errors in them "must not invalidate
+  the module"
+  ([binary modules](https://webassembly.github.io/spec/core/binary/modules.html),
+  [custom sections](https://webassembly.github.io/spec/core/appendix/custom.html)). The
+  component model carries its interface in custom sections named `component-type...`, each with
+  a `CURRENT_VERSION` byte, and a `producers` section recording `processed-by "wit-component"
+  "0.218.0"` ([wit-component metadata](https://docs.rs/wit-component/latest/wit_component/metadata/index.html)).
+- **Java class files** - major/minor version in the header; "a Java virtual machine
+  implementation is required to silently ignore any or all attributes in the attributes table of
+  a ClassFile structure that it does not [recognise]"
+  ([JVMS §4](https://docs.oracle.com/javase/specs/jvms/se8/html/jvms-4.html)). Custom attributes
+  were tried and failed: AspectJ wrote them, ASM rejected unknown attributes by default, and the
+  ecosystem moved to reserved annotation attributes.
+- **LLVM** - the textual IR has no version; the bitcode container has its own magic. Metadata is
+  "optional information about an instruction (or module) that can be discarded without affecting
+  correctness", and LLVM makes "no guarantees about preserving IR metadata ... through IR
+  transformations" ([PCSections metadata](https://llvm.org/docs/PCSectionsMetadata.html)).
+- **CARv1** - the header already reserves this role: `version` is "always a value of 1. Future
+  iterations of this specification may make use of `version` to introduce variations of the
+  format" ([CARv1 spec](https://ipld.io/specs/transport/car/carv1/)).
+- **Cargo** - `rust-version` declares the toolchain a package supports, beside the artifact
+  ([manifest format](https://doc.rust-lang.org/cargo/reference/rust-version.html)).
+
+The lesson from the failures: a version number is only useful when a consumer is required to
+act on it. Wasm's rule is "ignore unknown data, never fail on it"; Java's rule for versions is
+"reject what you cannot read". EYG needs the second rule for the version and the first for
+everything else.
+
 ## Cost and risk
 
 - The CAR header is written by `car.encode` with a comment at
