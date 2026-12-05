@@ -2,18 +2,25 @@
 id: ffi-layer
 type: adr
 owner: delegate
-status: accepted
-verified_at: 2026-12-04
+status: superseded
+verified_at: 2026-12-05
 verify: "test -f spec/builtins.json && grep -q 'Builtin(identifier: String)' packages/gleam_ir/src/eyg/ir/tree.gleam && node -e 'const fs=require("fs");const d=JSON.parse(fs.readFileSync("spec/builtins.json","utf8")).builtins.map(b=>b.name).sort();const a=fs.readFileSync("packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam","utf8").match(/^    #\("[a-z_]+",/gm).map(m=>m.trim().slice(3,-2)).sort();if(JSON.stringify(a)!==JSON.stringify(d)){console.log("contract and checker differ");process.exit(1)}' && grep -q '"never" ->' packages/gleam_compiler/src/eyg/compiler/js.gleam && ! grep -q '"fixed" ->' packages/gleam_compiler/src/eyg/compiler/js.gleam && grep -q 'readStdin' packages/loam/src/loam/system.gleam"
 confidence: high
 sources: [packages/gleam_ir/src/eyg/ir/tree.gleam, spec/builtins.json, packages/gleam_compiler/test/eyg/compile/builtin_contract_test.gleam, packages/gleam_interpreter/test/eyg/builtin_contract_test.gleam, packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam, packages/gleam_interpreter/src/eyg/interpreter/state.gleam, packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam, packages/gleam_compiler/src/eyg/compiler/js.gleam, packages/touch_grass/src/touch_grass/interface.gleam, packages/loam/src/loam/platform/computer.gleam, packages/loam/src/loam/system.gleam, spec/README.md, spec/evaluation/builtins_suite.json, notes/ffi-research.md, docs/world/proposed/capability-records.md, docs/world/proposed/release-attestation.md]
 supersedes: null
-superseded_by: null
+superseded_by: ADR-002-ffi-two-axes
 ---
 
 # ffi-layer
 
-**Decided 2026-12-04: option A is adopted.** The boundary is a contract in `spec/builtins.json`
+**Superseded by [ADR-002-ffi-two-axes](../decisions/ADR-002-ffi-two-axes.md).** The decision
+below still holds - `spec/builtins.json` is the builtin contract and the tables are tested
+against it - but the frame around it was wrong: options A-D were scored as if there were one
+thing called "an FFI". There are two, capability and performance, and they want opposite
+guarantees. Read the successor for the axis; read this page for the contract decision and the
+evidence that `never` was really broken.
+
+**Decided 2026-12-04, kept by the successor: option A is adopted.** The boundary is a contract in `spec/builtins.json`
 and the tables that give `!name` its meaning are checked against it by tests. The rest of this
 page records what the boundary was, what a redesign had to preserve, and the options that were
 turned down.
@@ -34,7 +41,7 @@ A program's CID pins its text but not the contract its names resolve against. Th
 breakage risk: an implementation can change underneath a program with no signal in the
 document. The effect system already solves the equivalent problem for side effects - a
 missing effect label fails *statically* at check time
-(`packages/gleam_cli/src/eyg/cli/check.gleam:33`, `unify.gleam:203`) and a platform can be
+(`packages/gleam_cli/src/eyg/cli/check.gleam:35`, `unify.gleam:203`) and a platform can be
 narrowed with `interface.take`
 (`packages/touch_grass/src/touch_grass/interface.gleam:21-29`). Builtins got a type check but
 no narrowing, no version and no single place that says what is declared.
@@ -112,14 +119,16 @@ and which implementation is it guaranteed to match" answerable by a command. Rev
 the contract cannot express what runtimes need. D waits for the typing work. The milestones are
 in `notes/ffi-plan.md`.
 
-## Open questions (still open; see `notes/ffi-plan.md`)
+## Open questions
 
-- Can an effect `Interface` carry a pure entry, or does purity need a second kind of
-  interface in `packages/touch_grass/src/touch_grass/interface.gleam`?
-- Is an implementation's identity a name plus version, or the CID of the contract plus a hub
-  attestation (see [release-attestation](release-attestation.md))?
-- Do the runtime's own Gleam externals (`packages/loam/src/loam/system.gleam:416`) fall inside
-  the contract, or below the language?
+- **Answered.** Can an effect `Interface` carry a pure entry? It can - purity is a property of who
+  handles the label, not of the interface. See
+  [ADR-002](../decisions/ADR-002-ffi-two-axes.md), "The open purity question, answered".
+- **Still open.** Is an implementation's identity a name plus version, or the CID of the contract
+  plus a hub attestation (see [release-attestation](release-attestation.md))?
+- **Still open.** Do the runtime's own Gleam externals
+  (`packages/loam/src/loam/system.gleam:416`) fall inside the contract, or below the language?
+  Tracked as `notes/ffi-backlog.md` item 6.
 
 ## Verification performed
 

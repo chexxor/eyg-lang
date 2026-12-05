@@ -1,13 +1,45 @@
 ---
 name: FFI research
-description: How other languages cross the foreign-function boundary, and what EYG's `!builtin` mechanism should become. Research notes with sources; the decision is in `docs/world/proposed/ffi-layer.md` and the sequencing in `notes/ffi-plan.md`.
-date: 2026-12-04
+description: How other languages cross the foreign-function boundary, and what EYG's `!builtin` mechanism should become. Research notes with sources; the decisions are `docs/world/decisions/ADR-002-ffi-two-axes.md` and the two design ADRs it is followed by (ADR-003 capability, ADR-004 performance); the sequencing is `notes/ffi-plan.md`. Sections 15-18 are the three-kind taxonomy, the evidence that builtins are a legacy capability mechanism, and the commands that pin it.
+date: 2026-12-05
 ---
 
-**Status:** the decision this note fed into is taken - see
-`docs/world/proposed/ffi-layer.md` (accepted) and `notes/ffi-plan.md` for the milestones. The
-sections below are the research, kept for its sources; where a paragraph described the old
-behaviour it has been corrected in place.
+**Status:** the decision this note fed into is taken. `docs/world/proposed/ffi-layer.md` is
+superseded by `docs/world/decisions/ADR-002-ffi-two-axes.md`: the contract it decided (option A)
+stands, the frame around it did not. Sections 1-9 are the original research, kept for its sources;
+sections 10-14 are the second axis the first pass missed.
+
+# The axis this note was missing
+
+The research below answers "how do languages cross a foreign boundary" as though there were one
+boundary. There are two, and every language that gets the boundary right ends up with two
+different mechanisms, because the two want opposite guarantees.
+
+- **Capability FFI.** The program can do something it could not do before: read a socket, call C,
+  spawn a process. Nothing is preserved. The question is *who may do it, and how narrow the
+  permission is*. OCaml `external`, Idris `%foreign`, Gleam `@external`, Deno `--allow-ffi`, WASI
+  WIT imports.
+- **Performance FFI.** The program computes the same value faster: `!int_add` on a machine word,
+  `!string_length` on a host string. Nothing is new, something is *replaced*. The question is *what
+  proves the replacement computes the same thing*. GHC `RULES`, Lean `@[implemented_by]` and
+  `@[csimp]`, ACL2 `mbe`, Isabelle `code_printing`, Idris `%foreign_impl` and `%transform`, Alive2.
+
+One diagnostic question separates them:
+
+> Does the program do something it could not do before? That is a capability.
+> Does the program do the same thing faster? That is a performance replacement.
+
+Confusing them is a soundness problem, not a style problem. A capability needs no proof of
+preservation and needs a permission; a replacement needs a proof of preservation and must not be
+visible in the program at all. GHC states the price of treating a replacement as an ordinary
+language feature: "GHC makes absolutely no attempt to verify that the LHS and RHS of a rule have
+the same meaning. That is undecidable in general, and infeasible in most interesting cases. The
+responsibility is entirely the programmer's!"
+
+EYG has one mechanism, `Builtin(identifier: String)`, and it is being asked to be both. `!int_add`
+is a performance replacement written as if it were a primitive; `Debug` and `Fetch` are capabilities
+the spec already says should be effects (`spec/README.md:96-110`). That misregistration is what the
+successor decision fixes.
 
 # Why this note exists
 
@@ -84,7 +116,7 @@ Effects already carry everything an FFI needs:
 - a typed interface: `Interface(name, lift_type, lower_type, decode)`
   (`packages/touch_grass/src/touch_grass/interface.gleam:11-18`);
 - the same types feed the checker: `infer.with_effects(interface.types(computer.effects()))`
-  (`packages/gleam_cli/src/eyg/cli/check.gleam:33`), so a program that performs an
+  (`packages/gleam_cli/src/eyg/cli/check.gleam:35`), so a program that performs an
   ungranted effect fails *statically* with `missing row 'Log'`;
 - narrowing and gating: `interface.take`, and the overlay gates `Perform` per policy
   (`packages/overlay/src/overlay/policy.gleam`);
@@ -195,7 +227,7 @@ Two pieces of machinery exist that a redesign should use rather than replace.
   type going in and a type coming out. The harness mirrors it at runtime:
   `Interface(name, lift_type, lower_type, decode)`
   (`packages/touch_grass/src/touch_grass/interface.gleam:11-18`). The declared types are fed to
-  the checker (`packages/gleam_cli/src/eyg/cli/check.gleam:33`), and the `decode` function is
+  the checker (`packages/gleam_cli/src/eyg/cli/check.gleam:35`), and the `decode` function is
   the marshalling. Nothing proves that `decode` matches `lift_type`. That single missing link
   is the whole FFI safety problem, stated in EYG's own vocabulary.
 - **Selection by fit already exists.** The class-dictionary pass
@@ -316,8 +348,12 @@ An FFI implemented as a dictionary is pluggable by construction - pass a differe
 but the row arithmetic needed to prove the record's functions match the call site is the
 same unsolved problem as in `docs/world/proposed/record-merge.md`.
 
-**Recommendation.** A now, B for growth, C only if A is insufficient, D when the typing
-work lands. A is the only option that makes every claim in this note checkable by a command.
+**Recommendation, restated against both axes.** A is the substrate, not the answer: it makes one
+source of truth for names, types and arity, which both axes read. B answers the capability axis -
+`Perform` + row + handler is already a permission system. A build-time table keyed by
+`(definition CID, backend)` answers the performance axis, and nothing in A-D provides it. C is wrong
+for the performance axis for the reason GHC states: a rewrite inside the document is a rewrite no
+one checks. D waits for the row arithmetic.
 
 ### What a contract entry has to record
 
@@ -383,21 +419,355 @@ about it. That is why it is the last resort.
 | --- | --- |
 | how EYG implements FFI now, builtins | §1 |
 | gradual typing at the boundary | §3 |
-| validating / type-checking / verifying an FFI | §5, §7 |
-| flexible re-implementation when the default is insufficient | §2 (WASI attenuation, Gleam multi-target, Erlang fallback), §6 options B and D |
+| validating / type-checking / verifying an FFI | §5, §7, §11 |
+| flexible re-implementation when the default is insufficient | §2 (WASI attenuation, Gleam multi-target, Erlang fallback), §6 options B and D, §10 |
 | breakage when an implementation changes | §4 |
-| interaction with the effect system | §6, §7 |
-| formal verification of an FFI | §5 |
-| EYG's safety promises | §7 |
+| interaction with the effect system | §6, §7, §13 |
+| formal verification of an FFI | §5, §11, §12 |
+| EYG's safety promises | §7, §12 |
 
 # 9. Open questions
 
 1. Should the builtin set be data in `spec/` (generated) or a package in `eyg_packages/`?
-2. Can an effect interface carry a *pure* entry, or does purity require a new interface kind
-   in `touch_grass/interface.gleam`?
-3. What is the minimal record of an implementation's identity: name + version, or CID of the
-   contract plus a hub attestation?
-4. Do the existing Gleam `@external` bindings in `loam` and `pal` need to be covered by the
-   same contract, or are they below the language and out of scope?
-5. Is arity worth removing? Every builtin is currently a curried chain of `Arity1..Arity4`,
-   and `!list_fold` re-enters the interpreter with a `Partial` value (`builtin.gleam:310`).
+   **Answered: data in `spec/`.** A contract a second runtime cannot read is not a contract; a
+   package needs the parser, the CLI and the hub to resolve. See the decision section of
+   `docs/world/proposed/ffi-layer.md`.
+2. Can an effect interface carry a *pure* entry, or does purity require a new interface kind in
+   `touch_grass/interface.gleam`?
+   **Answered: it can, and no new kind is needed.** Purity in EYG is not a property of the
+   operation, it is a property of who handles it. The host is the outermost handler: an unhandled
+   `Perform` is caught at `packages/loam/src/loam/execute.gleam:75-84`, cast through the harness and
+   the continuation resumed; `packages/gleam_interpreter/src/eyg/interpreter/state.gleam:263` is what
+   happens when there is no handler at all. `!int_add` is an operation whose handler is installed
+   before the program runs. Swapping an implementation means linking a different root handler.
+3. What is the minimal record of an implementation's identity: name + version, or the CID of the
+   contract plus a hub attestation? **Still open.** It is the same question as
+   `docs/world/proposed/release-attestation.md`, and the answer depends on the evidence tier chosen
+   per entry (§11).
+4. Do the existing Gleam `@external` bindings in `loam` and `pal` need to be covered by the same
+   contract, or are they below the language and out of scope? **Still open**, blocked on deciding
+   whether the contract describes the language or the platform.
+5. Is arity worth removing? Every builtin is a curried chain of `Arity1..Arity4`, and `!list_fold`
+   re-enters the interpreter with a `Partial` value (`builtin.gleam:310`). **Still open**, and now
+   entangled with question 6.
+6. Which effect row may a callback resume with? See §13. **Still open**, blocked on the
+   re-entrancy field in the contract entry.
+7. Can a representation change (`!int_add` on a host integer) ever be admitted without a range
+   precondition? **No**, under the refinement rule in §12: the precondition is part of the entry.
+   Blocked on the precision work in `notes/integer-precision-on-javascript.md`.
+
+# 10. Definition and implementation: the replacement precedents
+
+The performance axis has a shape every language converges on: the definition stays, an
+implementation is attached to it somewhere else, and the attached thing may or may not be checked.
+
+| mechanism | what is attached | what the tool actually checks | where the attachment lives |
+| --- | --- | --- | --- |
+| Lean `@[implemented_by]` | a replacement function | nothing - "the provided implementation is not checked to be equivalent to the original definition" | attribute on the declaration |
+| Lean `@[csimp]` | an entry `{fromDeclName, toDeclName, thmName}` | that a theorem named `thmName` exists, and it is applied at the replacement | an environment extension, `SMap Name Entry` keyed by `fromDeclName` |
+| ACL2 `mbe` | an `:exec` body beside the `:logic` body | a guard obligation `(equal exec-code logic-code)`, discharged when guards are verified | inside the definition |
+| GHC `{-# RULES #-}` | a pattern and a replacement expression | the two sides have the same type; confluence and termination are not checked | a pragma, implicitly exported |
+| Isabelle `code_printing` | a target-language constant for a HOL constant | nothing; a mismatch shows up as a proof of `False` via `eval` | a printing table in the theory |
+| Idris `%foreign_impl` | a backend-specific specifier for a declared function | nothing - "there is no way for the machine to check this!" | a per-backend table; "the one from the last module loaded is used" |
+| Erlang NIF | an Erlang fallback beside the C function | the compiler warns when inlining might drop the fallback | the module |
+| WASI component | the operations the host grants | the WIT surface is "statically inspectable in the component binary itself" | the component |
+
+Three of these are worth stealing outright:
+
+- **Lean's csimp table is a build-time manifest keyed by the definition.** It is not part of the
+  term, and it does not apply retroactively: "a `@[csimp]` theorem only affects code compiled after
+  it, so code compiled before it may still call the slow definition". A `noncomputable` linter
+  exists precisely because the line between "already compiled with the slow body" and "not yet" is
+  real and has to be made explicit.
+- **Idris keys the implementation by backend.** `%foreign` takes several specifiers, "and a code
+  generator is free to choose any specifier it understands - or even ignore the specifiers
+  completely and use their own approach". One definition, several implementations, selected at
+  build time by the backend: exactly the `(definition CID, backend)` table the plan needs.
+- **ACL2 keeps both bodies and makes equality a proof obligation at admission**, not a claim. It
+  also has a debug mode that runs both: "during a `safe mode`, which is used in macroexpansion and
+  evaluation of `defconst` forms, the `:logic` and `:exec` code are both evaluated and their
+  equality is checked."
+
+The pattern that matters for EYG: none of the performance mechanisms is a new IR node, and every
+one of them keeps the original definition reachable. A definition whose only body is foreign is not
+a definition - it is a capability, and it belongs on the other axis.
+
+# 11. The ladder of evidence
+
+"Verified" is not one thing. What differs is who does the work and when.
+
+| rung | what is checked, and by whom | precedent | what it costs |
+| --- | --- | --- | --- |
+| trust-me | nothing; the author asserts equivalence | Lean `@[implemented_by]`, GHC `RULES`, Isabelle `code_printing`, Idris `%foreign` | cheapest; unsound by design |
+| type agreement | the two sides have the same type | GHC rules "are typechecked, and must have the same type" | catches a class of errors, not the meaning |
+| proof obligation at definition time | admitting the definition generates a goal the author must close | ACL2 `mbe`: guard obligations include `(equal exec-code logic-code)` | the author pays once, up front |
+| proof term | a stored theorem is applied where the replacement happens | Lean `@[csimp]`, whose entry names `thmName` | the proof must exist before the swap is legal |
+| bounded automation | a tool searches for a counterexample inside a bound | Alive2: it "limits resource consumption by, for example, unrolling loops up to some bound, which means there are circumstances in which it misses bugs" | automatic, but the bound is part of the claim |
+| certificate | the producer ships a proof; the consumer runs a small verifier | Necula, Proof-Carrying Code, POPL 1997 | the hard work moves off-line to the producer |
+
+PCC is the rung EYG can reach without a proof assistant, because its whole point is the split:
+"the untrusted code producer must supply with the code a safety proof that attests to the code's
+adherence to a previously defined safety policy. The host can then easily and quickly validate the
+proof without using cryptography and without consulting any external agents." The hub is the host;
+the module author is the producer. `docs/world/proposed/release-attestation.md` is the record, and
+until a proof is attached to it, the honest name for it is an attestation.
+
+EYG today is at "trust-me plus parity tests". The tests detect drift between three tables; they do
+not establish that a fast body computes the same thing. Any claim stronger than that is the error
+this note exists to prevent.
+
+# 12. Refinement with a precondition, not equality
+
+Alive2 does not check equivalence. It checks refinement: "a refinement relation is satisfied when,
+for every possible input state, a _target_ function displays a subset of the behaviors of a
+_source_ function. Refinement allows a transformation to remove non-determinism, but not to add it.
+In the absence of undefined behaviors, refinement degenerates to simple equivalence."
+
+That is the whole design of the performance axis. A representation change is legal when the fast
+body's behaviours are a subset of the slow body's *under a precondition the checker can discharge*,
+and the precondition is part of the entry rather than a comment beside it.
+
+EYG has the pieces. `!int_add` is total on unbounded integers and partial on a host double beyond
+2^53 (`notes/integer-precision-on-javascript.md`). The precondition "the result stays in range" is a
+fact about the call site; where the checker cannot establish it, the EYG definition runs. An entry
+that cannot state its precondition is not an optimisation, it is a different language.
+
+# 13. Re-entrancy: the constraint every boundary states badly
+
+The failure that actually happens is a foreign implementation calling back into the language. OCaml
+documented it the hard way: "effects are incompatible with the use of callbacks from C to OCaml...
+It is not possible for an effect to cross a call to caml_callback, this would instead result in an
+Effect.Unhandled exception." The C frames would be inside the captured continuation, so the handler
+is no longer in scope.
+
+EYG's CEK machine has the same structure and the same exposure. A `Perform` walks the stack for a
+`Delimit` frame (`packages/gleam_interpreter/src/eyg/interpreter/state.gleam:248-263`); with no
+frame the run ends in `UnhandledEffect`. `!list_fold` re-enters the interpreter with a `Partial`
+builtin value carrying an explicit stack
+(`packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam:300-314`). Whatever row is in scope
+at that point is the row the callback gets, and nobody wrote that down.
+
+WasmFX makes the boundary a typed object: control tags are declared module-wide with their payload
+and return types, and are described as "a means for writing an interface for the possible kinds of
+non-local transfers of control"; the `barrier` instruction is "a catch-all handler, that handles any
+control tag by invoking a trap", used so that "suspensions arising in calls to B do not pass through
+A". The rule both cases show: **a boundary entry must state whether it may call back, and with
+which labels.** Haskell already ships this as `safe`/`unsafe FFI`; EYG's row is the same idea with a
+type. OCaml's one-shot continuations ("every captured continuation must be resumed either with a
+`continue` or `discontinue` exactly once") are the other half of the same discipline.
+
+# 14. Sources: what was checked on 2026-12-04
+
+Every quotation above was fetched. Confirmed verbatim:
+
+- Lean `@[implemented_by]` and `@[csimp]`: the Lean API pages, each linked to the source file and
+  line range (`ImplementedByAttr.lean#L15-L66`, `CSimpAttr.lean#L40-L44`). Both quotes are verbatim.
+- ACL2 `mbe`: <https://www.cs.utexas.edu/~moore/acl2/v6-3/MBE.html> - verbatim, including the
+  safe-mode sentence and the note that `mbe` "can lead to non-terminating computations".
+- GHC rewrite rules, Users guide 6.19.1: verbatim; the same page confirms rules are typechecked, that
+  GHC does not check confluence or termination, and that with several matching rules "GHC will choose
+  one arbitrarily to apply".
+- OCaml effect handlers, manual 5.5 §24: the `caml_callback` sentence is verbatim, and the same page
+  confirms handlers are *not* statically checked ("the compiler does not statically ensure that all
+  the effects performed by the program are handled") and that continuations are one-shot.
+- Idris FFI guide: `%foreign_impl` and the "there is no way for the machine to check this!" line are
+  verbatim.
+- Alive2, PLDI 2021 (PDF): the refinement definition and the boundedness sentence are verbatim.
+- WasmFX typed-continuations explainer: the control-tag, `barrier` and legacy-module quotes are
+  verbatim.
+- Necula, Proof-Carrying Code, POPL 1997 (PDF): the abstract and the certification/validation split
+  are verbatim.
+
+Weaker than first stated, and corrected here:
+
+- **Isabelle `code_printing`.** The first draft said the code generator "trusts" the mapping. The
+  fetched audit overview states it directly: `code_printing` "relates constants in Isabelle/HOL to
+  constants in the target programming language", and "discrepancies in behavior between the printed
+  code in the target language and Isabelle/HOL leads to proofs of `False` using the `eval` method".
+  Isabelle's code-generation user guide (codegen.pdf) could not be extracted by the fetch tool, so
+  this rests on the audit page plus the manual reference, not on the guide's own prose.
+- **Idris `%transform`.** Only the Idris 2 0.2.0 release note was reachable: "%transform directive,
+  for declaring transformation rules on runtime expressions. Transformation rules are automatically
+  added for top level implementations of interfaces." No manual page for it was fetched, so it is
+  cited as evidence that a rewrite table exists, not for any guarantee about what it checks.
+- **OCaml's C interface** (`external`, the allocation and GC rules) is cited in §2 from the manual's
+  table of contents and was not re-fetched in this pass. The effect-handler page that was fetched is
+  the load-bearing one.
+
+Re-fetched on 2026-12-05, because the fallback rule became load-bearing for ADR-004:
+
+- **Erlang NIFs** (<https://www.erlang.org/doc/man/erl_nif.html>, OTP 29.1.3). Confirmed verbatim:
+  "Each NIF must have an implementation in Erlang to be invoked if the function is called before the
+  NIF library is successfully loaded", the stub "can also be used as a fallback implementation if the
+  NIF library lacks implementation for some OS or hardware architecture for example", "A native
+  function is executed as a direct extension of the native code of the VM", and a native function
+  "doing lengthy work before returning degrades responsiveness of the VM". The `-nowarn_nif_inline`
+  claim in §2 is from a different page and was **not** re-fetched; treat it as unverified.
+
+# 15. Three kinds of crossing, not two
+
+The two-axis split in `docs/world/decisions/ADR-002-ffi-two-axes.md` is the right first cut, but it
+hides a third thing. There are three ways a program reaches outside the IR, and each one is
+registered - or not registered - differently.
+
+| kind | what the program gets | where it is declared today | who controls it |
+| --- | --- | --- | --- |
+| **effect-shaped reach** | an operation that was not possible before (`Fetch`, `ReadFile`) | the effect row: `Perform(label)` in the IR, `interface.types(computer.effects())` in the checker, a handler in the runtime | the runtime grants a row; `interface.take` narrows it; the overlay gates it |
+| **pure host primitive** | a name whose meaning is a host function (`!int_add`) | nothing - `contextual.builtins()` is a hard-coded literal the checker consults | nobody: a program cannot name a narrower set, and no artifact records which set was used |
+| **performance replacement** | the same definition, computed by a different body | nowhere yet; proposed as a manifest outside the document | the build, per backend |
+
+The middle row is the gap the capability design has to close. The effect system already answers
+"what may this program do", and it answers it statically. Builtins answer it by construction: every
+program gets the whole set, and the set is a Gleam literal, so there is no grant to narrow, no
+version to pin, and no place to record which set a program was checked against.
+
+That is not a cosmetic difference from the effect row. It is the difference between a capability that
+is *named* and a capability that is *ambient*. The first can be audited; the second can only be
+assumed.
+
+# 16. Builtins are a legacy capability mechanism
+
+The claim is not "builtins are a hack". It is that builtins were designed as the capability
+mechanism, at a time when the author intended imperative host access rather than resumable
+side-effects, and the code still shows that intent.
+
+The evidence is the block the author commented out and annotated, in
+`packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam`:
+
+```
+608: pub fn builtins() {
+612:   // debug is an effect because the format is not fully specified
+613:   // #("debug", pure1(q(0), t.String)),
+616:   #("fix", fix()),
+620:   // Eval is effectful and so should be an effect, does that mean that Serialize also needs to be an effect
+621:   // #(
+623:   //   "eval",
+624:   //   t.Fun(q(0), t.EffectExtend("Eval", #(t.unit, t.unit), t.Empty), q(1)),
+```
+
+Read as a design record, three things follow:
+
+1. **The names are capability-shaped.** `debug`, `eval`, `serialize`, `capture`, `to_javascript`,
+   `encode_uri`, `base64_encode` are not arithmetic. They are host reach: print, interpret, encode,
+   reflect. That is what the builtin set was for.
+2. **The author moved them out on purpose.** The comments at `:612`, `:620` and `:629` ("These
+   should be in EYG or effects if needed") are the same decision `spec/README.md` states as policy.
+   The commented-out block is the fossil of that migration.
+3. **One shape was tried for capability inside builtins.** `:623-624` types `eval` as
+   `Fun(input, EffectExtend("Eval", #(unit, unit), Empty), output)` - a builtin carrying an *effect
+   row*. It was written and abandoned. That is the strongest signal in the file: the builtin
+   mechanism was asked to express capability, it nearly did, and the answer was to use effects instead.
+
+The remaining set is what survived the migration: arithmetic, strings, binary, lists. That residue
+is exactly the set that the *performance* axis is about - operations with a host representation that
+can be replaced by a faster one under a precondition.
+
+So the builtin table is not a third mechanism competing with effects. It is the older mechanism,
+whose capability half has already been moved to effects, and whose remaining half is a performance
+question with no contract attached to it.
+
+## The residue is not pure either
+
+Three surviving builtins call back into the interpreter, which is the property every foreign
+boundary has to state explicitly and none of them do:
+
+| builtin | file | the re-entry |
+| --- | --- | --- |
+| `fix` | `packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam:24-27` | `do_fix` calls `state.call(... v.Partial(v.Builtin("fixed"), [builder]) ...)` |
+| `fixed` | `:33-42` | `do_fixed` re-enters with an explicit `state.Stack(state.CallWith(arg, env), meta, k)` |
+| `list_fold` | `:293-310` | re-enters with `v.Partial(v.Builtin("list_fold"), [v.LinkedList(rest)])` |
+| `binary_fold` | `:362-379` | re-enters with `v.Partial(v.Builtin("binary_fold"), [v.Binary(rest)])` |
+
+A builtin that resumes the machine is a capability, because it can, in principle, resume into a
+program that performs. Today it resumes with whatever row happens to be in scope. That is the
+"ambient grant" from §15, and it is why the capability design needs a `callbacks` field even for the
+pure-looking names.
+
+## The fast path already exists, and it is already wrong
+
+`eyg compile` emits the arithmetic builtins as bare JavaScript:
+
+```
+js.gleam:250:  "int_add" -> "let int_add = (x) => (y) => x + y"
+js.gleam:276:  "int_multiply" -> "let int_multiply = (x) => (y) => x * y"
+```
+
+The interpreter guards the same operation:
+
+```
+builtin.gleam:91: fn do_multiply(left_value, right_value, _meta, env, k) {
+builtin.gleam:94:   let return = left * right
+builtin.gleam:95:   case integer.is_safe(return) {
+builtin.gleam:97:     False -> Error(break.Unrepresentable("int_multiply", [..]))
+```
+
+and `integer.is_safe` is itself a Gleam `@external` to JavaScript
+(`packages/gleam_ir/src/eyg/ir/integer.gleam:14`).
+
+Run both, from the repository root on 2026-12-05:
+
+```
+$ eyg eval -c '!int_multiply(4503599627370496, 2)'
+error: integer out of range
+hint: on the JavaScript target integers must be within the safe range (-(2^53-1) to 2^53-1)
+$ eyg compile -c 'let x = !int_multiply(4503599627370496, 2) perform StandardOut(!int_to_string(x))'
+let int_multiply = (x) => (y) => x * y;
+let x$0 = int_multiply(4503599627370496)(2);
+```
+
+The interpreter refuses; the emitted JavaScript does not. So the performance axis is not a future
+design question: a host fast path is *already* in the compiler, unattested, with no precondition
+recorded and no reference body to compare it against. Everything the performance design proposes is
+the minimal machinery to make the fast path that already exists honest.
+
+# 17. What each axis therefore needs
+
+| axis | the mechanism | what it must carry | the example that proves it |
+| --- | --- | --- | --- |
+| capability | `Perform` + row + handler | a *grant*: which labels, narrowed how, checked where | `eyg check -c 'perform Log("x")'` fails with `missing row 'Log'`; `perform StandardOut("x")` checks |
+| capability | granted builtin set, per entry kind | `kind: pure | reentrant | effect-shaped`, `callbacks`, a pinned contract version | `!int_add` checks against the full set; it must fail against a narrowed set, and today it cannot |
+| performance | a manifest keyed by `(definition, backend)`, outside the IR | precondition, evidence tier, the pinned cases it must pass | the `int_multiply` case above: guard discharged, or fall back |
+
+The design pages for both are
+`docs/world/decisions/ADR-003-capability-ffi.md` and
+`docs/world/decisions/ADR-004-performance-ffi.md`; the sequencing with worked examples is
+`notes/ffi-plan.md`.
+
+# 18. Commands run for §15-17, 2026-12-05
+
+Each line was run from the repository root; the output is the real output.
+
+```
+$ eyg check -c 'perform StandardOut("x")'
+{}                                   (exit 0)
+$ eyg check -c 'perform Log("x")'
+error: missing row 'Log'            (exit 1)
+$ eyg check -c '!int_add(1, 2)'
+Integer                             (exit 0)
+$ eyg check -c '!not_a_builtin(1)'
+error: missing variable '!not_a_builtin'
+hint: check the builtin '!not_a_builtin' exists   (exit 1)
+$ eyg eval -c '!int_add(2, 3)'
+5                                   (exit 0)
+$ eyg eval -c '!int_multiply(4503599627370496, 2)'
+error: integer out of range         (exit 1)
+$ eyg eval -c '!int_add(9007199254740992, 1)'
+error: integer literal `9007199254740992` is out of range at position 9   (exit 1)
+$ eyg check -c '!never({})'
+error: type mismatch given: Never expected: {}   (exit 1)
+$ eyg eval -c '!never({})'
+error: unexpected term, expected: Never got: {}  (exit 1)
+```
+
+The last two matter for the capability design, and they are not the same error. `check` rejects the
+program on types (`t.Never` is required, an object is not `Never`); `eval` only fails when the machine
+reaches the call. A grant is worth having only if it is enforced in the first of the two, which is
+where the row check already lives: the checker refuses names it does not know and refuses wrong
+argument shapes before anything runs.
+
+Counts, from `python3` and `grep` on the same day:
+
+- `spec/builtins.json`: 29 entries in `builtins`, 28 with `"total": true`, 1 with `false` (`fix`);
+  1 entry in `internal` (`fixed`), 2 in `backend_helpers` (`bind`, `handle`).
+- `packages/gleam_compiler/src/eyg/compiler/js.gleam` `render_builtin`: 31 clauses - the 29 declared
+  names plus `bind` and `handle`.
