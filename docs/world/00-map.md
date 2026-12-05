@@ -35,6 +35,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 | guide.fence-gate | Every `eyg` fence in `guides/class_dictionaries.md` is a complete program, and a test runs it. | delegate | 2026-12-05 |
 | guide.ffi-overview | `guides/ffi_overview.md` is the one-page, non-expert account of how an EYG program reaches the outside world. | delegate | 2026-12-05 |
 | guide.ir-interpreter | `guides/ir_interpreter.md` documents the reference runtime: an explicit CEK machine in ... | delegate | 2026-12-05 |
+| spike.ffi-mechanism | `spike/ffi/` is a throwaway that runs the mechanism ADR-004 decided, on real data, without changing any shipped code. | delegate | 2026-12-05 |
 | invariant.cli.test-suite | `eyg script entry.eyg` from the repository root runs every suite in `eyg_packages/`. | human | 2026-12-05 |
 | invariant.cli.effect-surface | Everything an EYG program can do to the outside world is one of the constructors of ... | human | 2026-12-05 |
 | invariant.world-model.project-local | The world model package is declared project-locally in `.pi/settings.json`, so a session opened in this repository ... | human | 2026-12-05 |
@@ -66,7 +67,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 
 ## Where to look for a claim
 
-- entities: 11 · invariants: 3 · decisions: 23 · runbooks: 2 · traps: 6
+- entities: 12 · invariants: 3 · decisions: 23 · runbooks: 2 · traps: 6
 - suspect right now: none
 - re-check everything: `npm run world` · checks: `npm run world:lint` · regenerate this index: `npm run world:map`
 <!-- END GENERATED -->

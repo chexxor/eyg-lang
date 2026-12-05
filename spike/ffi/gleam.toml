@@ -1,0 +1,11 @@
+name = "ffi_spike"
+version = "0.1.0"
+
+description = "Spike: run the builtin manifest mechanism end to end. Throwaway, not shipped code."
+
+[dependencies]
+gleam_stdlib = ">= 0.44.0 and < 2.0.0"
+gleam_json = ">= 3.0.2 and < 4.0.0"
+simplifile = ">= 2.7.0 and < 3.0.0"
+eyg_ir = { path = "../../packages/gleam_ir" }
+eyg_interpreter = { path = "../../packages/gleam_interpreter" }

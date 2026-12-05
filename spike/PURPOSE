@@ -1,10 +1,13 @@
 Throwaway measurement of what an EYG IR backend costs. Not shipped, not tested by entry.eyg.
 
-There are two spikes, on two targets, reading the same 119 fixtures built from `spec/`:
+There are three spikes, two of them on two targets, reading the same 119 fixtures built from `spec/`:
 
 - `eyg2wasm/` — IR → WebAssembly text, assembled and run with wabt.
 - `eyg2llvm/` — IR → LLVM IR, compiled and run with clang 22.1.3 inside an Alpine container
   (clang is not installed on this host; `gcc` is also required or clang fails to link).
+- `ffi/` — not a backend. It runs the builtin manifest mechanism (manifest, resolver, guard,
+  differential) decided in `docs/world/decisions/ADR-004-performance-ffi.md` on real data, without
+  touching `packages/`.
 
 Method, so the numbers are read correctly: the Wasm spike emits WAT *text* and lets wabt
 assemble, validate and run it (`node_modules/wabt/bin/wat2wasm`, `wasm-validate`,
@@ -26,4 +29,4 @@ Run them:
     cd spike/eyg2llvm
     ./gen.sh && ./emit.sh && ./classify.sh
 
-Results are in `eyg2wasm/RESULTS.md` and `eyg2llvm/RESULTS.md`.
+Results are in `eyg2wasm/RESULTS.md`, `eyg2llvm/RESULTS.md` and `ffi/RESULTS.md`.

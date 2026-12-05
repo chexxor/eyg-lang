@@ -1,0 +1,36 @@
+# spike/ffi - the manifest mechanism, run end to end
+
+Throwaway. Nothing here is shipped, nothing here is run by `entry.eyg`, and nothing here
+changes `packages/`. It exists to answer one question: does the mechanism decided in
+[`docs/world/decisions/ADR-004-ffi-two-axes.md`](../../docs/world/decisions/ADR-004-performance-ffi.md)
+actually work when it is written down as data and executed?
+
+Four things are built here, each of which is a blocker named in `notes/ffi-plan.md`:
+
+1. **A manifest that is real data.** `manifest.json` has entries keyed
+   `["builtins.json", "int_multiply"]` with backend, body, precondition, tier and the pinned
+   cases the entry must pass. `resolve.mjs` reads it and prints a decision per builtin.
+2. **A fixture format that can express a break carrying a value.** `fixtures/breaks.json`
+   asserts `Unrepresentable("int_multiply", [4503599627370496, 2])`. `reference.gleam` runs it
+   against the shipped reference interpreter (path dependency, no `packages/` change) and
+   reads the break structurally; `differential.mjs` runs the same fixture against the emitted
+   JavaScript.
+3. **A guard that is emitted only when the precondition is not discharged.** `guard.mjs`
+   generates the body per call site from the manifest entry's precondition and the literals
+   the call site carries.
+4. **A repeatable measurement of the reference interpreter against the emitted JavaScript.**
+   `bench.mjs` runs a named set of builtins through both and reports the median.
+
+Run everything:
+
+    cd spike/ffi
+    ./run.sh
+
+Run one part:
+
+    gleam run --module ffi/reference --target javascript --runtime node   # reference side
+    node resolve.mjs                                                      # resolver decisions
+    node differential.mjs                                                 # fixtures, both sides
+    node bench.mjs 11                                                    # medians, 11 reps
+
+Results, with the commands and their output, are in `RESULTS.md`.

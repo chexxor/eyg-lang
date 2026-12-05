@@ -9,4 +9,4 @@ human:
   human: [invariants, 00-map, decisions, runbooks]
 
 agents:
-  delegate: [formal.lean-proof, formal.ir-mirror, formal.proof-guide, formal.mirror-coverage, formal.corpus, formal.audit-register, guide.fence-gate, guide.compilation-pipeline, guide.ir-interpreter, guide.ffi-overview, ADR-002-ffi-two-axes, ADR-003-capability-ffi, ADR-004-performance-ffi, ADR-005-grant-precedence]
+  delegate: [formal.lean-proof, formal.ir-mirror, formal.proof-guide, formal.mirror-coverage, formal.corpus, formal.audit-register, guide.fence-gate, guide.compilation-pipeline, guide.ir-interpreter, guide.ffi-overview, spike.ffi-mechanism, ADR-002-ffi-two-axes, ADR-003-capability-ffi, ADR-004-performance-ffi, ADR-005-grant-precedence]

@@ -25,7 +25,7 @@ Every milestone below carries an example of one of two kinds, and the kind is al
 | capability | can the program do something it could not do before? | the IR: `Perform(label)`, typed by the effect row, discharged by a handler; plus a *granted* builtin set (ADR-003) | the row is checked statically; an ungranted label or builtin fails in `check` |
 | performance | can the program do the same thing faster? | outside the IR: a build-time table keyed by `(key, backend)` (ADR-004) | the fast body refines the slow one under a stated precondition, and the slow one still exists |
 
-Milestones 1-4 serve both tracks; 5-6 are capability; 7-10 are performance. Milestone 4 is now a
+Milestones 1-4 serve both tracks; 5-6 are capability; 7-11 are performance. Milestone 4 is now a
 **prerequisite** of the performance track: without value-carrying breaks in the shared suite there is
 nothing to measure a fast body against, since the pure-EYG-body rule has been removed.
 
@@ -320,7 +320,73 @@ Example, **pseudo** - the case that the suite cannot express today, and must, fo
  "break": {"label": "Unrepresentable", "value": null}}
 ```
 
-## What each milestone must not break
+## Milestone 11 - a fast body has to earn its guard, and earning it is a measurement
+
+Milestones 7 and 8 make a replacement legal; neither makes it *worth it*. A guard added at a call
+site costs something, and the reference interpreter is not uniformly slower than the backend in a
+way anyone has measured. Milestone 11 is the gate: an entry is admitted only with a measured gain
+attached to it, and the resolver refuses an entry whose gain does not cover the guard it forces.
+
+- **Axis:** performance.
+- **Cost:** the resolver rule plus a script that runs the differential on a named set of builtins.
+  The script exists already, in `spike/ffi/`; making it a repo tool is a small port.
+- **CID consequence:** none. The gain number lives in the manifest beside the document, not in the
+  term. Nothing hashed changes.
+- **Prerequisite:** milestone 4. Without a value-carrying break in the shared suite, the case the
+  guard produces cannot be pinned, so the entry that needs the guard can never be promoted past
+  `attested`.
+- **Done when:** every manifest entry carries a `gain` produced by a run in the repository, the
+  resolver prints it, and an entry whose gain is smaller than the cost of its guard is refused
+  rather than selected.
+
+Example, **run** - the mechanism, executed in `spike/ffi/` on 2026-12-05. `./run.sh 11` runs the
+resolver, the fixtures against the reference interpreter, the fixtures against the emitted
+JavaScript, and the measurement. Output is in `spike/ffi/RESULTS.md` and `spike/ffi/out/run.log`:
+
+```
+$ node spike/ffi/resolve.mjs
+  int_multiply    SELECT   attested 2/2 cases pinned in the shared suite; 2 break case(s) asserted only in this spike
+  int_subtract    FALLBACK -        entry is for backend erlang, this build targets javascript
+  base64_encode   REJECT   -        the contract does not declare base64_encode
+  list_fold       REFUSE   -        precondition "the reducer performs no effects" cannot be discharged at the call site
+```
+
+The four decisions are the four the resolver needs to be able to make. The guard is emitted only
+where the call site's literals do not discharge the precondition, and there the shipped body and
+the reference interpreter disagree - measured, not asserted:
+
+```
+--- int_multiply out of range
+  reference (cli)    : break Unrepresentable
+  shipped body       : value 9007199254740992
+  guard              : emitted - precondition "abs(x) <= 94906265 and abs(y) <= 94906265" not discharged
+  guarded run        : break Unrepresentable {args: [4503599627370496, 2], builtin: int_multiply}
+```
+
+The tier reached is `attested`: seven inputs agree on the reference side and the guarded side. That
+is not equivalence, and the record says so - the bound is the seven inputs plus the arithmetic of
+the bound, which the spike computes with integers rather than asserting.
+
+## The follow-up in `packages/` this spike argues for, not applied
+
+Three anchor points, all read from the code, none changed. They are what milestone 4 has to touch,
+in this order:
+
+1. `packages/gleam_interpreter/test/eyg/interpreter_test.gleam:108-139` - `expectation_decoder`
+   admits `UndefinedVariable`, `UndefinedBuiltin` and `NotImplemented`. A case asserting
+   `Unrepresentable("int_multiply", [4503599627370496, 2])` needs one more branch. The value
+   grammar at `:31` already handles nested lists and records, so no new value shape is required.
+2. `packages/gleam_compiler/test/eyg/compile/spec_test.gleam:180` - the expected break is built
+   with `json.dict(reason, fn(k) { k }, json.string)`, which compares a payload as a string. The
+   actual side is already captured structurally at `:170-171`; only the expected side is too flat.
+3. `packages/gleam_interpreter/src/eyg/interpreter/simple_debug.gleam:53` - `break.Unrepresentable(..)`
+   renders as "integer out of range", dropping the builtin name and the arguments the break carries.
+
+Why these three and not the interpreter: `break.Unrepresentable(builtin, args)` already carries the
+value (`packages/gleam_interpreter/src/eyg/interpreter/break.gleam:17`) and four sites already
+raise it (`builtin.gleam:72, 85, 98, 132`). The payload exists. Only the formats that can assert it
+and the printer that shows it are too flat.
+
 
 | milestone | axis | CID stability | parity | effect surface | implementation swappable | evidence tier it reaches | example |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -334,6 +400,7 @@ Example, **pseudo** - the case that the suite cannot express today, and must, fo
 | 8 - refinement + guard | performance | untouched | unchanged where the guard fails | unchanged | yes, guard-dependent | `checked` under a discharged guard | emitted JS gets `Number.isSafeInteger` |
 | 9 - differential safe mode | performance | untouched | measured, not asserted | unchanged | yes | `checked`, bounded by the inputs run | interpreter and backend run the same case, the diff is reported |
 | 10 - behaviour pinned in the suite | performance | untouched | measured against pinned cases | unchanged | yes, per backend | the invariant all other tiers presuppose | 70 builtin cases, only 2 breaks expressible |
+| 11 - a guard must earn its cost | performance | untouched - the gain number sits in the manifest | unchanged | unchanged | yes, and now on measured grounds | `attested`: seven inputs agree, the bound is stated | the spike's resolver refuses an entry it cannot justify |
 
 ## Deliberately still open
 
