@@ -3,7 +3,7 @@ id: publish-local-gate
 type: adr
 owner: delegate
 status: proposed
-verified_at: 2026-12-04
+verified_at: 2026-12-05
 verify: "grep -q 'share.upload(source.File(file), config)' packages/gleam_cli/src/eyg/cli/publish.gleam && grep -q '\"publish\", package, file' packages/gleam_cli/src/eyg/cli/args.gleam && grep -q 'api_reason(422, \"unsound\")' packages/hub/src/hub/modules/controller.gleam && ! eyg check -c 'todo' >/dev/null 2>&1 && grep -q 'fn render_error' packages/gleam_cli/src/eyg/cli/check.gleam && grep -q 'check_all(modules, cache: Cache, db)' packages/hub/src/hub/modules/controller.gleam"
 confidence: high
 sources: [packages/gleam_cli/src/eyg/cli/publish.gleam, packages/gleam_cli/src/eyg/cli/share.gleam, packages/gleam_cli/src/eyg/cli/check.gleam, packages/gleam_cli/src/eyg/cli/args.gleam, packages/gleam_hub/src/eyg/hub/client.gleam, packages/hub/src/hub/modules/controller.gleam, packages/hub/test/hub/modules/controller_test.gleam, docs/world/proposed/publish-check-gate.md, docs/world/proposed/publish-dialect-parity.md]
@@ -51,7 +51,7 @@ Inside `share.upload`, after parsing and before `client.share_bundle`:
 
 Using `infer.pure()` deliberately, not `check.gleam`'s
 `infer.pure() |> infer.with_effects(interface.types(computer.effects()))`
-(`packages/gleam_cli/src/eyg/cli/check.gleam:33`). A published module is a value with no
+(`packages/gleam_cli/src/eyg/cli/check.gleam:35`). A published module is a value with no
 top-level effects; the hub enforces that (`reject_impure_fragment_test`,
 `packages/hub/test/hub/modules/controller_test.gleam:230`). A local gate that uses the
 platform's effect set would say "fine" and then be refused, which is worse than either

@@ -3,10 +3,10 @@ id: capability-records
 type: adr
 owner: delegate
 status: proposed
-verified_at: 2026-12-04
+verified_at: 2026-12-05
 verify: "eyg check -c 'perform StandardOut(\"x\")' | grep -qx '{}' && ! eyg check -c 'perform Log(\"x\")' >/dev/null 2>&1 && grep -q 'with_effects(interface.types(computer.effects()))' packages/gleam_cli/src/eyg/cli/check.gleam"
 confidence: high
-sources: [packages/gleam_cli/src/eyg/cli/check.gleam, packages/touch_grass/src/touch_grass/interface.gleam, packages/touch_grass/src/touch_grass/harness/computer.gleam, packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam, packages/gleam_analysis/src/eyg/analysis/type_/binding/unify.gleam, packages/overlay/src/overlay/policy.gleam, guides/syntax.md, guides/advanced_effects.md, notes/classes-as-records.md, docs/world/proposed/record-merge.md]
+sources: [packages/gleam_cli/src/eyg/cli/check.gleam, packages/touch_grass/src/touch_grass/interface.gleam, packages/touch_grass/src/touch_grass/harness/computer.gleam, packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam, packages/gleam_analysis/src/eyg/analysis/type_/binding/unify.gleam, packages/overlay/src/overlay/policy.gleam, guides/syntax.md, guides/advanced_effects.md, notes/classes-as-records.md, docs/world/proposed/record-merge.md, docs/world/decisions/ADR-003-capability-ffi.md]
 supersedes: null
 superseded_by: null
 ---
@@ -37,7 +37,7 @@ as a record value.
   Log("x") } f'` prints `(7 <Log(↑String ↓8), ..9>) -> 8`. The `..9` is the row tail, so
   "what this function needs" is already a first-class, extensible set.
 - The top-level row is closed by the harness at check time:
-  `packages/gleam_cli/src/eyg/cli/check.gleam:33` runs
+  `packages/gleam_cli/src/eyg/cli/check.gleam:35` runs
   `infer.pure() |> infer.with_effects(interface.types(computer.effects()))`, and
   `interface.types` (`packages/touch_grass/src/touch_grass/interface.gleam:44-51`) turns
   each harness entry's `lift_type`/`lower_type` into a row entry. A script that performs an
@@ -87,6 +87,15 @@ class-dictionary direction in `notes/classes-as-records.md`.
 
 Recommendation: A now, B freely, C not until the typing work exists. Revisit when the
 class-dictionary pass shows dictionaries being combined in bulk more than once per module.
+
+## Relation to ADR-003
+
+[ADR-003](../decisions/ADR-003-capability-ffi.md) decides the other half of the capability question
+this page never covered: the primitives. A `perform Log(...)` is a label the row already gates; an
+`!int_add` is a name the checker resolves from a literal table with no grant to narrow. ADR-003
+adds the analogue of `with_effects` for builtins. That does not change the recommendation here - it
+makes option A stronger, because the set of things a program can reach is now named in two places
+instead of one, and neither of them is a record value.
 
 ## Verification performed
 

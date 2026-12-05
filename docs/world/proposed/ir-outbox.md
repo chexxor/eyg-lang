@@ -3,291 +3,209 @@ id: ir-outbox
 type: adr
 owner: delegate
 status: proposed
-verified_at: 2026-12-04
-verify: "grep -q 'pub type Expression(m)' packages/gleam_ir/src/eyg/ir/tree.gleam && grep -q 'Perform(label: String)' packages/gleam_ir/src/eyg/ir/tree.gleam && grep -q 'pub type Rule {' packages/overlay/src/overlay/policy.gleam && grep -q 'pub type Policy(a, meta)' packages/overlay/src/overlay/policy.gleam && grep -q 'pub fn match_rules(' packages/overlay/src/overlay/policy.gleam && grep -q 'rule_mapping: List(#(String, policy.Rule))' packages/gleam_cli/src/eyg/cli/overlay.gleam && grep -q 'label_decoder(ir.Perform, meta)' packages/gleam_ir/src/eyg/ir/dag_json.gleam && grep -q 'ir.Perform(x) -> node' packages/gleam_ir/src/eyg/ir/dag_json.gleam && ! grep -q 'Outbox' packages/gleam_ir/src/eyg/ir/tree.gleam"
+verified_at: 2026-12-05
+verify: "grep -q 'pub type Expression(m)' packages/gleam_ir/src/eyg/ir/tree.gleam && grep -q 'Perform(label: String)' packages/gleam_ir/src/eyg/ir/tree.gleam && grep -q 'pub type Rule {' packages/overlay/src/overlay/policy.gleam && grep -q 'pub type Policy(a, meta)' packages/overlay/src/overlay/policy.gleam && grep -q 'pub fn match_rules(' packages/overlay/src/overlay/policy.gleam && grep -q 'rule_mapping: List(#(String, policy.Rule))' packages/gleam_cli/src/eyg/cli/overlay.gleam && grep -q 'label_decoder(ir.Perform, meta)' packages/gleam_ir/src/eyg/ir/dag_json.gleam && grep -q 'ir.Perform(x) -> node' packages/gleam_ir/src/eyg/ir/dag_json.gleam && grep -q 'Gated(state.Value(meta))' packages/overlay/src/overlay/policy.gleam && grep -q 'Car(header: Header, blocks:' packages/gleam_ir/src/eyg/ir/car.gleam && grep -q 'The alternative the first draft rejected for the wrong reason' docs/world/proposed/ir-outbox.md && ! grep -q 'Outbox' packages/gleam_ir/src/eyg/ir/tree.gleam"
 confidence: high
-sources: [packages/gleam_ir/src/eyg/ir/tree.gleam, packages/gleam_ir/src/eyg/ir/dag_json.gleam, packages/overlay/src/overlay/policy.gleam, packages/gleam_cli/src/eyg/cli/overlay.gleam, spec/ir_suite.json, spec/evaluation/effects_suite.json, docs/world/proposed/repository-architecture.md]
+sources: [packages/gleam_ir/src/eyg/ir/tree.gleam, packages/gleam_ir/src/eyg/ir/dag_json.gleam, packages/gleam_ir/src/eyg/ir/car.gleam, packages/gleam_ir/src/eyg/ir/cid.gleam, packages/overlay/src/overlay/policy.gleam, packages/gleam_cli/src/eyg/cli/overlay.gleam, packages/gleam_analysis/src/eyg/analysis/type_/binding/unify.gleam, spec/ir_suite.json, spec/evaluation/effects_suite.json, spec/README.md, guides/syntax.md, formal/lean/Theorems.lean, docs/world/proposed/repository-architecture.md, docs/world/proposed/ir-version-attribute.md, docs/world/proposed/attestation-record.md, notes/ffi-research.md, notes/judging-a-language-change.md]
 supersedes: null
 superseded_by: null
 ---
 
 # IR-level Outbox: a policy node on the IR, so the effect surface is declared by the program
 
-**Claim:** the language already carries the full effect-policy machinery — `policy.Rule`
-(`PolicyField(String)` | `Unchecked`), `policy.Policy` (a dict of effect label → gated interface),
-`policy.match_rules`, `policy.decode_policy` and `policy.decide` — but the `rule_mapping` that
-drives it is **passed into the CLI's `setup`**, not carried on the program. A program cannot
-declare, in its own IR, *which effects it may perform and under which policy field*. This
-proposal adds one IR node, `Outbox`, that carries the `rule_mapping` (and the policy fields it
-gates on) **on the IR itself**, so a program's effect surface is part of the program's content,
-not a property of the runner. It reuses the existing `policy` module wholesale; it adds one
-node kind, one `dag_json` row, and one evaluation rule, and it is testable through
-`spec/ir_suite.json` and `spec/evaluation/effects_suite.json` with no change to the CLI's
-effect loop.
+**Claim:** the language already carries the effect-policy machinery - `policy.Rule`,
+`policy.Policy`, `policy.match_rules`, `policy.decide` - but the `rule_mapping` that drives it is
+**passed into the CLI's `setup`**, not carried on the program. A program cannot declare, in its
+own IR, which effects it may perform and under which policy field. The proposal adds one IR node,
+`Outbox`, carrying the mapping on the IR itself.
+
+**This page now carries a counter-argument the first draft did not answer.** The "Decision"
+section is conditional on it; the mechanism below still describes the node honestly.
 
 ## Why
 
-The current seam is in the CLI, not the program. `overlay.setup` takes
-`rule_mapping: List(#(String, policy.Rule))` (`packages/gleam_cli/src/eyg/cli/overlay.gleam:106`)
-and `policy.match_rules(harness, rule_mapping)` filters the harness down to the effects the
-policy mentions — "Any interface in the harness not mentioned by a rule is filtered out and will
-not appear in type inference it can never be called"
-(`packages/overlay/src/overlay/policy.gleam:38-46`). The *decision* of each effect already goes
-through `policy.decide`, which answers `Pass(value)` / `Mock(value)` and maps them to
-`Perform` / `Resume` (`packages/overlay/src/overlay/policy.gleam:118-160`). So the policy is
-real, it is pure, and it is the single seam every effect passes through.
+`overlay.setup` takes `rule_mapping: List(#(String, policy.Rule))`
+(`packages/gleam_cli/src/eyg/cli/overlay.gleam:106`) and `policy.match_rules` filters the harness
+to the effects the mapping mentions: "Any interface in the harness not mentioned by a rule is
+filtered out and will not appear in type inference it can never be called"
+(`packages/overlay/src/overlay/policy.gleam:37-48`). Every decision already goes through
+`policy.decide`, answering `Pass(value)` / `Mock(value)`
+(`policy.gleam:110-143`). The policy is real, pure, and a single seam.
 
-What is missing is *where the rules come from*. They are a CLI argument, which means:
+What is missing is where the rules come from. They are a CLI argument, which means:
 
-1. **The effect surface is a property of the runner, not the program.** Two runs of the same IR
-   under two different `rule_mapping`s expose two different effect surfaces. The IR does not say
-   "I may perform `ReadFile` under the field `read` and `WriteFile` under the field `write`".
-2. **Extending the surface means touching the CLI.** To let a program gate a new effect on a new
-   policy field, the runner must learn the new label and the new field. The program cannot
-   introduce the pairing itself.
-3. **A published module cannot carry its own policy.** A `Reference(Content(cid))` is the
-   program; the `rule_mapping` is not part of it, so a consumer re-declares the surface they
-   intend to run it under. The program and its allowed effects are split across two places.
+1. **The surface is a property of the runner.** Two `rule_mapping`s, two surfaces.
+2. **Extending the surface means touching the CLI.** The runner must be taught each new pairing.
+3. **A published module cannot carry its own surface.** A `Reference(Content(cid))` is the
+   program; the mapping is not part of it, so every consumer re-declares it.
 
-An `Outbox` node closes all three by making the `rule_mapping` a value *in* the IR:
+## What the node would be
 
-```
-Outbox(rules: List(#(String, Rule)), policy: <the policy value>)
-```
+- **One node kind.** `packages/gleam_ir/src/eyg/ir/tree.gleam`: add to `Expression(m)` the
+  constructor `Outbox(rules: List(#(String, Rule)), policy: state.Value(m))`. It is read once, at
+  the root, and does not evaluate.
+- **One `dag_json` row.** `packages/gleam_ir/src/eyg/ir/dag_json.gleam`: a decoder case for a new
+  kind tag and the mirror encoder row; the rules list reuses the existing Cons/Tail encoding
+  (`dag_json.gleam:185-186`).
+- **One evaluation rule.** The overlay loop (`overlay.gleam:416`) reads the root node and feeds
+  `rules` to `policy.match_rules` and `policy` to `policy.decode_policy`. `policy.decide` stays
+  the seam.
+- **No new mechanism, no syntax.** `policy.decide` stays the single seam; the IR stays the front
+  end (`spec/README.md:6-9`); the node does not reopen the cross-module `handle` question. (The
+  first draft cited a "codemode guard boundary fact 7" for that; it has no source in this
+  repository, so pin it before relying on it.)
+- **Two test cases.** `spec/ir_suite.json` pins the encoding and the CID of an `Outbox` document;
+  `spec/evaluation/effects_suite.json` pins a decision path in which an `Outbox`-declared effect
+  is `Mock`ed.
 
-The node is the program's declaration of its own effect surface. The harness reads it from the
-program at setup time instead of taking it as a CLI argument; `policy.decode_policy` already
-reads the policy value's fields, so the node carries both the rules and the value they gate on.
+## The objection: a grant belongs to the host, not the program
 
-## What changes, concretely
+EYG currently keeps two things apart, and the proposal merges them.
 
-Three additions, each in a file that already carries the mechanism:
+- A **request** is what a program needs. It is the effect row, and it is checked statically: a
+  program performing a label the platform lacks fails in `check`
+  (`packages/gleam_analysis/src/eyg/analysis/type_/binding/unify.gleam:203`).
+- A **grant** is what the host allows. It is the `rule_mapping` plus the policy value, and it
+  belongs to whoever runs the program.
 
-### 1. One node kind in the IR union
+`Outbox` puts the grant inside the term. Three problems follow.
 
-`packages/gleam_ir/src/eyg/ir/tree.gleam` — add to `pub type Expression(m)` (the union that
-currently holds `Variable`, `Lambda`, `Apply`, `Let`, …, `Perform(label: String)`,
-`Handle(label: String)`, `Builtin`, `Reference`):
+**1. The policy value is the run's data, not the author's.** The gate is
+`Gated(state.Value(meta))` (`packages/overlay/src/overlay/policy.gleam:23`): it reads a field of a
+policy object supplied at run time. A module author cannot know the consumer's account fields, so
+the node would carry someone else's entitlements.
 
-```
-Outbox(rules: List(#(String, Rule)), policy: state.Value(m))
-```
+**2. It lets the program narrow the platform.** `match_rules` drops every harness interface not
+named by a rule. A program that ships its own rules therefore decides which effects the runner
+exposes. The direction of control is inverted: the program should request, the host should grant.
 
-where `Rule` is `overlay.policy.Rule` (`PolicyField(String)` | `Unchecked`). The node is a
-marker the evaluator reads once, at the root of the program; it is not an expression that
-evaluates to a value. (The exact field names are a detail left to the decision; the shape is
-"rules + policy value".)
+**3. There is no rule for conflict.** The page's own example concedes that an `Outbox` can
+"declare a surface the runner would not have exposed by default". When the program's declared
+surface and the session's entitlements disagree, nothing here says which wins. A
+security-relevant mechanism without a stated precedence is not a design, it is an ambiguity.
 
-### 2. One `dag_json` row
+The earlier answer to the bypass question is correct as far as it goes - the node cannot override
+`policy.decide` - but bypass is not the risk. Narrowing is, and it was not addressed.
 
-`packages/gleam_ir/src/eyg/ir/dag_json.gleam` — the decoder switch (line 63+) gains a case for
-the new kind tag (e.g. `"o"`) that decodes the rules list and the policy value, and the encoder
-(line 199+, where `ir.Perform(x) -> node("p", [label(x)])` and `ir.Handle(x) -> node("h", [label(x)])` live) gains the
-mirror row. The rules list encodes as the existing Cons/Tail structure (`"c"` / `"ta"`,
-`packages/gleam_ir/src/eyg/ir/dag_json.gleam:185-186`), so no new list encoding is needed.
+## The alternative the first draft rejected for the wrong reason
 
-### 3. One evaluation rule
+"Alternatives rejected" lists a sidecar file. That is not the only non-IR option, and the envelope
+is not a sidecar.
 
-The evaluator (the loop in `packages/gleam_cli/src/eyg/cli/overlay.gleam`, `loop` at line 416 and
-the `check_and_execute` path) reads the root `Outbox` node and feeds its `rules` to
-`policy.match_rules` and its `policy` value to `policy.decode_policy` — the two functions
-`packages/overlay/src/overlay/policy.gleam:38` and `:70` already provide. The effect loop itself
-is unchanged: `policy.decide` is still the single seam, and it still answers `Pass`/`Mock`.
+A CID is the hash of the **term**: `cid.from_tree` hashes `dag_json.to_block(source)`
+(`packages/gleam_ir/src/eyg/ir/cid.gleam:8-22`). The CAR envelope is separate and is **not
+hashed**: `Car(header: Header, blocks: List(#(Cid, BitArray)))` with
+`Header(version: Int, roots: List(Cid))` (`packages/gleam_ir/src/eyg/ir/car.gleam:15-22`).
 
-### Test cases
+So "this program expects these effects gated on these fields" can live in the envelope, beside the
+CID rather than inside it, with zero impact on the address - exactly the move
+[ir-version-attribute](ir-version-attribute.md) makes for the format version. It keeps what the
+`Outbox` wants (self-describing programs, reproducible surfaces, no CLI special case) and keeps the
+host able to override, because the declaration is not part of the content the address identifies.
 
-- `spec/ir_suite.json`: an `outbox` entry — `{name, source, cid}` where `source` is the new
-  `{"0":"o", ...}` node with a small rules list and a policy value. This pins the encoding,
-  decoding and CID for the node.
-- `spec/evaluation/effects_suite.json`: a case where a program with an `Outbox` performs an
-  effect the policy `Mock`s — the `effects` array records the effect with its `lift` and a
-  `reply` shaped by the mock, proving the node changes the decision path, not just the encoding.
+It also obeys the rule the repository already states in
+[repository-architecture](repository-architecture.md): an address may only point at immutable
+content; anything mutable is a locator, not an address.
 
-## Verification performed
+## Two structural costs the proposal has not priced
 
-- `packages/overlay/src/overlay/policy.gleam` read in full: `Rule` (PolicyField/Unchecked),
-  `Policy` (dict of label → Interface with Gated/Unrestricted condition), `match_rules` (filters
-  the harness; unmapped interfaces are dropped and "can never be called"), `decode_policy` (reads
-  the policy value's fields), `decide` (the seam; Pass→Perform, Mock→Resume), `Decision`
-  (Pass/Mock). The proposal reuses all of it; nothing here is invented.
-- `packages/gleam_cli/src/eyg/cli/overlay.gleam`: `setup` takes `rule_mapping`
-  (`:106`), `match_rules` is applied at `:119`, the policy is threaded through the eval loop at
-  `:416`, and the `ReadFile` gate is decided by `policy.Perform`/`Resume`/`Failed`/`Unavailable`
-  at `:478`. This is the seam the `Outbox` moves onto the IR.
-- `packages/gleam_ir/src/eyg/ir/tree.gleam`: the `Expression(m)` union (23 kinds) including
-  `Perform`/`Handle` — the place the `Outbox` constructor lands.
-- `packages/gleam_ir/src/eyg/ir/dag_json.gleam`: the kind-tag table — `"p"`→Perform,
-  `"h"`→Handle on decode (line 111-112), `ir.Perform`/`ir.Handle`→node on encode (line 199-200),
-  Cons/Tail encoding (line 185-186) — the rows an `Outbox` joins.
-- `spec/ir_suite.json` and `spec/evaluation/effects_suite.json`: the test shapes
-  (`{name, source, cid}` and `{name, source, effects:[{label, lift, reply}], value}`) the new
-  cases take.
+**A node that does not evaluate.** `spec/README.md:6-9` makes the IR the public interface, and
+`guides/syntax.md:8` gives the language's shape: "everything is an expression, there are no
+statements". A root marker read once and never reduced is a statement inside an expression-only
+language. Every runtime would have to agree where it may appear and what it means when nested.
 
-## Decision
+**Nothing for the mirror to mirror.** `formal/lean/Theorems.lean:390` mirrors the IR constructors
+as `inductive Expr`. A node with no reduction rule has no semantics to mirror, and the proof
+corpus gains a constructor that means nothing. This is the failure mode GHC's rewrite rules
+demonstrate: a rewrite node whose asserted equivalence nothing establishes
+(`notes/ffi-research.md` §11).
 
-Add the `Outbox` node as a **proposed** IR extension, in three parts (node kind, `dag_json` row,
-evaluation rule), reusing the existing `policy` module. It is additive: a program with no
-`Outbox` node behaves exactly as today (the CLI's `rule_mapping` argument remains the fallback),
-so existing programs and the existing `effects_suite.json` cases are untouched.
+**The evidence tier is unstated.** A published CID containing an `Outbox` attests nothing about the
+surface a consumer will get, since the runner still holds `rule_mapping`. Whatever the node claims
+should be named an attestation, not a guarantee, in the shape [attestation-record](attestation-record.md) proposes.
 
-## What is deliberately left out, and why
+## Decision (conditional)
 
-- **No new policy *mechanism*.** The `policy` module already provides `Rule`, `Policy`,
-  `match_rules`, `decode_policy` and `decide`. The `Outbox` *reuses* them; it does not add a
-  second gating path. A second mechanism would fork the single seam `policy.decide` already is.
-- **No syntax.** The spec is explicit that "EYG does not have an official syntax, instead the IR
-  is the front end" (`spec/README.md`). The `Outbox` is an IR node; a surface syntax for it is a
-  separate, later concern and is not part of this change.
-- **No change to the CLI's effect loop.** `policy.decide` stays the seam. The change is where the
-  `rule_mapping` comes from (IR, not CLI argument), not how a decision is made.
-- **No transitivity of `handle` across module boundaries.** That is a separate boundary (the
-  codemode guard's boundary fact 7 refuses a program whose parse names a `handle` clause); the
-  `Outbox` does not reopen it.
+Do not add the node yet. Ship the declaration in the envelope first:
 
-## Cost
-
-- One node kind, one `dag_json` row (decoder + encoder), one evaluation rule, two test cases.
-  All in files that already carry the mechanism. The `policy` module is unchanged.
-- The CID of a program with an `Outbox` node changes (the node is part of the content), which is
-  correct: the program's effect surface is now part of its content, and `spec/ir_suite.json`
-  pins the new CID.
-- Back-compat: a program with no `Outbox` node is unchanged; the CLI's `rule_mapping` argument
-  remains the fallback, so nothing existing breaks.
+1. Record the requested surface and its gating fields in the CAR header or the hub metadata. No
+   CID change, no new constructor, the runner stays normative.
+2. Add `Outbox` only when two questions are answered in writing: which is normative when the
+   program's declared surface and the host's grant disagree, and what the evaluation rule is for a
+   node that is not an expression.
+3. Either way, reuse the existing `policy` module. A second gating path is not allowed.
 
 ## Alternatives rejected
 
-1. **Keep the `rule_mapping` as a CLI argument only.** Rejected: it leaves the effect surface a
-   property of the runner, not the program, and every new effect/field pairing requires a CLI
-   change. This is the status quo the proposal exists to close.
-2. **Encode the rules in a `Reference` or a sidecar file.** Rejected: the rules would again live
-   outside the program's content, so a published module still could not carry its own surface.
-   The whole point is that the surface is *in* the IR.
-3. **A new, separate policy mechanism for the IR.** Rejected: it forks `policy.decide`, the
-   single seam. The existing module already does exactly what is needed; the `Outbox` carries its
-   data, it does not replace its logic.
+1. **CLI argument only** - the status quo: the surface stays a property of the runner and every
+   new pairing needs a CLI change.
+2. **A sidecar file next to the CID** - the rules still live outside the program, so a published
+   module still cannot describe itself. (The envelope is *not* this option: see above.)
+3. **A separate policy mechanism for the IR** - forks `policy.decide`, the single seam.
 
 ## Consequences
 
-- A program's effect surface becomes content: visible in the IR, part of the CID, and
-  self-declared by the program rather than imposed by the runner.
-- The codemode package (a consumer of this CLI) can then gate its effects on a per-domain policy
-  *the program names*, which is the Phase-2 capability its research identified as missing.
-- `spec/ir_suite.json` and `spec/evaluation/effects_suite.json` gain the cases that pin the
-  encoding and the decision path, so a second runtime or compiler must honor the `Outbox` to
-  stay valid.
+If the node is built: the surface becomes content and part of the CID, both suites gain cases a
+second runtime must honour, and codemode's Phase-2 capability arrives without a CLI change. The
+envelope route delivers the same capability with none of the risks above.
 
 ## Examples: the gap, in expressions
 
-The shortest illustration of what the current IR cannot say. Today, a program's effects are
-decided by the *one* `rule_mapping` the CLI's `setup` received as an argument. The program
-itself cannot declare which effects it may perform or under which policy field.
-
-**Today — the surface is a property of the runner, not the program:**
+Today the surface depends on the runner's argument:
 
 ```
-// The program just names the effect. Which policy field decides it? The one the CLI
-// was told about, via rule_mapping. The IR does not say.
-perform ReadFile({path: "/some/path", offset: 0, limit: 100})
-perform WriteFile({path: "/other/path", contents: bytes})
+perform ReadFile({path: "/a", offset: 0, limit: 100})
+perform WriteFile({path: "/b", contents: bytes})
 ```
 
-Run that same IR under `rule_mapping = [#("ReadFile", PolicyField("read"))]` and `WriteFile`
-is filtered out of the harness — it "can never be called" (`policy.match_rules`,
-`packages/overlay/src/overlay/policy.gleam:38-46`). Run it under a `rule_mapping` that also
-mentions `WriteFile` and it is callable. **The IR is identical; the surface differs by the
-runner's argument.** That is the gap.
+Under `[#("ReadFile", PolicyField("read"))]` the second line is filtered out and can never be
+called; under a mapping that mentions it, it is callable. The IR is identical, the surface is not.
 
-**With the `Outbox` node — the surface is content:**
+The `Outbox` version says the same thing inside the program:
 
 ```
-// The program declares its own effect surface in its own IR.
-// The Outbox node carries the rules (label -> field) and the policy value they gate on.
-Outbox(
-  rules: [#{"ReadFile", PolicyField("read")}, #{"WriteFile", PolicyField("write")}],
-  policy: <the policy value, e.g. decoded from a record with .read and .write fields>
-)
-perform ReadFile({path: "/some/path", offset: 0, limit: 100})   // gated on field "read"
-perform WriteFile({path: "/other/path", contents: bytes})       // gated on field "write"
+Outbox(rules: [#{"ReadFile", PolicyField("read")},
+               #{"WriteFile", PolicyField("write")}],
+       policy: <the run's policy value>)
+perform ReadFile({path: "/a", offset: 0, limit: 100})
 ```
 
-The same IR now *says* "I may perform `ReadFile` under the field `read` and `WriteFile` under
-the field `write`", and a second runtime reading the IR sees the same surface without the CLI
-having to be told it. The `Outbox` node is read once, at the root, by the evaluator, which feeds
-its `rules` to `policy.match_rules` and its `policy` value to `policy.decode_policy` — the two
-functions that already exist (`packages/overlay/src/overlay/policy.gleam:38` and `:70`).
-
-**The per-domain case the codemode Phase 2 needs:** a program that reads under one field and
-writes under another, in the same body, each gated by the field the `Outbox` declared —
-
-```
-Outbox(
-  rules: [#{"ReadFile", PolicyField("read")}, #{"WriteFile", PolicyField("write")},
-          #{"Search", PolicyField("search")}],
-  policy: <policy value>
-)
-let readme = perform ReadFile({path: "/proj/README.md", offset: 0, limit: 2000})  // "read"
-let written = perform WriteFile({path: "/tmp/out.txt", contents: bytes})          // "write"
-let found = perform Search({path: "/proj", pattern: "**/*.eyg", limit: 20})       // "search"
-```
-
-No CLI change is needed to add the `Search` pairing: the program introduces the label→field
-pairing itself, in its own IR. That is the Phase-2 capability — extending the surface without
-touching the CLI's `rule_mapping` argument.
+That is the mechanism. The objection is that the third line is not the author's to write.
 
 ## Questions answered
 
-**How is this different from defining new effects?**
-It is not. The `Outbox` does not define a new effect; it declares which *existing* effects a
-program may perform and under which policy field. The effect set (`ReadFile`, `WriteFile`,
-`Search`, …) is the harness's; the `Outbox` gates a subset of it onto named fields. Defining a
-new effect is a separate, harness-level change (a new interface in the harness, a new `dag_json`
-row, a new handler). The `Outbox` is about *declaring the surface of existing effects*, not
-*adding effects*.
+**Does `Outbox` define new effects?** No. The harness defines effects; the node gates a subset of
+them on named fields. Adding a genuinely new effect is still a harness change: a new interface, a
+new `dag_json` row, a new handler.
 
-**How does one define a new effect now, without the `Outbox`?**
-By changing the harness: add the effect's interface to the harness the CLI builds, add its
-decoder/encoder row to `dag_json`, and add its handler to the effect loop. Then the CLI's
-`rule_mapping` argument must mention the new label or the effect is filtered out. All of that is
-a runner-side change; the program cannot introduce a new effect in its own IR today. The `Outbox`
-changes only the *declaration* step (which existing effects, under which fields) — it does not
-change the *definition* step (adding a genuinely new effect is still a harness change).
+**Is it different from the effect row?** Yes, and that is the problem. The row already states what
+a program *needs*, and the checker enforces it statically. The `Outbox` states what a program is
+*allowed* to do, which is the host's call.
 
-**Why "Outbox"?**
-Because the node is the program's outgoing declaration of what it is allowed to do — a box of
-rules the program ships with itself, the way an outbox holds outgoing mail. It is not a value a
-computation produces; it is a marker the evaluator reads once, at the root, to learn the
-program's effect surface. The name signals "this is the program's statement of its own
-capabilities, carried on the IR", in contrast to `Perform` (an effect being performed) and
-`Handle` (a handler being installed).
+**Can it bypass a restriction by shadowing?** No - `policy.decide` remains the seam. The risk is
+narrowing, not bypass: `match_rules` drops every interface no rule mentions.
 
-**Does this let a codemode user bypass restrictions on other effects by shadowing existing
-effects and their policies?**
-No. The `Outbox` cannot shadow or override an existing effect's policy. It *declares* which
-existing effects are gated on which fields; the *decision* of each gated effect still goes
-through `policy.decide`, the single seam, with the policy value the `Outbox` carries. A program
-cannot use an `Outbox` to make a `ReadFile` that the session's policy would refuse into a
-`ReadFile` that is allowed — the `Outbox` names the field, the policy value on that field makes
-the decision, and `policy.decide` is still the seam. What the `Outbox` *can* do is let a program
-declare a surface the runner would not have exposed by default (e.g. gate `Search` on a field
-the CLI's `rule_mapping` did not mention), but only within the effects the harness already
-defines and the policy value it carries. It is a *declaration* of the surface, not a *bypass* of
-the decision.
+**Why "Outbox"?** It is the program's outgoing declaration of its own surface, unlike `Perform`
+(an effect performed) or `Handle` (a handler installed).
 
-**If the `Outbox` declares new effects, where is the handler defined?**
-It does not declare new effects, so there is no new handler. The handlers for the effects it
-gates are the harness's existing handlers, unchanged. The `Outbox` is read by the evaluator to
-learn the surface; it is not a handler and it does not install one. (The codemode guard's
-boundary fact 7 — a program whose parse names a `handle` clause is refused — is a separate
-boundary the `Outbox` does not reopen.)
+**Policy versus handler?** The handler performs the effect; the policy decides whether it may. The
+node would carry the policy and the rules, never a handler.
 
-**In the examples, how is the policy different from a handler?**
-The *handler* is what performs the effect once it is allowed: the harness's code for
-`ReadFile` actually reads the file. The *policy* is what decides whether the effect is allowed
-at all: `policy.decide` answers `Pass(value)` (the handler runs with what you hand back) or
-`Mock(reason)` (the policy answers the program itself, in the shape the effect's reply type
-allows). The `Outbox` carries the *policy* (the value `policy.decide` consults) and the *rules*
-(which effects are gated on which fields); it does not carry a handler. In the example above,
-the `Outbox`'s `policy` value is what `policy.decide` reads to answer each `perform`; the
-`ReadFile` handler that actually reads the file is the harness's, and it runs only if
-`policy.decide` answers `Pass`. The policy is the gate; the handler is the action behind the
-gate.
+## Verification performed
+
+Run 2026-12-05 from the repository root; every command below exits 0:
+
+```sh
+grep -n 'Gated(state.Value(meta))' packages/overlay/src/overlay/policy.gleam
+grep -n 'Car(header: Header, blocks:' packages/gleam_ir/src/eyg/ir/car.gleam
+grep -n 'rule_mapping: List(#(String, policy.Rule))' packages/gleam_cli/src/eyg/cli/overlay.gleam
+```
+
+`! grep -q 'Outbox' packages/gleam_ir/src/eyg/ir/tree.gleam` confirms the node does not exist yet;
+`cid.gleam:8-22` shows the CID hashes the term block only; `grep -n 'inductive Expr'
+formal/lean/Theorems.lean` returns line 390. The criteria applied in this review are
+`notes/judging-a-language-change.md` and `docs/world/decisions/ADR-002-ffi-two-axes.md`.
+
+One axis has already been decided: [ADR-004](../decisions/ADR-004-performance-ffi.md) puts the
+performance manifest in the CAR envelope. That argument is not answered here for the effect-policy
+case, and it does not settle it.

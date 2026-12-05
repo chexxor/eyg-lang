@@ -2,9 +2,9 @@
 id: surface-envelope
 type: adr
 owner: delegate
-status: proposed
+status: current
 verified_at: 2026-12-05
-verify: "grep -q 'Header(version: Int, roots: List(v1.Cid))' packages/gleam_ir/src/eyg/ir/car.gleam && grep -q 'Car(header: Header, blocks:' packages/gleam_ir/src/eyg/ir/car.gleam && grep -q 'cid.from_tree' packages/gleam_ir/src/eyg/ir/cid.gleam && grep -q 'rule_mapping: List(#(String, policy.Rule))' packages/gleam_cli/src/eyg/cli/overlay.gleam && grep -q 'pub fn match_rules(' packages/overlay/src/overlay/policy.gleam && grep -q 'pub fn decide(' packages/overlay/src/overlay/policy.gleam && ! grep -q 'Outbox' packages/gleam_ir/src/eyg/ir/tree.gleam"
+verify: "grep -q 'Header(version: Int, roots: List(v1.Cid))' packages/gleam_ir/src/eyg/ir/car.gleam && grep -q 'Car(header: Header, blocks:' packages/gleam_ir/src/eyg/ir/car.gleam && grep -q 'pub fn from_tree' packages/gleam_ir/src/eyg/ir/cid.gleam && grep -q 'rule_mapping: List(#(String, policy.Rule))' packages/gleam_cli/src/eyg/cli/overlay.gleam && grep -q 'pub fn match_rules(' packages/overlay/src/overlay/policy.gleam && grep -q 'pub fn decide(' packages/overlay/src/overlay/policy.gleam && ! grep -q 'Outbox' packages/gleam_ir/src/eyg/ir/tree.gleam"
 confidence: high
 sources: [packages/gleam_ir/src/eyg/ir/car.gleam, packages/gleam_ir/src/eyg/ir/cid.gleam, packages/gleam_ir/src/eyg/ir/dag_json.gleam, packages/gleam_cli/src/eyg/cli/overlay.gleam, packages/overlay/src/overlay/policy.gleam, packages/hub/src/hub/modules/bundle.gleam, spec/README.md, spec/ir_suite.json, spec/evaluation/effects_suite.json, guides/ir_backends.md, docs/world/proposed/ir-version-attribute.md, docs/world/proposed/attestation-record.md, docs/world/proposed/repository-architecture.md]
 supersedes: null
@@ -38,13 +38,14 @@ The CAR envelope solves the same problem without inverting the control:
 
 - **The envelope is not hashed.** `cid.from_tree` hashes the term block only
   (`packages/gleam_ir/src/eyg/ir/cid.gleam:8-22`); the CAR header is separate
-  (`packages/gleam_ir/src/eyg/ir/car.gleam:14-19`). Adding a field to the header changes no
+  (`packages/gleam_ir/src/eyg/ir/car.gleam:15-22`). Adding a field to the header changes no
   CID, breaks no address, and requires no migration of published modules.
 - **The host stays normative.** The declaration in the envelope is a request, not a grant.
   The runner reads it, compares it against the session's entitlements, and the decision goes
-  through `policy.decide` (`packages/overlay/src/overlay/policy.gleam:118-160`). A program
-  cannot narrow the platform by shipping its own rules, because the runner is free to ignore
-  the declaration or override it.
+  through `policy.decide` (`packages/overlay/src/overlay/policy.gleam:110-143`). A program
+  cannot widen the platform by shipping its own rules; it may only ask for a narrower surface
+  inside the grant, and the runner may still refuse it. The ordering is decided in
+  [ADR-005-grant-precedence](../decisions/ADR-005-grant-precedence.md).
 - **The `policy` module is reused wholesale.** `policy.Rule`, `policy.Policy`,
   `policy.match_rules`, `policy.decode_policy`, `policy.decide` - all of it. No second
   gating path, no new mechanism.
@@ -55,16 +56,11 @@ A JSON object in the CAR header, namespaced to avoid collision with the CARv1 `v
 field (the lesson from `ir-version-attribute`):
 
 ```json
-{
-  "eyg_surface": {
-    "rules": [
-      {"label": "ReadFile", "field": "read_file"},
-      {"label": "WriteFile", "field": "write_file"},
-      {"label": "Search", "field": "read_file"}
-    ],
-    "unchecked": ["DecodeJSON", "EYGParse", "Hash", "Sign"]
-  }
-}
+{"eyg_surface": {
+  "rules": [{"label": "ReadFile", "field": "read_file"},
+            {"label": "WriteFile", "field": "write_file"}],
+  "unchecked": ["DecodeJSON", "EYGParse", "Hash", "Sign"]
+}}
 ```
 
 The `rules` list is the same shape as `rule_mapping` (`List(#(String, policy.Rule))`), and the
@@ -162,10 +158,8 @@ Run 2026-12-05 from the repository root; every command below exits 0:
 
 ```sh
 grep -n 'Header(version: Int, roots: List(v1.Cid))' packages/gleam_ir/src/eyg/ir/car.gleam
-grep -n 'Car(header: Header, blocks:' packages/gleam_ir/src/eyg/ir/car.gleam
-grep -n 'cid.from_tree' packages/gleam_ir/src/eyg/ir/cid.gleam
+grep -n 'pub fn from_tree' packages/gleam_ir/src/eyg/ir/cid.gleam
 grep -n 'rule_mapping: List(#(String, policy.Rule))' packages/gleam_cli/src/eyg/cli/overlay.gleam
-grep -n 'pub fn match_rules(' packages/overlay/src/overlay/policy.gleam
 grep -n 'pub fn decide(' packages/overlay/src/overlay/policy.gleam
 ```
 

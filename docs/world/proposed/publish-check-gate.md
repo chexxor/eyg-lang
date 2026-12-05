@@ -3,7 +3,7 @@ id: publish-check-gate
 type: adr
 owner: delegate
 status: proposed
-verified_at: 2026-12-04
+verified_at: 2026-12-05
 verify: "grep -q 'share.upload(source.File(file), config)' packages/gleam_cli/src/eyg/cli/publish.gleam && ! grep -q 'check' packages/gleam_cli/src/eyg/cli/publish.gleam && ! eyg check -c 'todo' >/dev/null 2>&1 && grep -q 'infer.all_errors(analysis)' packages/hub/src/hub/modules/controller.gleam && grep -q 'infer.pure()' packages/hub/src/hub/modules/controller.gleam && ! grep -q 'opt_in' packages/gleam_cli/src/eyg/cli/share.gleam"
 confidence: high
 sources: [packages/gleam_cli/src/eyg/cli/publish.gleam, packages/gleam_cli/src/eyg/cli/share.gleam, packages/gleam_cli/src/eyg/cli/check.gleam, packages/gleam_cli/src/eyg/cli/internal/opt_in.gleam, packages/gleam_hub/src/eyg/hub/client.gleam, packages/gleam_hub/src/eyg/hub/publisher.gleam, packages/hub/src/hub/modules/controller.gleam, packages/hub/test/hub/modules/controller_test.gleam, packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam, spec/README.md]
@@ -48,7 +48,7 @@ So the gap is not "is there a gate". It is three smaller things:
    `error: code incomplete / hint: this expression is not yet implemented` with the
    offending line and exits 1.
 3. **The two gates disagree.** `eyg check` closes the effect row with the platform's
-   effects (`packages/gleam_cli/src/eyg/cli/check.gleam:33`); the hub's gate is
+   effects (`packages/gleam_cli/src/eyg/cli/check.gleam:35`); the hub's gate is
    `infer.pure()` (`packages/hub/src/hub/modules/controller.gleam:110`), so a module
    whose top level performs an effect checks locally and is refused remotely
    (`reject_impure_fragment_test`, `packages/hub/test/hub/modules/controller_test.gleam:230`).
@@ -129,7 +129,7 @@ prints `0`, exit 1 - the publish path never sees the class flag.
 grep -n 'infer.pure()' packages/hub/src/hub/modules/controller.gleam
 ```
 
-returns lines 110 and 211; `check.gleam:33` adds
+returns lines 110 and 211; `check.gleam:35` adds
 `with_effects(interface.types(computer.effects()))`.
 
 The hub's rejection of unsound and impure uploads is asserted by existing tests
