@@ -3,6 +3,7 @@ import eyg/analysis/type_/binding
 import eyg/analysis/type_/binding/debug
 import eyg/analysis/type_/binding/error
 import eyg/cli/internal/config
+import eyg/cli/internal/contract
 import eyg/cli/internal/opt_in
 import eyg/hub/cache
 import eyg/ir/tree as ir
@@ -31,8 +32,14 @@ pub fn execute(
   use program <- system.then(opt_in.program(code, input, config))
   use program <- system.try(program)
 
+  // The two halves of the surface, both declared data: which labels the program
+  // may perform, and which primitives it may name. See ADR-003.
+  use grant <- system.then(contract.declare(config))
+  use #(grant, _foreign) <- system.try(grant)
   let context =
-    infer.pure() |> infer.with_effects(interface.types(computer.effects()))
+    infer.pure()
+    |> infer.with_effects(interface.types(computer.effects()))
+    |> infer.with_builtins(grant)
   let state = execute.State(config.client.origin, cache.empty())
 
   use #(_poly, type_, errors, _) <- system.then(check_from(

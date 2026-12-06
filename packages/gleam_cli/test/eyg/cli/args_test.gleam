@@ -1,5 +1,5 @@
 import eyg/cli/args
-import gleam/option.{None}
+import gleam/option.{None, Some}
 import gleam/string
 import loam/source
 
@@ -139,4 +139,46 @@ pub fn malformed_elaborate_commands_are_not_scripts_test() {
   let assert args.InvalidArguments(_) = args.parse(["elaborate", "--help"])
   let assert args.InvalidArguments(_) = args.parse(["elaborate", "-x", "y"])
   assert string.contains(args.help_text, "elaborate <file>")
+}
+
+/// The declaration flags are pulled out of argv before the command is read, so they
+/// may sit on either side of the program. They are not part of the command's own
+/// argument list.
+pub fn declared_flags_are_taken_before_the_command_test() {
+  let assert Ok(#(rest, declared)) =
+    args.take_declared(["run", "main.eyg", "--ffi", "./host.mjs"])
+  assert rest == ["run", "main.eyg"]
+  assert declared == args.Declared(contract: None, ffi: ["./host.mjs"], certificates: [])
+
+  let assert Ok(#(rest, declared)) =
+    args.take_declared(["--ffi", "./a.mjs", "eval", "-c", "1", "--ffi", "./b.mjs"])
+  assert rest == ["eval", "-c", "1"]
+  assert declared.ffi == ["./a.mjs", "./b.mjs"]
+
+  let assert Ok(#(_rest, declared)) =
+    args.take_declared(["--certificate", "./host.eygffi.json", "check", "-c", "1"])
+  assert declared.certificates == ["./host.eygffi.json"]
+  assert declared.contract == None
+
+  let assert Ok(#(rest, declared)) =
+    args.take_declared(["check", "-c", "1", "--contract", "./builtins.json"])
+  assert rest == ["check", "-c", "1"]
+  assert declared.contract == Some("./builtins.json")
+}
+
+pub fn undeclared_means_no_boundary_test() {
+  let assert Ok(#(rest, declared)) = args.take_declared(["run", "main.eyg"])
+  assert rest == ["run", "main.eyg"]
+  assert declared == args.undeclared
+}
+
+/// A flag that names a file has to have one; silently ignoring a bare `--ffi` would
+/// make a typo look like a successful run.
+pub fn declaration_flags_need_their_argument_test() {
+  let assert Error(reason) = args.take_declared(["run", "main.eyg", "--ffi"])
+  assert string.contains(reason, "--ffi needs a module")
+  let assert Error(reason) = args.take_declared(["--contract"])
+  assert string.contains(reason, "--contract needs the contract file")
+  let assert Error(reason) = args.take_declared(["--certificate"])
+  assert string.contains(reason, "--certificate needs the certificate file")
 }

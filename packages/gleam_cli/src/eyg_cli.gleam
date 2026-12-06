@@ -26,8 +26,19 @@ pub fn main() -> promise.Promise(Nil) {
 }
 
 /// Run CLI arguments, including output and process exit, through system effects.
+///
+/// The declaration flags are read before the command is, because they name files the
+/// host has to open before a program can be checked or run: the contract and each
+/// `--ffi` module.
 pub fn start(arguments: List(String)) -> promise.Promise(Nil) {
-  use result <- promise.await(execute(args.parse(arguments)))
+  case args.take_declared(arguments) {
+    Ok(#(rest, declared)) -> run(args.parse(rest), declared)
+    Error(message) -> fail(message)
+  }
+}
+
+fn run(parsed: args.Args, declared: args.Declared) -> promise.Promise(Nil) {
+  use result <- promise.await(execute(parsed, declared))
   case result {
     Ok(n) -> system.exit(n)
     Error(reason) -> {
@@ -38,14 +49,23 @@ pub fn start(arguments: List(String)) -> promise.Promise(Nil) {
   |> system.run
 }
 
-fn execute(parsed: args.Args) -> promise.Promise(Result(Int, String)) {
+fn fail(message: String) -> promise.Promise(Nil) {
+  system.write_stderr(message <> "\n")
+  |> system.then(fn(_nil) { system.exit(1) })
+  |> system.run
+}
+
+fn execute(
+  parsed: args.Args,
+  declared: args.Declared,
+) -> promise.Promise(Result(Int, String)) {
   case parsed {
     args.Help -> help() |> system.run()
     args.Version -> version() |> system.run()
     args.InvalidArguments(message) ->
       system.Done(Error(message)) |> system.run()
 
-    _ -> with_config(parsed)
+    _ -> with_config(parsed, declared)
   }
 }
 
@@ -59,14 +79,24 @@ fn version() {
   Ok(0)
 }
 
-fn with_config(parsed: args.Args) -> promise.Promise(Result(Int, String)) {
+fn with_config(
+  parsed: args.Args,
+  declared: args.Declared,
+) -> promise.Promise(Result(Int, String)) {
   use config <- promise.await(config.load() |> system.run())
   use config <- promisex.try_sync(
     config |> result.replace_error("failed to load config"),
   )
-  // The dialect is the one flag the command line can turn on, and it is stamped on the
-  // config the commands read.
-  let config = config.with_classes(config, args.classes(parsed))
+  // The dialect is the flag the command line can turn on, and the declared boundary is
+  // the one the host names. Both are stamped on the config the commands read.
+  let config =
+    config.with_dialect(
+      config,
+      args.classes(parsed),
+      declared.contract,
+      declared.ffi,
+      declared.certificates,
+    )
   case parsed {
     args.Help | args.Version | args.InvalidArguments(_) ->
       panic as "handled above"

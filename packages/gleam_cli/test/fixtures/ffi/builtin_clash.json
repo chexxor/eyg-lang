@@ -1,0 +1,13 @@
+{
+  "module": "test/fixtures/ffi/host.mjs",
+  "functions": [
+    {
+      "name": "int_add",
+      "export": "slug",
+      "arity": 2,
+      "kind": "pure",
+      "callbacks": "all",
+      "type": { "t": "fun", "arg": { "t": "integer" }, "effect": { "t": "empty" }, "ret": { "t": "integer" } }
+    }
+  ]
+}

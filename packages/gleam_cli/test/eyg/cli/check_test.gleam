@@ -206,7 +206,8 @@ pub fn check_rejects_an_undeclared_builtin_test() {
     |> sandbox.run(sandbox.sandbox())
   let assert Error("") = output
   let assert [message] = sandbox.stdout
-  assert string.contains(message, "missing variable '!not_a_real_builtin'")
+  assert string.contains(message, "missing builtin '!not_a_real_builtin'")
+  assert string.contains(message, "builtin contract")
 }
 
 fn declared_names() -> List(String) {

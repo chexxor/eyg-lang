@@ -30,6 +30,67 @@ pub type Args {
   Version
 }
 
+/// What the host declared before the program ran.
+///
+/// `--contract <file>` says which file declares the builtin set. `--ffi <module.mjs>`
+/// says which module the host is willing to run; it may be given more than once.
+/// `--certificate <file>` says where a host's declaration is written, which lets a
+/// module keep its own source untouched: the declaration is data the host supplies,
+/// not something the module has to export.
+///
+/// All three are pulled out of argv in one pass, before the command is read, so they
+/// may sit on either side of the program.
+pub type Declared {
+  Declared(
+    contract: Option(String),
+    ffi: List(String),
+    certificates: List(String),
+  )
+}
+
+pub const undeclared: Declared =
+  Declared(contract: None, ffi: [], certificates: [])
+
+pub fn take_declared(
+  args: List(String),
+) -> Result(#(List(String), Declared), String) {
+  pull_declared(args, [], undeclared)
+}
+
+fn pull_declared(
+  args: List(String),
+  before: List(String),
+  declared: Declared,
+) -> Result(#(List(String), Declared), String) {
+  case args {
+    [] -> Ok(#(list.reverse(before), declared))
+    ["--ffi", module, ..rest] ->
+      pull_declared(
+        rest,
+        before,
+        Declared(..declared, ffi: list.append(declared.ffi, [module])),
+      )
+    ["--ffi"] -> Error("--ffi needs a module: --ffi <file.mjs>")
+    ["--contract", file, ..rest] ->
+      pull_declared(
+        rest,
+        before,
+        Declared(..declared, contract: Some(file)),
+      )
+    ["--contract"] ->
+      Error("--contract needs the contract file: --contract <builtins.json>")
+    ["--certificate", file, ..rest] ->
+      pull_declared(
+        rest,
+        before,
+        Declared(..declared, certificates: list.append(declared.certificates, [file])),
+      )
+    ["--certificate"] ->
+      Error("--certificate needs the certificate file: --certificate <declarations.json>")
+    [first, ..rest] -> pull_declared(rest, [first, ..before], declared)
+  }
+}
+
 /// `--classes <table>` turns on the class-dictionary pass and, with it, the `"""`
 /// string blocks: one flag, both experiments, and without it a program means exactly
 /// what it meant before.

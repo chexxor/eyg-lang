@@ -1,4 +1,5 @@
 import eyg/cli/internal/config
+import eyg/cli/internal/contract
 import eyg/cli/internal/opt_in
 import eyg/hub/cache
 import eyg/interpreter/expression
@@ -18,6 +19,11 @@ pub fn execute(
   use code <- system.try(code)
   use program <- system.then(opt_in.program(code, input, config))
   use program <- system.try(program)
+  // The declared boundary is read before the program runs: a name the host never
+  // registered is not callable, exactly as a name the contract never granted is
+  // not typeable.
+  use declared <- system.then(contract.declare(config))
+  use _ok <- system.try(declared)
 
   let state = execute.State(config.client.origin, cache.empty())
   use #(result, _) <- system.then(execute.pure_loop(

@@ -7,14 +7,26 @@ import loam/source
 import loam/system
 import ogre/origin
 
-/// The dialect a run asked for. `--classes <table>` is the only opt-in switch, and it
-/// turns on both experiments at once: the class-dictionary pass and the `"""` string
-/// blocks the lexer reads only while the pass is on.
+/// The dialect a run asked for. `--classes <table>` is the only switch that changes
+/// what the program means: it turns on both experiments at once, the class-dictionary
+/// pass and the `"""` string blocks the lexer reads only while the pass is on.
+///
+/// `contract`, `ffi` and `certificates` do not change the meaning of a program. They
+/// say what the host is: which file declares the builtin set, which modules the host
+/// is willing to run, and where each host's declaration is written. A name is callable
+/// only when the declaration says it is and the host registered it, so all three are
+/// collected together.
 pub type OptIn {
-  OptIn(classes: Option(source.Input))
+  OptIn(
+    classes: Option(source.Input),
+    contract: Option(String),
+    ffi: List(String),
+    certificates: List(String),
+  )
 }
 
-pub const off: OptIn = OptIn(classes: None)
+pub const off: OptIn =
+  OptIn(classes: None, contract: None, ffi: [], certificates: [])
 
 pub type Config {
   Config(
@@ -43,12 +55,29 @@ pub fn load() -> system.Effect(Result(Config, Nil)) {
   )
 }
 
-/// A copy of the config with this run's dialect on it.
+/// A copy of the config with the dialect only, the boundary left undeclared.
 pub fn with_classes(config: Config, classes: Option(source.Input)) -> Config {
+  with_dialect(config, classes, None, [], [])
+}
+
+/// A copy of the config with this run's dialect and its declared boundary on it.
+pub fn with_dialect(
+  config: Config,
+  classes: Option(source.Input),
+  contract: Option(String),
+  ffi: List(String),
+  certificates: List(String),
+) -> Config {
   Config(
     client: config.client,
     dirs: config.dirs,
     styled: config.styled,
-    opt_in: OptIn(classes: classes),
+    opt_in:
+      OptIn(
+        classes: classes,
+        contract: contract,
+        ffi: ffi,
+        certificates: certificates,
+      ),
   )
 }
