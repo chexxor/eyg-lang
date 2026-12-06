@@ -32,7 +32,7 @@ type Fixture {
     name: String,
     source: ir.Node(Nil),
     effects: List(Effect),
-    final: Result(Value, dict.Dict(String, String)),
+    final: Result(Value, List(#(String, json.Json))),
   )
 }
 
@@ -87,18 +87,76 @@ fn effect_decoder() {
   decode.success(Effect(label, lift, reply))
 }
 
+// A break that carries a value is written as an object:
+//   {"break": {"Unrepresentable": {"builtin": "int_multiply", "args": [...]}}}
+// A break that carries only a name stays flat:
+//   {"break": {"UndefinedVariable": "acc"}}
 fn expectation_decoder() {
   decode.one_of(
-    decode.field("value", decode.map(value_decoder(), Ok), decode.success),
+    {
+      use value <- decode.field("value", value_decoder())
+      decode.success(Ok(value))
+    },
     [
-      decode.field(
-        "break",
-        {
-          use reason <- decode.map(decode.dict(decode.string, decode.string))
-          Error(reason)
-        },
-        decode.success,
-      ),
+      {
+        use reason <- decode.field("break", break_decoder())
+        decode.success(Error(reason))
+      },
+    ],
+  )
+}
+
+// A break that carries only a name stays flat; a break whose payload is the
+// assertion is written as an object in the same value grammar as a result.
+fn break_decoder() -> decode.Decoder(List(#(String, json.Json))) {
+  decode.one_of(
+    {
+      use name <- decode.field("UndefinedVariable", decode.string)
+      decode.success([#("UndefinedVariable", json.string(name))])
+    },
+    [
+      {
+        use name <- decode.field("UndefinedBuiltin", decode.string)
+        decode.success([#("UndefinedBuiltin", json.string(name))])
+      },
+      {
+        use _ <- decode.field("NotImplemented", decode.string)
+        decode.success([#("NotImplemented", json.string(""))])
+      },
+      {
+        use payload <- decode.field("Unrepresentable", {
+          use builtin <- decode.field("builtin", decode.string)
+          use args <- decode.field("args", decode.list(value_decoder()))
+          decode.success(#(builtin, args))
+        })
+        let #(builtin, args) = payload
+        decode.success([
+          #(
+            "Unrepresentable",
+            json.object([
+              #("builtin", json.string(builtin)),
+              #("args", json.array(args, value_json)),
+            ]),
+          ),
+        ])
+      },
+      {
+        use payload <- decode.field("IncorrectTerm", {
+          use expected <- decode.field("expected", decode.string)
+          use got <- decode.field("got", value_decoder())
+          decode.success(#(expected, got))
+        })
+        let #(expected, got) = payload
+        decode.success([
+          #(
+            "IncorrectTerm",
+            json.object([
+              #("expected", json.string(expected)),
+              #("got", value_json(got)),
+            ]),
+          ),
+        ])
+      },
     ],
   )
 }
@@ -177,7 +235,7 @@ fn check_fixture(fixture) -> Result(Nil, String) {
     json.object([
       case expected {
         Ok(value) -> #("value", value_json(value))
-        Error(reason) -> #("break", json.dict(reason, fn(k) { k }, json.string))
+        Error(reason) -> #("break", json.object(reason))
       },
       #(
         "effects",

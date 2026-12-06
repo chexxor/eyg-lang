@@ -50,13 +50,19 @@ pub fn describe(reason) -> String {
     break.UnhandledEffect(effect, lift) ->
       "unhandled effect " <> effect <> "(" <> inspect(lift) <> ")"
     break.Vacant -> "tried to run a todo"
-    break.Unrepresentable(..) -> "integer out of range"
+    break.Unrepresentable(builtin, args) ->
+      "integer out of range in !"
+      <> builtin
+      <> ": "
+      <> list.fold(args, "", fn(acc, arg) { acc <> " " <> inspect(arg) })
   }
 }
 
 /// Suggest a possible fix for an execution error.
 pub fn hint(reason) -> String {
   case reason {
+    break.Unrepresentable(builtin, _) ->
+      "keep the value inside the safe integer range, 2^53 - 1"
     break.UndefinedVariable(_) ->
       "check the variable name or add a `let` binding before it is used"
     break.UndefinedBuiltin(_) ->

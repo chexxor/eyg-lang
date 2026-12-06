@@ -247,7 +247,8 @@ let do_handle = (label, handler, m) => {
   if (m.label == label) return handler(m.value)(k);
   return new Eff(m.label, m.value, k);
 }"
-    "int_add" -> "let int_add = (x) => (y) => x + y"
+    "int_add" ->
+      "let int_add = (x) => (y) => {\n  const result = x + y;\n  if (!Number.isSafeInteger(result)) throw {eygBreak: {Unrepresentable: {builtin: \"int_add\", args: [x, y]}}};\n  return result;\n}"
     "int_absolute" -> "let int_absolute = (x) => Math.abs(x)"
     "equal" ->
       "let equal = (x) => (y) => {
@@ -270,10 +271,12 @@ let do_handle = (label, handler, m) => {
 }"
     "never" ->
       "let never = (value) => {
-  throw {eygBreak: {IncorrectTerm: \"Never\"}};
+  throw {eygBreak: {IncorrectTerm: {expected: \"Never\", got: value}}};
 }"
-    "int_subtract" -> "let int_subtract = (x) => (y) => x - y"
-    "int_multiply" -> "let int_multiply = (x) => (y) => x * y"
+    "int_subtract" ->
+      "let int_subtract = (x) => (y) => {\n  const result = x - y;\n  if (!Number.isSafeInteger(result)) throw {eygBreak: {Unrepresentable: {builtin: \"int_subtract\", args: [x, y]}}};\n  return result;\n}"
+    "int_multiply" ->
+      "let int_multiply = (x) => (y) => {\n  const result = x * y;\n  if (!Number.isSafeInteger(result)) throw {eygBreak: {Unrepresentable: {builtin: \"int_multiply\", args: [x, y]}}};\n  return result;\n}"
     "int_divide" ->
       "let int_divide = (x) => (y) => y === 0 ? {$T: \"Error\", $V: {}} : {$T: \"Ok\", $V: Math.trunc(x / y)}"
     "int_parse" ->

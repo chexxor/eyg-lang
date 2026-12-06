@@ -105,6 +105,22 @@ fn effect_decoder() {
   decode.success(Effect(label, lift, reply))
 }
 
+// A break can carry a value. The flat form (`{"UndefinedVariable": "acc"}`)
+// is kept for the breaks that carry only a name; the structured form
+// (`{"Unrepresentable": {"builtin": ..., "args": [...]}}`) is for the breaks
+// whose payload is what the assertion is about.
+fn unrepresentable_decoder() {
+  use builtin <- decode.field("builtin", decode.string)
+  use args <- decode.field("args", decode.list(value_decoder()))
+  decode.success(break.Unrepresentable(builtin, args))
+}
+
+fn incorrect_term_decoder() {
+  use expected <- decode.field("expected", decode.string)
+  use got <- decode.field("got", value_decoder())
+  decode.success(break.IncorrectTerm(expected, got))
+}
+
 fn expectation_decoder() {
   decode.one_of(
     {
@@ -128,6 +144,20 @@ fn expectation_decoder() {
               {
                 use _ <- decode.field("NotImplemented", decode.string)
                 decode.success(Error(break.Vacant))
+              },
+              {
+                use reason <- decode.field(
+                  "Unrepresentable",
+                  unrepresentable_decoder(),
+                )
+                decode.success(Error(reason))
+              },
+              {
+                use reason <- decode.field(
+                  "IncorrectTerm",
+                  incorrect_term_decoder(),
+                )
+                decode.success(Error(reason))
               },
             ],
           ),

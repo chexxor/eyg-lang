@@ -285,7 +285,18 @@ pub fn never_breaks_in_compiled_javascript_test() {
   let assert Ok(actual) = window.eval(script)
   let expected =
     json.object([
-      #("break", json.object([#("IncorrectTerm", json.string("Never"))])),
+      #(
+        "break",
+        json.object([
+          #(
+            "IncorrectTerm",
+            json.object([
+              #("expected", json.string("Never")),
+              #("got", json.int(3)),
+            ]),
+          ),
+        ]),
+      ),
     ])
     |> json.to_string
     |> json.parse(decode.dynamic)

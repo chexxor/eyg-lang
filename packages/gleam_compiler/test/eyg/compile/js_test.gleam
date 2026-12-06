@@ -295,7 +295,11 @@ pub fn compile_builtin_test() {
   test_eval("!int_compare(1, 2)", tagged("Lt", unit()))
   test_compilation(
     "!int_add(1, 2)",
-    "let int_add = (x) => (y) => x + y;
+    "let int_add = (x) => (y) => {
+  const result = x + y;
+  if (!Number.isSafeInteger(result)) throw {eygBreak: {Unrepresentable: {builtin: \"int_add\", args: [x, y]}}};
+  return result;
+};
 int_add(1)(2)",
     dynamic.int(3),
   )
