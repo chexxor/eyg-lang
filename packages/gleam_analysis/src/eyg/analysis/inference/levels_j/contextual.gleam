@@ -9,6 +9,14 @@ import gleam/option.{type Option, None, Some}
 import gleam/result.{try}
 import gleam/set
 
+// A builtin a program is allowed to name, with the shape the contract declares
+// for it. `callbacks` is ["*"] when the entry resumes with whatever effect row
+// is in scope - today's behaviour - and a list of labels when the entry is
+// restricted to those labels.
+pub type Grant {
+  Grant(type_: binding.Poly, kind: String, callbacks: List(String))
+}
+
 pub type Context {
   Context(
     env: List(#(String, binding.Poly)),
@@ -16,6 +24,10 @@ pub type Context {
     level: Int,
     bindings: Dict(Int, binding.Binding),
     expected_type: Option(binding.Mono),
+    // The granted set. Empty means "no builtin is available"; the callers that
+    // build a context always fill it, either from spec/builtins.json or from
+    // the fallback table in `builtins()`.
+    builtins: Dict(String, Grant),
   )
 }
 
@@ -23,14 +35,14 @@ pub type Context {
 /// Any effect from the expression will be a type error
 pub fn pure() {
   let bindings = dict.new()
-  Context([], t.Empty, 1, bindings, None)
+  Context([], t.Empty, 1, bindings, None, default_grant())
 }
 
 /// unpure creates a new inference context which accepts any effect.
 pub fn unpure() {
   let bindings = dict.new()
   let #(t, bindings) = binding.mono(1, bindings)
-  Context([], t, 1, bindings, None)
+  Context([], t, 1, bindings, None, default_grant())
 }
 
 pub fn with_effect(context, label, lift, lower) {
@@ -44,6 +56,18 @@ pub fn with_effects(context: Context, effects) {
     let #(label, #(lift, lower)) = effect
     with_effect(context, label, lift, lower)
   })
+}
+
+/// Replace the builtin set the expression is inferred against. This is the
+/// primitive half of the surface: `infer.with_effects(...)` says which labels
+/// a program may perform, `infer.with_builtins(...)` says which primitives it
+/// may call. A name outside the grant is a check-time error, not a run-time
+/// break.
+pub fn with_builtins(
+  context: Context,
+  grant: List(#(String, Grant)),
+) -> Context {
+  Context(..context, builtins: dict.from_list(grant))
 }
 
 /// Require the expression's result to match this monotype. The caller must
@@ -69,13 +93,15 @@ pub type Analysis(meta) {
 }
 
 pub fn check(context: Context, source: ir.Node(a)) -> Step(Analysis(_)) {
-  let Context(env:, eff:, level:, bindings:, expected_type:) = context
+  let Context(env:, eff:, level:, bindings:, expected_type:, builtins:) =
+    context
   use #(bindings, _type, _eff, tree) <- bind(do_infer(
     source,
     env,
     eff,
     level,
     bindings,
+    builtins,
   ))
   // TODO make opaque analysis
   let analysis = Analysis(bindings:, tree:, original: source)
@@ -316,7 +342,7 @@ pub fn bind(step: Step(a), f: fn(a) -> Step(b)) -> Step(b) {
   }
 }
 
-pub fn do_infer(source, env, eff, level, bindings) -> Step(_) {
+pub fn do_infer(source, env, eff, level, bindings, builtins) -> Step(_) {
   let #(exp, _meta) = source
   case exp {
     ir.Variable(x) ->
@@ -346,6 +372,7 @@ pub fn do_infer(source, env, eff, level, bindings) -> Step(_) {
         type_eff,
         level,
         bindings,
+        builtins,
       ))
 
       let type_ = t.Fun(type_x, type_eff, type_r)
@@ -364,6 +391,7 @@ pub fn do_infer(source, env, eff, level, bindings) -> Step(_) {
         eff,
         level,
         bindings,
+        builtins,
       ))
       use #(bindings, ty_arg, eff, arg) <- bind(do_infer(
         arg,
@@ -371,6 +399,7 @@ pub fn do_infer(source, env, eff, level, bindings) -> Step(_) {
         eff,
         level,
         bindings,
+        builtins,
       ))
 
       let #(ty_ret, bindings) = binding.mono(level, bindings)
@@ -431,6 +460,7 @@ pub fn do_infer(source, env, eff, level, bindings) -> Step(_) {
         eff,
         level,
         bindings,
+        builtins,
       ))
       let level = level - 1
       let sch_value =
@@ -442,6 +472,7 @@ pub fn do_infer(source, env, eff, level, bindings) -> Step(_) {
         eff,
         level,
         bindings,
+        builtins,
       ))
       let meta = #(Ok(Nil), ty_then, t.Empty, env)
       Done(#(bindings, ty_then, eff, #(ir.Let(label, value, then), meta)))
@@ -452,46 +483,83 @@ pub fn do_infer(source, env, eff, level, bindings) -> Step(_) {
       Done(#(bindings, type_, eff, #(ir.Vacant, meta)))
     }
     ir.Integer(value) ->
-      prim(t.Integer, env, eff, level, bindings, ir.Integer(value))
+      prim(t.Integer, env, eff, level, bindings, builtins, ir.Integer(value))
     ir.Binary(value) ->
-      prim(t.Binary, env, eff, level, bindings, ir.Binary(value))
+      prim(t.Binary, env, eff, level, bindings, builtins, ir.Binary(value))
     ir.String(value) ->
-      prim(t.String, env, eff, level, bindings, ir.String(value))
-    ir.Tail -> prim(t.List(q(0)), env, eff, level, bindings, ir.Tail)
-    ir.Cons -> prim(cons(), env, eff, level, bindings, ir.Cons)
-    ir.Empty -> prim(t.Record(t.Empty), env, eff, level, bindings, ir.Empty)
+      prim(t.String, env, eff, level, bindings, builtins, ir.String(value))
+    ir.Tail -> prim(t.List(q(0)), env, eff, level, bindings, builtins, ir.Tail)
+    ir.Cons -> prim(cons(), env, eff, level, bindings, builtins, ir.Cons)
+    ir.Empty ->
+      prim(t.Record(t.Empty), env, eff, level, bindings, builtins, ir.Empty)
     ir.Extend(label) ->
-      prim(extend(label), env, eff, level, bindings, ir.Extend(label))
+      prim(extend(label), env, eff, level, bindings, builtins, ir.Extend(label))
     ir.Overwrite(label) ->
-      prim(overwrite(label), env, eff, level, bindings, ir.Overwrite(label))
+      prim(
+        overwrite(label),
+        env,
+        eff,
+        level,
+        bindings,
+        builtins,
+        ir.Overwrite(label),
+      )
     ir.Select(label) ->
-      prim(select(label), env, eff, level, bindings, ir.Select(label))
-    ir.Tag(label) -> prim(tag(label), env, eff, level, bindings, ir.Tag(label))
+      prim(select(label), env, eff, level, bindings, builtins, ir.Select(label))
+    ir.Tag(label) ->
+      prim(tag(label), env, eff, level, bindings, builtins, ir.Tag(label))
     ir.Case(label) ->
-      prim(case_(label), env, eff, level, bindings, ir.Case(label))
-    ir.NoCases -> prim(nocases(), env, eff, level, bindings, ir.NoCases)
+      prim(case_(label), env, eff, level, bindings, builtins, ir.Case(label))
+    ir.NoCases ->
+      prim(nocases(), env, eff, level, bindings, builtins, ir.NoCases)
     ir.Perform(label) ->
-      prim(perform(label), env, eff, level, bindings, ir.Perform(label))
+      prim(
+        perform(label),
+        env,
+        eff,
+        level,
+        bindings,
+        builtins,
+        ir.Perform(label),
+      )
     ir.Handle(label) ->
-      prim(handle(label), env, eff, level, bindings, ir.Handle(label))
+      prim(handle(label), env, eff, level, bindings, builtins, ir.Handle(label))
     ir.Builtin(id) ->
-      case builtin(id) {
-        Ok(poly) -> prim(poly, env, eff, level, bindings, ir.Builtin(id))
+      case dict.get(builtins, id) {
+        Ok(grant) ->
+          prim(
+            callback_row(grant),
+            env,
+            eff,
+            level,
+            bindings,
+            builtins,
+            ir.Builtin(id),
+          )
         Error(Nil) -> {
           let #(type_, bindings) = binding.mono(level, bindings)
           let meta = #(Error(error.MissingBuiltin(id)), type_, t.Empty, env)
           Done(#(bindings, type_, eff, #(ir.Builtin(id), meta)))
         }
       }
-    ir.Reference(reference) -> lookup_ref(reference, env, eff, level, bindings)
+    ir.Reference(reference) ->
+      lookup_ref(reference, env, eff, level, bindings, builtins)
   }
 }
 
-fn lookup_ref(reference, env, eff, level, bindings) {
+fn lookup_ref(reference, env, eff, level, bindings, builtins) {
   Lookup(reference:, resume: fn(result) {
     case result {
       Ok(poly) ->
-        prim(poly, env, eff, level, bindings, ir.Reference(reference:))
+        prim(
+          poly,
+          env,
+          eff,
+          level,
+          bindings,
+          builtins,
+          ir.Reference(reference:),
+        )
       Error(Nil) -> {
         let #(type_, bindings) = binding.mono(level, bindings)
         let meta = #(
@@ -506,7 +574,7 @@ fn lookup_ref(reference, env, eff, level, bindings) {
   })
 }
 
-fn prim(scheme, env, eff, level, bindings, exp) {
+fn prim(scheme, env, eff, level, bindings, _builtins, exp) {
   let #(type_, bindings) = binding.instantiate(scheme, level, bindings)
   let #(t, bindings) = open(type_, level, bindings)
   let meta = #(Ok(Nil), type_, t.Empty, env)
@@ -601,8 +669,55 @@ pub fn handle(label) {
 }
 
 // equal fn should be open in fn that takes boolean and other union
-fn builtin(name) {
-  list.key_find(builtins(), name)
+// The table a context that was never given a grant falls back to. It is the
+// same set spec/builtins.json declares - the contract test proves it - with
+// the four re-entrant entries declared as such.
+fn default_grant() -> Dict(String, Grant) {
+  dict.from_list(
+    list.map(builtins(), fn(pair) {
+      let #(name, type_) = pair
+      #(
+        name,
+        Grant(type_: type_, kind: "", callbacks: case name {
+          "fix" | "list_fold" | "binary_fold" -> ["*"]
+          _ -> []
+        }),
+      )
+    }),
+  )
+}
+
+// A reentrant entry whose callbacks are a closed set fixes the effect row of
+// its function argument to those labels. A callback that performs a label
+// outside the set then fails unification at check time instead of reaching
+// run time as `UnhandledEffect`. The labels are checked; the lift and lower
+// types of the row are left to the granted effect surface.
+fn callback_row(grant: Grant) -> binding.Poly {
+  case grant.callbacks {
+    ["*"] -> grant.type_
+    [] -> grant.type_
+    labels -> constrain_callbacks(grant.type_, labels)
+  }
+}
+
+fn constrain_callbacks(type_, labels) -> binding.Poly {
+  let row =
+    list.fold_right(labels, t.Empty, fn(acc, label) {
+      t.EffectExtend(label, #(q(60), q(61)), acc)
+    })
+  callback_walk(type_, row)
+}
+
+// The row of a function *argument* is the row the callback is resumed with.
+fn callback_walk(type_, row) -> binding.Poly {
+  case type_ {
+    t.Fun(arg, effect, ret) ->
+      case arg {
+        t.Fun(..) -> t.Fun(arg, row, callback_walk(ret, row))
+        _ -> t.Fun(callback_walk(arg, row), effect, callback_walk(ret, row))
+      }
+    _ -> type_
+  }
 }
 
 pub fn builtins() {
