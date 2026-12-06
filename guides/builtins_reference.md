@@ -6,6 +6,20 @@ description: Reference of every builtin function defined.
 Builtins are runtime-provided functionality.
 They used in scripts with the syntax `!name`.
 
+The list below is not a list someone maintains by hand. `spec/builtins.json` is the contract: 29
+names, each with its type, its arity, whether it is total, its `kind` and its callback declaration.
+The checker, the reference runtime and the JavaScript backend each keep a table, and a test in each
+package compares that table against the file, so a name in this guide that the contract does not
+declare is a bug, not a documentation drift.
+
+A name is not grantable just because a runtime happens to implement it. A program is checked against
+a grant, and a name outside it is a check error before anything runs:
+
+```
+error: missing builtin '!not_granted'
+hint: the builtin contract for this run does not grant '!not_granted'
+```
+
 Builtins have the same behaviour over all EYG implementations.
 A runtime agnostic test suite for builtins is [available](../spec/evaluation/builtins_suite.json).
 

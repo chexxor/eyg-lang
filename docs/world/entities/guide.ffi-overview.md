@@ -2,9 +2,9 @@
 id: guide.ffi-overview
 type: entity
 owner: delegate
-status: current
-verified_at: 2026-12-05
-verify: "test -f guides/ffi_overview.md && grep -q 'Why this guide exists' guides/ffi_overview.md && grep -q 'host grant is the outer bound' guides/ffi_overview.md && grep -q 'ADR-005' guides/ffi_overview.md && grep -q 'not built yet' guides/ffi_overview.md && eyg check -c 'perform StandardOut(\"x\")' >/dev/null && ! eyg check -c 'perform Log(\"x\")' >/dev/null && grep -q 'let int_multiply = (x) => (y) => x \\* y' packages/gleam_compiler/src/eyg/compiler/js.gleam"
+status: suspect
+verified_at: 2026-12-06
+verify: "test -f guides/ffi_overview.md && grep -q 'Why this guide exists' guides/ffi_overview.md && grep -q 'host grant is the outer bound' guides/ffi_overview.md && grep -q 'ADR-005' guides/ffi_overview.md && grep -q 'not built yet' guides/ffi_overview.md && grep -q '113 evaluation fixtures' guides/ffi_overview.md && grep -q 'A function the host declares' guides/ffi_overview.md && eyg check -c 'perform StandardOut(\"x\")' >/dev/null && ! eyg check -c 'perform Log(\"x\")' >/dev/null && grep -q 'Number.isSafeInteger(result)' packages/gleam_compiler/src/eyg/compiler/js.gleam && grep -q 'The divergence is closed' guides/ffi_overview.md && grep -q 'ffi_suite.json' guides/ffi_overview.md && test -f examples/ffi_composition/demo.eyg"
 confidence: high
 sources: [guides/ffi_overview.md, docs/world/decisions/ADR-002-ffi-two-axes.md, docs/world/decisions/ADR-003-capability-ffi.md, docs/world/decisions/ADR-004-performance-ffi.md, docs/world/decisions/ADR-005-grant-precedence.md, notes/ffi-plan.md, notes/ffi-backlog.md, spec/builtins.json, spec/evaluation/builtins_suite.json, packages/touch_grass/src/touch_grass/harness/computer.gleam, packages/gleam_compiler/src/eyg/compiler/js.gleam]
 supersedes: null
@@ -23,6 +23,8 @@ It carries four claims, each checked:
 
 - the boundary splits into capability and performance, and the two need opposite guarantees;
 - the host grant is the outer bound and a declared surface may only narrow inside it;
+- a primitive is grantable only if it is declared - in `spec/builtins.json` for a builtin, in a
+  certificate for a host function - and an undeclared name is a check error, not a run-time break;
 - a replacement is legal only where its observable behaviour is pinned in `spec/evaluation/`, not
   where it has an EYG body;
 - what is not built is labelled as not built.
@@ -32,10 +34,11 @@ $ eyg check -c 'perform StandardOut("x")'  -> {}                       exit 0
 $ eyg check -c 'perform Log("x")'          -> error: missing row 'Log' exit 1
 ```
 
-The numbers it quotes are the current ones: a CLI harness of 22 effect labels
-(`packages/touch_grass/src/touch_grass/harness/computer.gleam:49-73`), 29 builtins in
-`spec/builtins.json` with 28 total, and 70 builtin cases in `spec/evaluation/builtins_suite.json`
-of which 2 express a break.
+The numbers it quotes are the current ones, and each is a count someone can recount: a CLI harness of
+22 effect labels (`packages/touch_grass/src/touch_grass/harness/computer.gleam:49-73`), 29 builtins in
+`spec/builtins.json` with 28 total, 26 `pure` and 3 `reentrant`, and 113 evaluation fixtures in
+`spec/evaluation/` across four suites, 9 of them asserting a break. The guide's parity claim is
+bounded to those fixtures and labelled `checked`, never `proved`.
 
 ## Not this
 

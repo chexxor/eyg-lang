@@ -3,10 +3,10 @@ id: ADR-003-capability-ffi
 type: adr
 owner: delegate
 status: accepted
-verified_at: 2026-12-05
-verify: "grep -q 'pub fn builtins()' packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam && grep -q 'infer.with_effects(interface.types(computer.effects()))' packages/gleam_cli/src/eyg/cli/check.gleam && eyg check -c 'perform StandardOut(\"x\")' >/dev/null && ! eyg check -c 'perform Log(\"x\")' >/dev/null"
+verified_at: 2026-12-06
+verify: "grep -q 'infer.with_builtins' packages/gleam_cli/src/eyg/cli/check.gleam && grep -q 'pub fn with_builtins' packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam && node -e 'const c=require(\"./spec/builtins.json\"); if (c.builtins.some(b => !b.kind || b.callbacks === undefined)) process.exit(1)' && grep -q 'UnallowedCallback' packages/gleam_analysis/src/eyg/analysis/type_/binding/error.gleam && grep -q 'callback_is_within_declaration' packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam"
 confidence: high
-sources: [packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam, packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam, packages/gleam_cli/src/eyg/cli/check.gleam, packages/touch_grass/src/touch_grass/interface.gleam, spec/builtins.json, notes/ffi-research.md, notes/ffi-plan.md, docs/world/decisions/ADR-002-ffi-two-axes.md, docs/world/proposed/capability-records.md]
+sources: [packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam, packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam, packages/gleam_cli/src/eyg/cli/check.gleam, packages/gleam_cli/src/eyg/cli/internal/contract.gleam, packages/touch_grass/src/touch_grass/interface.gleam, spec/builtins.json, notes/ffi-research.md, notes/ffi-plan.md, notes/ffi-certificate-location.md, docs/world/decisions/ADR-002-ffi-two-axes.md, docs/world/proposed/capability-records.md]
 supersedes: null
 superseded_by: null
 ---
@@ -68,24 +68,50 @@ fall-through. The precedent is OCaml's `caml_callback` rule and WasmFX's `barrie
 `spec/builtins.json` as published, recorded in the CAR envelope (see `ir-outbox`). A program does
 not name its grant in the IR, because naming it in the IR changes the program's CID.
 
+### Where each decision is enforced
+
+Decisions 1, 2 and 3 are in the code as of 2026-12-06; decision 4 is not.
+
+| decision | enforced by | how it is checked |
+| --- | --- | --- |
+| 1, every entry declares `kind` and `callbacks` | `spec/builtins.json` | `packages/gleam_interpreter/test/eyg/builtin_contract_test.gleam` and `packages/gleam_compiler/test/eyg/compile/builtin_contract_test.gleam` read the file and fail if a table drifts |
+| 2, the checker infers against a granted set | `infer.with_builtins(grant)` in `packages/gleam_cli/src/eyg/cli/check.gleam`, built by `packages/gleam_cli/src/eyg/cli/internal/contract.gleam` | `packages/gleam_cli/test/eyg/cli/ffi_test.gleam` and `check_test.gleam` |
+| 3, a callback may only resume in its declared labels | `callback_is_within_declaration` in the `Apply` branch of `contextual.gleam`, error `UnallowedCallback` | `ffi_test.gleam`, the three re-entrancy cases |
+| 4, the contract version is recorded beside the module | not built | - |
+
+A grant cannot be expressed as a declared type: an effect row is not a set, and row unification can
+say "this function performs at least these labels" but not "at most these". Decision 3 is therefore a
+subset test on the row inferred *after* unification. That is a design choice worth recording: it is
+why the rule lives in the inference walk rather than in the contract's type grammar.
+
 ## Worked examples
 
-What works today, run from the repository root on 2026-12-05:
+What works today. The effect half, with the published `eyg` binary:
 
 ```
 $ eyg check -c 'perform StandardOut("x")'  -> {}                                 exit 0
 $ eyg check -c 'perform Log("x")'          -> error: missing row 'Log'          exit 1
 $ eyg check -c '!int_add(1, 2)'            -> Integer                           exit 0
 $ eyg check -c '!not_a_builtin(1)'         -> error: missing variable           exit 1
-$ eyg check -c '!never({})'                -> error: type mismatch, Never vs {} exit 1
 ```
 
-The grant already works for labels and not for primitives. `!not_a_builtin` is rejected
-(`missing variable '!not_a_builtin'`), so the checker is the right place: it already refuses unknown
+The primitive half, with the CLI in this repository (`packages/gleam_cli`, not the published binary):
+
+```
+$ eyg check -c '!not_granted(1)'           -> error: missing builtin '!not_granted'
+                                             hint: the builtin contract for this run does not
+                                             grant '!not_granted'   exit 1
+$ eyg --ffi ./word_stats.mjs check -c '!word_count("a b c")'  -> Integer        exit 0
+$ eyg --ffi ./word_stats.mjs eval  -c '!word_count("a b c")'  -> 3              exit 0
+```
+
+The grant already works for labels and now works for primitives. `!not_a_builtin` is rejected
+(`missing variable '!not_a_builtin'`), so the checker was the right place: it already refuses unknown
 names and already checks argument shape. The two runtimes catch the same mistake at different
 strengths, which matters for the design: `eyg check -c '!never({})'` fails with `type mismatch given:
 Never expected: {}`, while `eyg eval -c '!never({})'` only fails later, with `unexpected term,
-expected: Never got: {}`. A grant is only useful if it is enforced at the first of those two.
+expected: Never got: {}`. A grant is only useful if it is enforced at the first of those two, and
+this decision puts it there.
 
 Pseudo-code, not shipped. A narrowed grant for a sandbox:
 

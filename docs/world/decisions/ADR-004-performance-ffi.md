@@ -2,9 +2,9 @@
 id: ADR-004-performance-ffi
 type: adr
 owner: delegate
-status: accepted
-verified_at: 2026-12-05
-verify: "grep -q 'Header(version: Int, roots: List(v1.Cid))' packages/gleam_ir/src/eyg/ir/car.gleam && grep -q 'let int_multiply = (x) => (y) => x \\* y' packages/gleam_compiler/src/eyg/compiler/js.gleam && grep -q 'integer.is_safe(return)' packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam && ! eyg eval -c '!int_multiply(4503599627370496, 2)' >/dev/null"
+status: current
+verified_at: 2026-12-06
+verify: "grep -q 'Header(version: Int, roots: List(v1.Cid))' packages/gleam_ir/src/eyg/ir/car.gleam && grep -q 'Number.isSafeInteger(result)' packages/gleam_compiler/src/eyg/compiler/js.gleam && grep -q 'integer.is_safe(return)' packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam && grep -q 'Unrepresentable' spec/evaluation/builtins_suite.json && ! eyg eval -c '!int_multiply(4503599627370496, 2)' >/dev/null"
 confidence: high
 sources: [packages/gleam_compiler/src/eyg/compiler/js.gleam, packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam, packages/gleam_ir/src/eyg/ir/integer.gleam, packages/gleam_ir/src/eyg/ir/car.gleam, packages/gleam_ir/src/eyg/ir/cid.gleam, packages/loam/src/loam/system.gleam, spec/builtins.json, notes/ffi-research.md, notes/ffi-plan.md, notes/integer-precision-on-javascript.md, docs/world/decisions/ADR-002-ffi-two-axes.md, docs/world/proposed/ir-outbox.md]
 supersedes: null
@@ -19,11 +19,11 @@ superseded_by: null
 build-time table outside the IR. It did not say what the table is keyed by, where it lives, when it
 wins, or what evidence an entry may claim. Those five questions are this page.
 
-The need is not hypothetical. The compiler already ships a host fast path, and it already diverges
-from the reference interpreter. `packages/gleam_compiler/src/eyg/compiler/js.gleam:276` emits
+The need is not hypothetical. The compiler already ships a host fast path, and it used to diverge
+from the reference interpreter. `packages/gleam_compiler/src/eyg/compiler/js.gleam:410-411` emits
 
 ```
-"int_multiply" -> "let int_multiply = (x) => (y) => x * y"
+"int_multiply" -> "let int_multiply = (x) => (y) => { ... }"
 ```
 
 while `packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam:91-99` guards the same operation
@@ -34,8 +34,10 @@ $ eyg eval    -c '!int_multiply(4503599627370496, 2)'   -> error: integer out of
 $ eyg compile -c 'let x = !int_multiply(4503599627370496, 2) ...'  -> let int_multiply = (x) => (y) => x * y;
 ```
 
-One host fast path exists today: unguarded, unattested, with no reference body to compare it to.
-The design below is the minimum machinery that makes the fast path that already exists honest.
+**That divergence is closed.** As of 2026-12-06 the backend emits the same guard the interpreter runs -
+`Number.isSafeInteger(result)`, throwing `Unrepresentable(builtin, args)` - so the one fast path that
+exists today refines rather than contradicts the declared definition. The lesson the example carries is
+the rule: an unguarded replacement is new behaviour, not a faster one.
 
 ## Decision
 
@@ -96,20 +98,17 @@ First, no builtin has an EYG body today. `spec/builtins.json` declares 29 names 
 implementations are Gleam functions in the interpreter and JavaScript text in the backend. Under the
 old rule the performance axis could not begin at all.
 
-Second, EYG already records meaning outside any implementation. `spec/evaluation/builtins_suite.json`
-carries 70 cases - 68 with an expected value, 2 with an expected break - and `core_suite.json` and
-`effects_suite.json` carry 27 and 10 more. That is what refinement is measured against: a fast body is
-legal when it passes the same cases, under the precondition the checker can discharge.
+Second, EYG already records meaning outside any implementation. `spec/evaluation/` carries 113
+fixtures across four suites - `builtins` 73, `core` 27, `effects` 10, `ffi` 3 - and 9 of them assert a
+break. That is what refinement is measured against: a fast body is legal when it passes the same cases,
+under the precondition the checker can discharge.
 
-The cost of the change is now explicit and it is real: the suite's `break` expectation is a flat
-dictionary of strings, and only `UndefinedBuiltin` and `UndefinedVariable` can be expressed. The
-range guards that make refinement interesting - `Unrepresentable("int_multiply", ...)` - cannot be
-pinned at all. So milestone 4 of `notes/ffi-plan.md` (value-carrying breaks in the shared suite) is a
-**prerequisite** of this axis, not a nicety: without it the fast path is checked on its successes and
-unchecked on its failures.
-
-This is also why the axis cannot start with a faster `!int_add`: the cases that would prove the fast
-body and the slow one agree are the range-guard cases, and the suite cannot express them yet.
+The cost this axis used to have is now paid. The suite's `break` expectation was a flat dictionary of
+strings, so only `UndefinedBuiltin` and `UndefinedVariable` could be expressed and the range guards
+that make refinement interesting - `Unrepresentable("int_multiply", ...)` - could not be pinned at all.
+Milestone 4 of `notes/ffi-plan.md` is done: a break carries its payload in the same value grammar as a
+result, and the fixtures run in the reference runtime and in the emitted JavaScript alike. What is
+still missing is the record that says *which* body a module used.
 
 ## Worked example: the JavaScript path
 
@@ -201,6 +200,8 @@ applied to the two FFI decisions": 1, 3, 4 and 6 pass; 2 and 5 fail until milest
 
 Run 2026-12-05 from the repository root: the three `grep` anchors in the `verify` field all match,
 and `eyg eval -c '!int_multiply(4503599627370496, 2)'` exits 1 with `integer out of range` while
-`eyg compile` of the same expression emits the unguarded multiplication. The Erlang NIF quotations
+`eyg compile` of the same expression emits the unguarded multiplication. Re-checked 2026-12-06: the
+backend now emits the same guard, so the second half of that transcript is history and the `verify`
+field asserts the guard instead of the absence of one. The Erlang NIF quotations
 were fetched from the page linked above and are verbatim; the Alive2 refinement sentence was
 fetched in the pass recorded in `notes/ffi-research.md` §14.
