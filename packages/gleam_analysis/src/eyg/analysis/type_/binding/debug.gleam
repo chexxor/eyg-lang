@@ -84,10 +84,12 @@ pub fn render_reason(reason) {
   case reason {
     error.Todo -> "code incomplete"
     error.MissingVariable(label) -> "missing variable '" <> label <> "'"
-    error.MissingBuiltin(label) -> "missing variable '!" <> label <> "'"
+    error.MissingBuiltin(label) -> "missing builtin '!" <> label <> "'"
     error.MissingReference(reference) ->
       "missing reference " <> render_reference(reference)
     error.MissingRow(label) -> "missing row '" <> label <> "'"
+    error.UnallowedCallback(builtin, label) ->
+      "'!" <> builtin <> "' resumes with row '" <> label <> "', which its declaration does not allow"
     error.TypeMismatch(expected, given) ->
       "type mismatch given: "
       <> render_type(given)
@@ -154,10 +156,14 @@ pub fn hint(reason) {
   case reason {
     error.Todo -> "this expression is not yet implemented"
     error.MissingVariable(label) -> "check '" <> label <> "' is defined"
-    error.MissingBuiltin(label) -> "check the builtin '!" <> label <> "' exists"
+    error.MissingBuiltin(label) ->
+      "the builtin contract for this run does not grant '!" <> label <> "'"
     error.MissingReference(_) -> "the referenced module is not available"
     error.MissingRow(label) ->
       "the record or union is missing '" <> label <> "'"
+    error.UnallowedCallback(builtin, _label) ->
+      "a re-entrant builtin only resumes into the effect labels its declaration lists; check "
+      <> "the callbacks field of '!" <> builtin <> "'"
     error.TypeMismatch(_expected, _given) ->
       "check the expression matches the expected type"
     error.Recursive ->

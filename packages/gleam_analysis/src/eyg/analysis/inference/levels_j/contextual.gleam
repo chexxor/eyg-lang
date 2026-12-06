@@ -446,6 +446,13 @@ pub fn do_infer(source, env, eff, level, bindings, builtins) -> Step(_) {
           Error(reason) -> Error(reason)
         })
       }
+      let result = case callback_is_within_declaration(fun, ty_arg, bindings, builtins) {
+        Ok(Nil) -> result
+        Error(reason) -> case result {
+          Ok(Nil) -> Error(reason)
+          existing -> existing
+        }
+      }
       let record = close(ty_ret, level, bindings)
       let meta = #(result, record, raised, env)
 
@@ -672,7 +679,7 @@ pub fn handle(label) {
 // The table a context that was never given a grant falls back to. It is the
 // same set spec/builtins.json declares - the contract test proves it - with
 // the four re-entrant entries declared as such.
-fn default_grant() -> Dict(String, Grant) {
+pub fn default_grant() -> Dict(String, Grant) {
   dict.from_list(
     list.map(builtins(), fn(pair) {
       let #(name, type_) = pair
@@ -695,28 +702,62 @@ fn default_grant() -> Dict(String, Grant) {
 fn callback_row(grant: Grant) -> binding.Poly {
   case grant.callbacks {
     ["*"] -> grant.type_
-    [] -> grant.type_
-    labels -> constrain_callbacks(grant.type_, labels)
+    _ -> grant.type_
   }
 }
 
-fn constrain_callbacks(type_, labels) -> binding.Poly {
-  let row =
-    list.fold_right(labels, t.Empty, fn(acc, label) {
-      t.EffectExtend(label, #(q(60), q(61)), acc)
-    })
-  callback_walk(type_, row)
+// The head of a curried application: `!list_fold(xs, zero, f)` is Apply(Apply(Apply
+// (Builtin("list_fold"), xs), zero), f). Walking the function side gets the name.
+fn builtin_head(node: ir.Node(a)) -> Result(String, Nil) {
+  let #(exp, _meta) = node
+  case exp {
+    ir.Builtin(identifier) -> Ok(identifier)
+    ir.Apply(function, _argument) -> builtin_head(function)
+    _ -> Error(Nil)
+  }
 }
 
-// The row of a function *argument* is the row the callback is resumed with.
-fn callback_walk(type_, row) -> binding.Poly {
-  case type_ {
-    t.Fun(arg, effect, ret) ->
-      case arg {
-        t.Fun(..) -> t.Fun(arg, row, callback_walk(ret, row))
-        _ -> t.Fun(callback_walk(arg, row), effect, callback_walk(ret, row))
+// The labels a resolved row performs.
+fn row_labels(row: binding.Mono) -> List(String) {
+  case row {
+    t.EffectExtend(label, _lift_lower, rest) -> [label, ..row_labels(rest)]
+    _ -> []
+  }
+}
+
+// The re-entrancy rule, enforced statically.
+//
+// A builtin declared with a closed callback set resumes its function argument in a
+// row the declaration fixes. The rule is not "the callback must perform exactly
+// those labels" - an inert callback performs none - it is "the callback may perform
+// no label outside the set". That is a subset check on the inferred row, so it is
+// checked after unification rather than by constraining the declared type.
+fn callback_is_within_declaration(
+  fun: ir.Node(a),
+  argument_type: binding.Mono,
+  bindings,
+  builtins: Dict(String, Grant),
+) -> Result(Nil, error.Reason) {
+  case builtin_head(fun) {
+    Error(Nil) -> Ok(Nil)
+    Ok(name) -> case dict.get(builtins, name) {
+      Error(Nil) -> Ok(Nil)
+      Ok(grant) -> case grant.callbacks {
+        ["*"] -> Ok(Nil)
+        [] -> Ok(Nil)
+        allowed ->
+          case binding.resolve(argument_type, bindings) {
+            t.Fun(_parameter, effect, _return) ->
+              case list.filter(row_labels(binding.resolve(effect, bindings)), fn(label) {
+                !list.any(allowed, fn(permit) { permit == label })
+              }) {
+                [] -> Ok(Nil)
+                [label, ..] -> Error(error.UnallowedCallback(builtin: name, label: label))
+              }
+            _ -> Ok(Nil)
+          }
       }
-    _ -> type_
+    }
   }
 }
 

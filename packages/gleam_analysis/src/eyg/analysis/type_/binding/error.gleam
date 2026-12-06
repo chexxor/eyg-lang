@@ -9,6 +9,10 @@ pub type Reason {
   MissingReference(reference: ir.Reference)
   TypeMismatch(binding.Mono, binding.Mono)
   MissingRow(String)
+  // A re-entrant builtin whose declaration fixes the effect row its callback may
+  // resume into. The label is the one the program performed that the declaration
+  // did not list.
+  UnallowedCallback(builtin: String, label: String)
   Recursive
   SameTail(binding.Mono, binding.Mono)
   // The reasons below are decided by the class dictionary selection pass in

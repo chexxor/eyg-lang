@@ -938,6 +938,8 @@ fn reason_text(reason: error.Reason) -> String {
     error.IllFormedClass(class:, problem:) ->
       "(UNSUPPORTED Reason IllFormedClass " <> class <> " " <> problem <> ")"
     error.AnnotatedTreeMismatch -> "(UNSUPPORTED Reason AnnotatedTreeMismatch)"
+    error.UnallowedCallback(builtin:, label:) ->
+      "(UNSUPPORTED Reason UnallowedCallback " <> quote(builtin) <> " " <> quote(label) <> ")"
   }
 }
 

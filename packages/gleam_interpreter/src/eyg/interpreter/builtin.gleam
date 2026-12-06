@@ -1,5 +1,6 @@
 import eyg/interpreter/break
 import eyg/interpreter/cast
+import eyg/interpreter/ffi
 import eyg/interpreter/state
 import eyg/interpreter/value as v
 import eyg/ir/integer
@@ -389,9 +390,12 @@ fn do_binary_fold(bytes, state, func, meta, env, k) {
   }
 }
 
-// This assumes only scope needs passing around
+// This assumes only scope needs passing around.
+// The host's declared foreign functions are merged in: a name the host never
+// declared is not in the table, so an unregistered name breaks the same way an
+// undeclared builtin does.
 pub fn default(scope) {
-  state.Env(scope: scope, builtins: all())
+  state.Env(scope: scope, builtins: dict.merge(all(), ffi.host()))
 }
 
 fn all() {
