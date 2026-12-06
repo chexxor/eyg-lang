@@ -25,15 +25,35 @@ import plinth/browser/window
 import simplifile
 
 type Entry {
-  Entry(name: String, arity: Int, total: Bool)
+  Entry(
+    name: String,
+    arity: Int,
+    total: Bool,
+    kind: String,
+    callbacks: List(String),
+  )
 }
 
 type Contract {
   Contract(
     declared: List(Entry),
-    internal: List(String),
+    internal: List(Entry),
     helpers: List(String),
     types: dict.Dict(String, t.Type(#(Bool, Int))),
+  )
+}
+
+// `callbacks` is either the string "all" or a list of labels. "all" decodes to
+// the sentinel ["*"].
+fn callbacks_decoder() -> decode.Decoder(List(String)) {
+  decode.one_of(
+    decode.map(decode.string, fn(all) {
+      case all {
+        "all" -> ["*"]
+        _ -> []
+      }
+    }),
+    [decode.list(decode.string)],
   )
 }
 
@@ -42,7 +62,7 @@ fn contract() -> Contract {
   let assert Ok(parsed) =
     json.parse(text, {
       use declared <- decode.field("builtins", decode.list(entry_decoder()))
-      use internal <- decode.field("internal", decode.list(name_decoder()))
+      use internal <- decode.field("internal", decode.list(internal_decoder()))
       use helpers <- decode.field(
         "backend_helpers",
         decode.list(name_decoder()),
@@ -69,7 +89,28 @@ fn entry_decoder() {
   use name <- decode.field("name", decode.string)
   use arity <- decode.field("arity", decode.int)
   use total <- decode.field("total", decode.bool)
-  decode.success(Entry(name: name, arity: arity, total: total))
+  use kind <- decode.field("kind", decode.string)
+  use callbacks <- decode.field("callbacks", callbacks_decoder())
+  decode.success(Entry(
+    name: name,
+    arity: arity,
+    total: total,
+    kind: kind,
+    callbacks: callbacks,
+  ))
+}
+
+fn internal_decoder() {
+  use name <- decode.field("name", decode.string)
+  use kind <- decode.field("kind", decode.string)
+  use callbacks <- decode.field("callbacks", callbacks_decoder())
+  decode.success(Entry(
+    name: name,
+    arity: 0,
+    total: True,
+    kind: kind,
+    callbacks: callbacks,
+  ))
 }
 
 fn name_decoder() {
@@ -128,7 +169,8 @@ pub fn contract_is_wellformed_test() {
   should.equal(list.length(names), list.length(list.unique(names)))
   list.each(contract.declared, fn(entry) { should.not_equal("", entry.name) })
   list.each(names, fn(name) {
-    should.be_false(list.contains(contract.internal, name))
+    let internal_names = list.map(contract.internal, fn(entry) { entry.name })
+    should.be_false(list.contains(internal_names, name))
     should.be_false(list.contains(contract.helpers, name))
   })
 }
@@ -256,4 +298,45 @@ pub fn never_breaks_in_compiled_javascript_test() {
 pub fn only_fix_is_declared_non_total_test() {
   let non_total = list.filter(contract().declared, fn(entry) { !entry.total })
   should.equal(["fix"], list.map(non_total, fn(entry) { entry.name }))
+}
+
+// Re-entrancy is declared, not assumed. The entries that call back into the
+// machine are the ones the backend needs the effect runtime for: a callback is
+// resumed with an effect row, so a reentrant builtin can only be compiled if
+// `bind`/`handle` are emitted. The backend's own set is checked against the
+// contract here, which is where the two could drift.
+pub fn reentrant_entries_are_the_ones_needing_the_effect_runtime_test() {
+  let contract = contract()
+  let reentrant =
+    list.filter(contract.declared, fn(entry) { entry.kind == "reentrant" })
+    |> list.map(fn(entry) { entry.name })
+    |> list.sort(by: string.compare)
+  should.equal(["binary_fold", "fix", "list_fold"], reentrant)
+  let internal =
+    list.filter(contract.internal, fn(entry) { entry.kind == "reentrant" })
+    |> list.map(fn(entry) { entry.name })
+  should.equal(["fixed"], internal)
+  list.each(reentrant, fn(name) {
+    let emitted =
+      compiler.to_js(#(ir.Builtin(name), Nil), dict.new(), "$effect")
+    should.be_true(string.contains(emitted, "let extrinsic ="))
+    should.be_true(string.contains(emitted, "let bind ="))
+  })
+  let pure =
+    list.filter(contract.declared, fn(entry) { entry.kind == "pure" })
+    |> list.filter_map(fn(entry) {
+      let emitted =
+        compiler.to_js(#(ir.Builtin(entry.name), Nil), dict.new(), "$effect")
+      case string.contains(emitted, "let extrinsic =") {
+        True ->
+          Ok(
+            "#!"
+            <> entry.name
+            <> " is declared pure but needs the effect runtime",
+          )
+        False -> Error(Nil)
+      }
+    })
+  list.each(pure, io.println)
+  should.equal([], pure)
 }

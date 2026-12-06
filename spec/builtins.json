@@ -6,7 +6,9 @@
     "internal: functions the reference runtime needs to implement a builtin, which a program cannot name.",
     "backend_helpers: definitions the JavaScript backend injects for the effect runtime. They are not part of the language and a runtime may implement effects any way it likes.",
     "arity: the number of arguments the operation is applied to before it produces a value. Currying is part of the type, so arity and the arrow chain are recorded separately.",
-    "total: false means the operation can run forever. `fix` is the only builtin that can; a program that does not use it terminates."
+    "total: false means the operation can run forever. `fix` is the only builtin that can; a program that does not use it terminates.",
+    "kind: pure means the entry takes no EYG function argument and never resumes the machine. reentrant means it does: it calls back into the machine with whatever effect row is in scope. effect-shaped is reserved for names the effect system should cover but does not yet. Today `fix`, `list_fold` and `binary_fold` are reentrant, and `fixed`, which a program cannot name, is too.",
+    "callbacks: which effect labels a reentrant entry may resume into. `\"all\"` means the row in scope at the call site, which is today's behaviour stated out loud. A list of labels means the reducer's row is limited to those labels, and a row outside them is a check-time error rather than a run-time `UnhandledEffect`. A pure entry has no callbacks, so it can take no function argument."
   ],
   "type_grammar": {
     "var": {
@@ -61,6 +63,8 @@
       "name": "equal",
       "arity": 2,
       "total": true,
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -105,7 +109,8 @@
       "name": "fix",
       "arity": 1,
       "total": false,
-      "notes": "The fixed point operator. Its reference implementation self-applies through the internal builtin `fixed`; a runtime may implement it however it likes, as the JavaScript backend does with a closure.",
+      "kind": "reentrant",
+      "callbacks": "all",
       "type": {
         "t": "fun",
         "arg": {
@@ -162,13 +167,15 @@
             "key": 2
           }
         }
-      }
+      },
+      "notes": "The fixed point operator. Its reference implementation self-applies through the internal builtin `fixed`; a runtime may implement it however it likes, as the JavaScript backend does with a closure."
     },
     {
       "name": "never",
       "arity": 1,
       "total": true,
-      "notes": "Applied to any term it stops the run with IncorrectTerm. Nothing has the type Never, so it can only be reached by a program that already has a type error.",
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -181,12 +188,15 @@
           "t": "var",
           "key": 1
         }
-      }
+      },
+      "notes": "Applied to any term it stops the run with IncorrectTerm. Nothing has the type Never, so it can only be reached by a program that already has a type error."
     },
     {
       "name": "int_compare",
       "arity": 2,
       "total": true,
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -236,6 +246,8 @@
       "name": "int_add",
       "arity": 2,
       "total": true,
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -262,6 +274,8 @@
       "name": "int_subtract",
       "arity": 2,
       "total": true,
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -288,6 +302,8 @@
       "name": "int_multiply",
       "arity": 2,
       "total": true,
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -314,7 +330,8 @@
       "name": "int_divide",
       "arity": 2,
       "total": true,
-      "notes": "Division by zero is an Error, not a break. Integer division truncates toward zero.",
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -350,12 +367,15 @@
             ]
           }
         }
-      }
+      },
+      "notes": "Division by zero is an Error, not a break. Integer division truncates toward zero."
     },
     {
       "name": "int_absolute",
       "arity": 1,
       "total": true,
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -373,6 +393,8 @@
       "name": "int_parse",
       "arity": 1,
       "total": true,
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -405,6 +427,8 @@
       "name": "int_to_string",
       "arity": 1,
       "total": true,
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -422,6 +446,8 @@
       "name": "string_append",
       "arity": 2,
       "total": true,
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -448,7 +474,8 @@
       "name": "string_split",
       "arity": 2,
       "total": true,
-      "notes": "Splitting on the empty string splits graphemes.",
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -486,12 +513,15 @@
             ]
           }
         }
-      }
+      },
+      "notes": "Splitting on the empty string splits graphemes."
     },
     {
       "name": "string_split_once",
       "arity": 2,
       "total": true,
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -547,7 +577,8 @@
       "name": "string_replace",
       "arity": 3,
       "total": true,
-      "notes": "Replaces every occurrence.",
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -577,12 +608,15 @@
             }
           }
         }
-      }
+      },
+      "notes": "Replaces every occurrence."
     },
     {
       "name": "string_uppercase",
       "arity": 1,
       "total": true,
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -600,6 +634,8 @@
       "name": "string_lowercase",
       "arity": 1,
       "total": true,
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -617,6 +653,8 @@
       "name": "string_starts_with",
       "arity": 2,
       "total": true,
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -659,6 +697,8 @@
       "name": "string_ends_with",
       "arity": 2,
       "total": true,
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -701,7 +741,8 @@
       "name": "string_length",
       "arity": 1,
       "total": true,
-      "notes": "Counts graphemes, not code points.",
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -713,12 +754,15 @@
         "ret": {
           "t": "integer"
         }
-      }
+      },
+      "notes": "Counts graphemes, not code points."
     },
     {
       "name": "string_to_binary",
       "arity": 1,
       "total": true,
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -736,6 +780,8 @@
       "name": "string_from_binary",
       "arity": 1,
       "total": true,
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -768,7 +814,8 @@
       "name": "binary_from_integers",
       "arity": 1,
       "total": true,
-      "notes": "Each element must be 0..255.",
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -783,12 +830,15 @@
         "ret": {
           "t": "binary"
         }
-      }
+      },
+      "notes": "Each element must be 0..255."
     },
     {
       "name": "binary_size",
       "arity": 1,
       "total": true,
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -806,6 +856,8 @@
       "name": "binary_concat",
       "arity": 2,
       "total": true,
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -832,6 +884,8 @@
       "name": "binary_compare",
       "arity": 2,
       "total": true,
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -881,7 +935,8 @@
       "name": "binary_fold",
       "arity": 3,
       "total": true,
-      "notes": "Folds over the bytes. The reducer is an EYG function and may perform effects; it terminates when the reducer does.",
+      "kind": "reentrant",
+      "callbacks": "all",
       "type": {
         "t": "fun",
         "arg": {
@@ -936,13 +991,15 @@
             }
           }
         }
-      }
+      },
+      "notes": "Folds over the bytes. The reducer is an EYG function and may perform effects; it terminates when the reducer does."
     },
     {
       "name": "list_pop",
       "arity": 1,
       "total": true,
-      "notes": "An empty list is an Error.",
+      "kind": "pure",
+      "callbacks": [],
       "type": {
         "t": "fun",
         "arg": {
@@ -992,13 +1049,15 @@
             }
           ]
         }
-      }
+      },
+      "notes": "An empty list is an Error."
     },
     {
       "name": "list_fold",
       "arity": 3,
       "total": true,
-      "notes": "Folds over a list. The reducer is an EYG function and may perform effects; it terminates when the reducer does.",
+      "kind": "reentrant",
+      "callbacks": "all",
       "type": {
         "t": "fun",
         "arg": {
@@ -1058,13 +1117,15 @@
             }
           }
         }
-      }
+      },
+      "notes": "Folds over a list. The reducer is an EYG function and may perform effects; it terminates when the reducer does."
     }
   ],
   "internal": [
     {
       "name": "fixed",
-      "notes": "The reference interpreter's self-application step for `fix`. It is not declared by the type checker, so a program cannot name it; a runtime that implements `fix` another way does not need it."
+      "kind": "reentrant",
+      "callbacks": "all"
     }
   ],
   "backend_helpers": [
