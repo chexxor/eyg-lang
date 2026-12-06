@@ -5,12 +5,29 @@ import eyg/compiler/ir
 import eyg/compiler/js
 import eyg/ir/tree
 import gleam/dict
+import gleam/list
 import multiformats/cid/v1
 
 pub fn to_js(
   program: tree.Node(a),
   refs: dict.Dict(v1.Cid, binding.Poly),
   handler: String,
+) -> String {
+  to_js_with(program, refs, handler, [])
+}
+
+/// Compile with the host's declared foreign functions.
+///
+/// A foreign name is not a builtin the backend has a definition for, so the tree
+/// is rewritten: `Builtin(name)` becomes `Variable(name)`, and `js.render_with`
+/// emits the `let name = eygForeign(module, export, arity)` that makes it mean
+/// something. The rewrite happens after `alpha`, which is what stops a program's
+/// own `let int_add = 3` from shadowing the granted name.
+pub fn to_js_with(
+  program: tree.Node(a),
+  refs: dict.Dict(v1.Cid, binding.Poly),
+  handler: String,
+  foreign: List(js.Foreign),
 ) -> String {
   program
   |> infer_purity(refs)
@@ -19,7 +36,31 @@ pub fn to_js(
   |> ir.unnest
   |> monadic()
   |> tree.clear_annotation()
-  |> js.render(handler)
+  |> name_foreign(foreign)
+  |> js.render_with(handler, foreign)
+}
+
+fn name_foreign(node: tree.Node(Nil), foreign: List(js.Foreign)) -> tree.Node(Nil) {
+  let #(exp, meta) = node
+  case exp {
+    tree.Builtin(identifier) ->
+      case list.any(foreign, fn(function) { function.name == identifier }) {
+        True -> #(tree.Variable(identifier), meta)
+        False -> node
+      }
+    tree.Lambda(label, body) -> #(tree.Lambda(label, name_foreign(body, foreign)), meta)
+    tree.Apply(function, argument) ->
+      #(
+        tree.Apply(name_foreign(function, foreign), name_foreign(argument, foreign)),
+        meta,
+      )
+    tree.Let(label, definition, body) ->
+      #(
+        tree.Let(label, name_foreign(definition, foreign), name_foreign(body, foreign)),
+        meta,
+      )
+    _ -> node
+  }
 }
 
 fn infer_purity(program, refs) {

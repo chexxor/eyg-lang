@@ -1,5 +1,6 @@
 import dag_json
 import eyg/compiler
+import eyg/compiler/js as js
 import eyg/ir/cid
 import eyg/ir/dag_json as codec
 import eyg/ir/tree as ir
@@ -18,6 +19,9 @@ import multiformats/cid/v1
 import plinth/browser/window
 import simplifile
 
+@external(javascript, "./js_ffi.mjs", "registerHost")
+fn register_host(module: String) -> String
+
 type Value {
   Integer(Int)
   String(String)
@@ -32,6 +36,9 @@ type Fixture {
     name: String,
     source: ir.Node(Nil),
     effects: List(Effect),
+    // Host modules this fixture declares, installed in the registry the emitted
+    // FFI helper reads before the compiled program is evaluated.
+    ffi: List(String),
     final: Result(Value, List(#(String, json.Json))),
   )
 }
@@ -170,8 +177,9 @@ fn suite_decoder() {
       [],
       decode.list(effect_decoder()),
     )
+    use hosts <- decode.optional_field("ffi", [], decode.list(decode.string))
     use expected <- decode.map(expectation_decoder())
-    Fixture(name, source, effects, expected)
+    Fixture(name, source, effects, hosts, expected)
   })
 }
 
@@ -205,9 +213,32 @@ fn as_dynamic(value) {
   value |> json.to_string |> json.parse(decode.dynamic) |> should.be_ok
 }
 
+// The grant a host module carries. The fixture names the module; the arity and
+// the export come from the module's own declaration, so neither side of the
+// parity check is told them by the test.
+fn host_declarations(module: String) -> List(js.Foreign) {
+  let assert Ok(payload) =
+    register_host(module)
+    |> json.parse({
+      use payload <- decode.field("payload", decode.string)
+      decode.success(payload)
+    })
+  payload
+  |> json.parse(
+    decode.list({
+      use name <- decode.field("name", decode.string)
+      use exported <- decode.field("export", decode.string)
+      use arity <- decode.field("arity", decode.int)
+      decode.success(js.Foreign(name:, export: exported, module:, arity:))
+    }),
+  )
+  |> result.unwrap([])
+}
+
 fn check_fixture(fixture) -> Result(Nil, String) {
-  let Fixture(_, source, effects, expected) = fixture
-  let compiled = compiler.to_js(source, dict.new(), "$effect")
+  let Fixture(_, source, effects, hosts, expected) = fixture
+  let foreign = list.map(hosts, host_declarations) |> list.flatten
+  let compiled = compiler.to_js_with(source, dict.new(), "$effect", foreign)
   let replies =
     json.array(effects, fn(e) { value_json(e.reply) }) |> json.to_string
   // Keep the host boundary small: record every effect, supply fixture replies,

@@ -1,0 +1,35 @@
+[
+  {
+    "name": "a declared host function returns an integer",
+    "why": "A foreign name is granted by a declaration, not by the program that calls it. The same fixture runs in the reference runtime and in the emitted JavaScript against the same host file, so the two sides agree on what the call means.",
+    "ffi": ["../../examples/ffi_composition/word_stats.mjs"],
+    "source": {
+      "0": "a",
+      "f": { "0": "b", "l": "word_count" },
+      "a": { "0": "s", "v": "the quick brown fox" }
+    },
+    "value": { "integer": 4 }
+  },
+  {
+    "name": "a declared host function returns the union it declared",
+    "why": "JavaScript has no tagged union, so the host writes the boundary grammar by hand. Both sides normalise it, which is what makes a declared union cross the boundary the same way in both runtimes.",
+    "ffi": ["../../examples/ffi_composition/word_stats.mjs"],
+    "source": {
+      "0": "a",
+      "f": { "0": "b", "l": "most_frequent" },
+      "a": { "0": "s", "v": "the quick brown fox jumps over the lazy fox" }
+    },
+    "value": {
+      "tagged": {
+        "label": "Just",
+        "value": { "string": "the" }
+      }
+    }
+  },
+  {
+    "name": "a name no declaration grants is undefined",
+    "why": "The boundary is declared, not inferred. A name that is neither in spec/builtins.json nor in a certificate is refused by the checker before anything runs, and a runtime that is handed it anyway says so by name instead of coercing something.",
+    "source": { "0": "b", "l": "not_granted" },
+    "break": { "UndefinedBuiltin": "not_granted" }
+  }
+]
