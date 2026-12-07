@@ -158,11 +158,31 @@ fn list_doc(items: List(v.Value(_, _)), depth: Int) -> Document {
   }
 }
 
+// The head of a partial is an operation, not a value. Rendering it with Gleam's
+// `string.inspect` dumps whatever the operation captured - a `Resume` holds the
+// whole continuation stack, whose frames carry the source text of every node -
+// so a runtime error could print gigabytes. Every branch is named in closed
+// form here instead.
+fn switch_doc(switch: v.Switch(_)) -> Document {
+  case switch {
+    v.Cons -> doc.from_string("cons")
+    v.Extend(label) -> doc.from_string("extend(" <> label <> ")")
+    v.Overwrite(label) -> doc.from_string("overwrite(" <> label <> ")")
+    v.Select(label) -> doc.from_string("select(" <> label <> ")")
+    v.Tag(label) -> doc.from_string(label)
+    v.Match(label) -> doc.from_string("match(" <> label <> ")")
+    v.NoCases -> doc.from_string("no cases")
+    v.Perform(label) -> doc.from_string("perform(" <> label <> ")")
+    v.Handle(label) -> doc.from_string("handle(" <> label <> ")")
+    // The captured frames are machine state, not a value the program can see.
+    v.Resume(_) -> doc.from_string("resume")
+    v.Builtin(identifier) -> doc.from_string("!" <> identifier)
+  }
+}
+
 fn partial_doc(func, args: List(v.Value(_, _)), depth: Int) -> Document {
-  let head = doc.from_string(string.inspect(func))
+  let head = switch_doc(func)
   case func, args {
-    // TODO render the remaining switch branches, remove string.inspect
-    // choice of `.field` of `(x) -> { x.field }` for partials without parser representation
     v.Tag(label), [] -> doc.from_string(label)
     _, [] -> wrap("Partial(", head, ")")
     _, _ -> {

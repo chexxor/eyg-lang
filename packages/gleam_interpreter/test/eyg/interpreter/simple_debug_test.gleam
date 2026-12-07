@@ -5,6 +5,7 @@ import eyg/ir/tree as ir
 import gleam/dict
 import gleam/int
 import gleam/list
+import gleam/string
 
 fn record(fields: List(#(String, v.Value(m, ctx)))) -> v.Value(m, ctx) {
   v.Record(dict.from_list(fields))
@@ -120,4 +121,42 @@ pub fn narrow_width_forces_breaks_test() {
     4,
     "very narrow width forces a list to break",
   )
+}
+
+// A `resume` holds the machine's continuation frames, not a value the program
+// can see. Rendering it with Gleam's `string.inspect` prints every frame and
+// every source location in them, which is what made a runtime break print
+// gigabytes. It must render as a name.
+pub fn resume_head_is_named_not_dumped_test() {
+  let frames =
+    list.repeat(v.Record(dict.from_list([#("frame", v.Integer(1))])), 5000)
+  let resumed = v.Partial(v.Resume(frames), [])
+  let rendered = simple_debug.inspect(resumed)
+  assert rendered == "Partial(resume)"
+  snapshot(resumed, 80, "resume head is named, not dumped")
+}
+
+// The head of any partial is closed-form: none of the switch branches may
+// print their captured state.
+pub fn every_partial_head_is_closed_form_test() {
+  let heads = [
+    v.Cons,
+    v.Extend("a"),
+    v.Overwrite("a"),
+    v.Select("a"),
+    v.Tag("a"),
+    v.Match("a"),
+    v.NoCases,
+    v.Perform("a"),
+    v.Handle("a"),
+    v.Builtin("string_length"),
+  ]
+  let widest =
+    heads
+    |> list.map(fn(head) {
+      simple_debug.inspect(v.Partial(head, [v.Integer(1), v.Integer(2)]))
+      |> string.length
+    })
+    |> list.fold(0, int.max)
+  assert widest < 60
 }

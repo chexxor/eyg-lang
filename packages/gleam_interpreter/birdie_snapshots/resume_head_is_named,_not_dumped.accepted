@@ -1,0 +1,5 @@
+---
+version: 2.0.2
+title: resume head is named, not dumped
+---
+Partial(resume)
