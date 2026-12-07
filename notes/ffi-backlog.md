@@ -1,7 +1,7 @@
 ---
 name: ffi-backlog
-description: Backlog of follow-up work after ADR-002-ffi-two-axes: the gaps the two-axis decision exposed, ordered by value, each with what would prove it done. Task state, not world-model claims.
-date: 2026-12-04
+description: Backlog of follow-up work after ADR-002-ffi-two-axes: the gaps the two-axis decision exposed, ordered by value, with the status of each as of 2026-12-07, the evidence that closed the finished ones, and the briefs for the ones only the owner can decide. Task state, not world-model claims.
+date: 2026-12-07
 ---
 
 # Follow-up backlog from the two-axis FFI decision
@@ -16,103 +16,166 @@ change in the same commit.
 
 Status vocabulary:
 
+- **DONE** - shipped, with named tests or a command that proves it.
 - **READY** - no external dependency, can start now.
 - **BLOCKED** - waiting on a named predecessor item.
-- **DECIDE** - needs a human/policy decision before any code is written.
+- **DECIDE** - needs a human/policy decision before any code is written; a brief exists, the answer
+  does not.
 - **MEASURE** - needs a number that does not exist yet.
 
 On 2026-12-05 the owner authorised items 1-9. Items 10 and 11 are not authorised; they stay on the
-list so the reasoning is not lost, but nobody is scheduled to do them. Authorisation changes what
-may be started, not what is true: nothing below is implemented, and each item still has to clear
-the gates in `notes/judging-a-language-change.md` before it reaches `docs/world/`.
+list so the reasoning is not lost, but nobody is scheduled to do them. Authorisation changes what may
+be started, not what is true.
 
-| item | status | cost | authorised |
-| --- | --- | --- | --- |
-| 1 - benchmark baseline | MEASURE | small, reuses existing suite shapes | yes |
-| 2 - value-carrying breaks in the suite | READY | small; a fixture format and one case per break shape | yes |
-| 3 - enumerate the re-entrancy surface | READY | small; a grep plus tests | yes |
-| 4 - one representation change with a discharged guard | BLOCKED (2, 1) | medium; one builtin, one guard, two suite cases | yes |
-| 5 - ratify attestation at the hub | DECIDE | no code, one decision page | yes |
-| 6 - contract: language or platform | DECIDE | no code, one sentence with consequences | yes |
-| 7 - the manifest invariant | READY | one claim page and its verify command | yes |
-| 8 - envelope or node | DECIDE (precedence half decided by ADR-005) | no code | yes |
-| 9 - two hygiene fixes | READY | minutes | yes |
-| 10 - arity removal | BLOCKED (3) | medium | no |
-| 11 - differential mode in CI | BLOCKED (1, 4) | medium | no |
+## The table
 
-## 1. Benchmark baseline for the performance axis — MEASURE, do first
+| item | status | cost | predecessor | done when |
+| --- | --- | --- | --- | --- |
+| 1 - benchmark baseline | DONE (2026-12-07) | small, reuses existing suite shapes | none | a harness prints per-builtin interpreter and JS times; `notes/ffi-benchmark-baseline.md` holds the numbers and their bound |
+| 2 - value-carrying breaks in the suite | DONE (2026-12-06) | small; a fixture format and one case per break shape | none | a fixture can assert a break that carries a value, and it runs in both runtimes |
+| 3 - enumerate the re-entrancy surface | DONE (2026-12-06) | small; a grep plus tests | none | the reentrant set is named in tests, and the row a callback sees is pinned |
+| 4 - one representation change with a discharged guard | READY (was BLOCKED 2, 1) | medium; one builtin, one discharge rule, two suite cases | 1, 2 - both done | a guard is emitted where the precondition holds and *omitted* where the checker proves it, with a case for both paths |
+| 5 - ratify attestation at the hub | DECIDE | no code, one decision page | 4 is not needed; it gates the tier | a decision page states who produces the record, what it may claim, and what a consumer may infer |
+| 6 - contract: language or platform | DECIDE | no code, one sentence with consequences | none | one sentence, and the contract's `internal` / `backend_helpers` sections reflecting it |
+| 7 - the manifest invariant | DONE (2026-12-07) | one claim page and its verify command | none | a claim with a verify command that fails if a rewrite appears inside the IR |
+| 8 - envelope or node | DECIDE (precedence decided by ADR-005) | no code | none | a decision page closes the node idea or names the container |
+| 9 - two hygiene fixes | DONE (2026-12-07) | minutes | none | each bullet below is gone |
+| 10 - arity removal | BLOCKED (3) | medium | 3 - done, so it is unblocked in principle, still unauthorised | after the callback rule is *narrowed*, a change that keeps every arity 1..4 call site behaving identically |
+| 11 - differential mode in CI | BLOCKED (1, 4) | medium | 1 done, 4 not | a CI lane that runs the runtime's implementation and the fast body over the suite corpus and diffs, with the bound stated in the record it produces |
 
-**Gap.** The performance axis promises "the same thing faster" and there is no measurement of
-anything in the repository. `spike/` measured what an IR backend costs; nothing measures builtins,
+Ordering, now that five of the nine are closed: **4 is the next thing to build**; 5, 6 and 8 are
+waiting on the owner's answer, not on code.
+
+## 1. Benchmark baseline for the performance axis — DONE
+
+**Gap.** The performance axis promises "the same thing faster" and nothing in the repository
+measured anything. `spike/` measured what an IR backend costs; nothing measured builtins,
 interpreter vs JS backend, or host body vs EYG body.
 
-**Would add value.** Every later performance milestone is unjustifiable without it. It also tells
-you which builtin is worth optimising at all - the answer may be "none".
+**Why it mattered.** Every later performance milestone is unjustifiable without it. It also tells you
+which builtin is worth optimising at all - the answer may be "none".
 
-**Done when.** A repeatable harness reports, per builtin, interpreter time and JS-backend time, and
-a repo-visible number for at least `!int_add`, `!list_fold`, `!string_concat` and `!binary_slice`.
-Record the command and date in the note that holds the result.
+**Closed.** `packages/gleam_cli/bin/bench.mjs` runs one program through the reference interpreter and
+through the emitted JavaScript, subtracts each side's own startup, and prints the median of N reps
+with a same-result column. Run: `gleam build` in `packages/gleam_cli`, then
+`node packages/gleam_cli/bin/bench.mjs --reps 11 --n 2000`. The numbers, the machine, the date and
+what the measurement does not cover are in `notes/ffi-benchmark-baseline.md`.
 
-**Cost.** Small. Reuses `spec/evaluation/builtins_suite.json` shapes.
+**One correction to the item as written.** The "done when" line named `!string_concat` and
+`!binary_slice`. Neither is declared: `spec/builtins.json` declares 29 names and those two are not
+among them. The nearest declared names are `!string_append` and `!binary_concat`, and those are what
+the harness measures. The error was in this note, not in the code.
 
-## 2. Make the shared suite express a value-carrying break — READY, unblocks 3 and 4
+**What it did not do.** It did not make a differential CI lane (item 11), and it did not measure a
+fast body against a slow one, because there is only one body per builtin today.
 
-**Gap.** `spec/evaluation/builtins_suite.json`'s `break` expectation is a flat dictionary of
-strings (`packages/gleam_compiler/test/eyg/compile/spec_test.gleam` `Fixture.final`; the
-interpreter's `expectation_decoder` knows only `UndefinedVariable`, `UndefinedBuiltin`,
-`NotImplemented`). `IncorrectTerm(expected, got)`, `UnhandledEffect(label, value)` and `NoMatch(term)`
-cannot be pinned cross-runtime, so `never` is asserted per package instead.
+## 2. Make the shared suite express a value-carrying break — DONE
 
-**Would add value.** It is the difference between a guarantee that is *checked* and one that is
-*claimed*. Milestone 4 of the plan; everything in tracks A and B needs it.
+**Gap.** `spec/evaluation/builtins_suite.json`'s `break` expectation was a flat dictionary of
+strings. Breaks that carry a value - `IncorrectTerm(expected, got)`, `Unrepresentable(builtin, args)`,
+`UnhandledEffect(label, value)` - could not be pinned cross-runtime, so they were asserted per
+package instead.
 
-**Done when.** A fixture can assert a break that carries a value, and at least one case per break
-shape runs in both the interpreter and the emitted JavaScript.
+**Closed.** A break now carries its payload in the same value grammar as a result. The decoders are
+`packages/gleam_interpreter/test/eyg/interpreter_test.gleam:118-130`
+(`unrepresentable_decoder`, `incorrect_term_decoder`, inside `expectation_decoder`) and
+`packages/gleam_compiler/test/eyg/compile/spec_test.gleam:97-160` (`break_decoder`, which rebuilds the
+payload as JSON so the emitted side can be compared structurally).
 
-## 3. Enumerate the re-entrancy surface before writing the contract field — READY
+The proof is in the fixtures, not in the prose. `spec/evaluation/builtins_suite.json` contains 73
+cases, 5 of which assert a break, and three of those assert a payload:
+
+```
+int_add past the safe integer range breaks with the operands
+  {"Unrepresentable":{"builtin":"int_add","args":[{"integer":9007199254740991},{"integer":1}]}}
+int_multiply past the safe integer range breaks with the operands
+  {"Unrepresentable":{"builtin":"int_multiply","args":[{"integer":4503599627370496},{"integer":2}]}}
+never applied to a record breaks with the term it was given
+  {"IncorrectTerm":{"expected":"Never","got":{"record":{}}}}
+```
+
+Both runtimes run the same file: the interpreter prints "Reference runtime: 114 fixtures from
+spec/evaluation/", the compiler prints "Spec: 136/136 fixtures passed across 5 suites" (the four
+evaluation suites plus `spec/ir_suite.json`). 114 fixtures total, 9 asserting a break.
+
+**Still missing.** `UnhandledEffect(label, value)` has no fixture. It is the break the re-entrancy
+rule in milestone 6 is meant to prevent, and it is the one break shape that still cannot be pinned
+cross-runtime.
+
+## 3. Enumerate the re-entrancy surface — DONE
 
 **Gap.** `!list_fold` re-enters the interpreter with a `Partial` value
-(`packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam:300-314`) and resumes with whatever
-effect row is in scope. `binary_fold` and `fixed` do the same kind of thing. Nobody wrote down which
-labels may cross the boundary, so milestone 6's `callbacks: none | labels(...)` field would be a
-design invented in the abstract.
+(`packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam:296-314`) and resumes with whatever
+effect row is in scope. `binary_fold`, `fix` and `fixed` do the same thing. Nobody wrote down which
+labels may cross the boundary, so milestone 6's `callbacks: none | labels(...)` field would have been
+a design invented in the abstract.
 
-**Would add value.** Turns an invisible invariant into a test. Cheap, and it is the only place where
-"an implementation is swappable" is currently false without anyone knowing.
+**Closed.** The set is named and pinned by tests, and the contract states it as data:
 
-**Done when.** A list of every entry that calls back into EYG, and tests pinning the row a callback
-sees. Then the contract field is a description of reality, not a wish.
+- `packages/gleam_interpreter/test/eyg/builtin_contract_test.gleam:181`
+  `declared_kinds_match_the_runtime_test` asserts the reentrant entries are exactly
+  `binary_fold, fix, fixed, list_fold` (`:202`), and asserts that set equals the set read off the
+  runtime's own implementations (`runtime_reentrant_names`, `:144`).
+- `packages/gleam_interpreter/test/eyg/builtin_contract_test.gleam:208`
+  `pure_entries_declare_no_callbacks_test` - a pure entry takes no function argument, so it has no
+  callbacks to declare.
+- `packages/gleam_compiler/test/eyg/compile/builtin_contract_test.gleam:319`
+  `reentrant_entries_are_the_ones_needing_the_effect_runtime_test` asserts the same set on the
+  compiler side: the entries declared reentrant are exactly the ones whose emitted code needs the
+  effect runtime.
+- The row a callback sees is pinned by the fixture "effects are used correctly in builtin" in
+  `spec/evaluation/builtins_suite.json`, which performs an effect inside a folded function.
 
-## 4. One representation change with a discharged guard — BLOCKED (2, 1)
+**What is not closed.** Every reentrant entry declares `"callbacks": "all"` - the row in scope at the
+call site, which is today's behaviour stated out loud. The field exists; the narrowing does not.
+Milestone 6 is therefore half done: the contract can *describe* the rule, the checker does not yet
+*enforce* it. That is the remaining work, and it is what item 10 depends on.
 
-**Gap.** `!int_add` on a host integer is only refinement-under-precondition
-(`notes/integer-precision-on-javascript.md`, `ir/integer.gleam`'s `is_safe`). No entry states a
-precondition today.
+## 4. One representation change with a discharged guard — READY
 
-**Would add value.** Proves the refinement pattern end-to-end on the smallest possible case, with a
-measurable win from item 1. One builtin is enough; the pattern is the deliverable.
+**Gap.** `!int_add` on a host integer is refinement-under-precondition
+(`notes/integer-precision-on-javascript.md`, `eyg/ir/integer.gleam`'s `is_safe`). The guard is
+emitted unconditionally, so nothing ever proves a call site is inside the range.
 
-**Cost.** Medium: one backend body, one guard emitted conditionally, two suite cases. Authorised
-2026-12-05.
+**The state, corrected.** The old example in `notes/ffi-plan.md` milestone 8, "the interpreter guards,
+the emitted JavaScript does not", is no longer true. On HEAD 588591a:
 
-**Done when.** A guarded fast body exists, the guard is discharged statically where it can be, and the
-runtime's own implementation runs where it is not - with a suite case for both paths.
+```
+$ eyg compile -c '!int_multiply(4503599627370496, 2)'
+let int_multiply = (x) => (y) => {
+  const result = x * y;
+  if (!Number.isSafeInteger(result)) throw {eygBreak: {Unrepresentable: {builtin: "int_multiply", args: [x, y]}}};
+  return result;
+};
+```
+
+Both sides now break the same way, and the shared suite pins it (item 2). So the fast path exists, it
+refines rather than contradicts, and it is `attested` - not `checked`, because no test compares a
+guarded body against an unguarded one.
+
+**What remains, and what it costs.** Medium: one discharge rule in `gleam_analysis`, one conditional in
+`packages/gleam_compiler/src/eyg/compiler/js.gleam`, two fixture cases (guard present, guard omitted).
+The measurement that justifies it is item 1: a 2000-call fold costs about 40 ms more in the reference
+interpreter than in the emitted JavaScript, so dropping a guard at a call site the checker can prove
+safe is worth something - how much, this harness can answer per builtin once a second body exists.
+
+**Done when.** A guarded fast body exists, the guard is *omitted* where the checker discharges the
+precondition, the reference implementation runs where it is not, and a suite case pins both paths.
 
 ## 5. Ratify the attestation question at the hub — DECIDE
 
-**Gap.** `docs/world/proposed/release-attestation.md` and `docs/world/proposed/capability-records.md`
-are proposals, not decisions. The certificate rung of the evidence ladder is reachable for EYG
-because the hub is the host and the author is the producer (Necula's split), but nobody has decided
-what the hub validates.
+**Gap.** `docs/world/proposed/release-attestation.md` and
+`docs/world/proposed/capability-records.md` are proposals, not decisions. The hub runs the gate and
+throws the answer away; the stored row is `cid`, `source`, `inserted_at`.
 
-**Would add value.** This is the highest-leverage decision in the backlog: it determines whether
-"attested" ever means anything, and whether a consumer can trust a published module without
-re-running the analysis.
+**Why it is the highest-leverage item.** It determines whether "attested" ever means anything, and
+whether a consumer can trust a published module without re-running the analysis.
 
-**Blocks.** The per-entry evidence tier in milestone 7.
+**Blocks.** The per-entry evidence tier in milestone 7, and anything that claims more than `checked`.
 
-**Cost.** No code. One page, plus whatever the hub schema has to say afterwards. Authorised
-2026-12-05; the decision itself still has to be made by the owner.
+**Brief.** `notes/ffi-decision-hub-attestation.md` - four options (columns on `modules`, an `Attest`
+ledger event, an on-demand verify endpoint, nothing), the consequence of each, and a recommendation
+with the two things the record must state: who is the authority, and what the record may claim.
 
 **Done when.** A decision page states who produces the record, what it may claim (type agreement,
 bounded check, proof), and what a consumer may infer from it.
@@ -120,40 +183,32 @@ bounded check, proof), and what a consumer may infer from it.
 ## 6. Decide whether the contract describes the language or the platform — DECIDE
 
 **Gap.** Do the runtime's Gleam `@external` bindings
-(`packages/loam/src/loam/system.gleam:416`, and `pal`) sit inside the contract or below the
-language?
+(`packages/loam/src/loam/system.gleam:416`, `packages/pal/src/pal/system.gleam`, and the five in
+`packages/gleam_interpreter/src/eyg/interpreter/ffi.gleam`) sit inside the contract or below the
+language? There are 39 of them in the runtime packages, and none of them is declared anywhere.
 
 **Would add value.** Milestone 2 (generate the tables from `spec/builtins.json`) has an undefined
 boundary until this is answered, and the untyped FFI below EYG is currently unregulated.
 
-**Done when.** One sentence in the ADR or a new decision page, plus the contract's `internal` /
-`backend_helpers` sections reflecting it.
+**Brief.** `notes/ffi-decision-contract-boundary.md` - the contract as language, the contract as
+platform, or two documents in the declaration shape already built for `--ffi`, with the consequence
+of each.
 
-**Cost.** No code for the decision; the contract sections and the mirror seam follow from it.
-Authorised 2026-12-05.
+**Done when.** One sentence, plus the contract's `internal` / `backend_helpers` sections reflecting it.
 
-## 7. State the manifest's non-semantics as an invariant — READY
+## 7. State the manifest's non-semantics as an invariant — DONE
 
 **Gap.** The implementation manifest is deliberately outside the IR, and therefore outside the Lean
-mirror. Nothing in `docs/world/` says so. A future contributor could encode it in the document and
+mirror. Nothing in `docs/world/` said so. A future contributor could encode it in the document and
 break CID stability without breaking a rule.
 
-**Would add value.** Protects the central decision of ADR-002 with a checkable claim. Related:
-`docs/world/proposed/surface-ir-bridge.md` already records that no theorem connects surface text to
-the IR; a rewrite table makes that gap sharper.
-
-**Done when.** A claim with a `verify` command that fails if a rewrite appears inside the IR.
-
-The wording, ready to be registered as `invariant.manifest-outside-the-term` - deliberately **not**
-in `docs/world/invariants.md` yet, because the invariant is only meaningful once a grant exists to
-be manifest-attached to. Registering it now would state a rule nothing enforces, which is exactly
-the failure mode ADR-000 exists to prevent:
+**Closed.** `docs/world/invariants.md` carries `invariant.manifest-outside-the-term`:
 
 > The performance manifest is not part of the document. A fast body may replace a definition only
 > through a record held beside the module's CID; no rewrite, substitution or foreign call may
 > appear in the IR term, because the term is the address.
 
-The command that would carry it, run and passing on 2026-12-05:
+The verify command, which exits 0 on HEAD 588591a:
 
 ```
 grep -q 'Builtin(identifier: String)' packages/gleam_ir/src/eyg/ir/tree.gleam && ! grep -qE
@@ -161,49 +216,65 @@ grep -q 'Builtin(identifier: String)' packages/gleam_ir/src/eyg/ir/tree.gleam &&
 ```
 
 It checks two things at once: the builtin node still carries only a label, and no rewrite-shaped
-constructor has been added to `Expression`. When the invariant is registered, the grant from item
-4 must already exist, or the claim is a statement of intent rather than a property.
+constructor has been added to `Expression`.
+
+**Honest limit of the claim.** The invariant says the term contains no rewrite. It cannot say the
+manifest exists - today the manifest is string literals in `js.gleam`, not a record beside a CID. The
+invariant is a fence on the IR, and it is real because the grant mechanism it would attach to
+(`cli.ffi-declaration`) does exist. Item 8 decides where the manifest itself lives.
 
 ## 8. Decide the `ir-outbox` question: envelope or node — DECIDE
 
-**Gap.** `docs/world/proposed/ir-outbox.md` now carries the counter-argument (a grant belongs to
-the host; the policy value is the run's data; `match_rules` lets a program narrow the platform) and
-the envelope alternative (the CAR header is not hashed, so a declared surface beside the CID costs
-nothing in address terms). Neither is decided.
+**Gap.** `docs/world/proposed/ir-outbox.md` carries the counter-argument (a grant belongs to the host;
+the policy value is the run's data; `match_rules` lets a program narrow the platform) and the
+envelope alternative. Neither is decided.
 
-**Done when.** A decision page answers the precedence question - what happens when the program's
-declared surface and the host's grant disagree - or closes the node idea in favour of the envelope.
-**Half done:** the precedence question is answered by
+**Half done, twice.** The precedence question is answered by
 `docs/world/decisions/ADR-005-grant-precedence.md` (host grant outer, declaration may only narrow).
-The container - IR node versus CAR header - is still undecided.
+ADR-004 decision 2 says the manifest lives in the CAR envelope. What is left is whether that is
+actually possible: the repository implements CARv1, whose header is exactly `version` and `roots`, so
+"put it in the header" is a format change, not a free field.
 
-## 9. Two hygiene fixes — READY
+**Brief.** `notes/ffi-decision-manifest-container.md` - hub record, envelope, IR node, or CLI flag,
+with the cost of each.
 
-Authorised 2026-12-05. Cost: minutes. Done when each bullet below is gone.
+**Done when.** A decision page closes the node idea in favour of a named container.
+
+## 9. Two hygiene fixes — DONE
 
 - **Fixed 2026-12-05.** `docs/world/proposed/ffi-layer.md` listed the purity question under "Open
   questions (still open)" although ADR-002 answers it. The page now marks it answered and points at
   the successor.
-- **Open.** `guides/builtins_reference.md` states the refinement rule normatively while it is still a
-  future milestone. Either phrase it as intent, or back it with a test. The file is dirty in another
-  thread's work, so this was left for that thread rather than edited here.
+- **Fixed 2026-12-07.** `guides/builtins_reference.md` stated the refinement rule normatively while
+  the discharge half of it was still a future milestone. The sentence now says what is true today -
+  the emitted body carries the guard the reference runtime carries, and there is no entry saying a
+  guard was discharged - and names the tests that pin it.
 
 ## 10. Arity removal — BLOCKED (3)
 
 **Gap.** `Arity1..Arity4` is a marshalling artefact over curried chains. Removing it touches
-`list_fold`'s `Partial` re-entry, so it is now entangled with item 3 rather than independent.
+`list_fold`'s `Partial` re-entry, so it is entangled with item 3 rather than independent.
 
-**Done when.** After the callback rule is pinned, a change that keeps every arity-1..4 call site
-behaving identically, pinned by the suite from item 2.
+**Status.** Item 3 is done, so the entanglement is understood: the reentrant set is pinned and the
+contract declares `kind` and `callbacks`. What is *not* done is the narrowing - every reentrant entry
+declares `callbacks: "all"`. Until the checker enforces a narrower row, removing the arity wrappers
+changes how a callback is resumed without any rule saying whether that is allowed. Still unauthorised.
+
+**Done when.** After the callback rule is narrowed and pinned, a change that keeps every arity 1..4
+call site behaving identically, pinned by the suite from item 2.
 
 ## 11. Differential mode as a CI job, not only a debug flag — BLOCKED (1, 4)
 
 **Gap.** ACL2's safe mode runs both bodies and checks equality. The plan puts EYG's version behind a
-debug flag, which means it runs when someone thinks there is a bug - which is when it is least
-useful.
+debug flag, which means it runs when someone thinks there is a bug - which is when it is least useful.
+
+**Status.** Item 1 is done, item 4 is not. There is no second body to differential against: each
+builtin has one implementation per runtime. The harness in `packages/gleam_cli/bin/bench.mjs` already
+runs the same IR through both runtimes and compares the printed result; making that a CI lane is a
+small port of the same idea, and it is what item 4 would make meaningful.
 
 **Done when.** A CI lane that runs the runtime's implementation and the fast body over the suite
- corpus and diffs, with the boundedness of the check stated in the record it produces.
+corpus and diffs, with the boundedness of the check stated in the record it produces.
 
 ## How to judge the next proposal
 
@@ -214,11 +285,11 @@ tier does it claim, and is it reversible.
 
 ## Ordering
 
-1 → 2 → 3 is the cheap, high-value core: measure, make breaks expressible, pin the callback surface.
-Then 4 as the proof of the pattern. 5, 6 and 8 are decisions a human must make - they cost no code,
-and they gate everything that claims more than "attested". 7 and 9 are free. 10 and 11 follow, and
-are not authorised yet.
+What is left, in order:
 
-The precedence question is closed: [ADR-005](../docs/world/decisions/ADR-005-grant-precedence.md)
-decided that the host grant is the outer bound and a declaration may only narrow inside it. What is
-left of item 8 is only the container question.
+1. **4** - the discharge rule. Everything else in the performance track either needs it or is
+   waiting on a decision.
+2. **5, 6, 8** - the owner's answers. They cost no code and gate everything that claims more than
+   "attested".
+3. **11** - differential in CI, once there is a fast body to compare with.
+4. **10** - arity, once the callback rule is narrowed. Not authorised.

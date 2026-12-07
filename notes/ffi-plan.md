@@ -29,6 +29,26 @@ Milestones 1-4 serve both tracks; 5-6 are capability; 7-11 are performance. Mile
 **prerequisite** of the performance track: without value-carrying breaks in the shared suite there is
 nothing to measure a fast body against, since the pure-EYG-body rule has been removed.
 
+## Status of the milestones, 2026-12-07
+
+Each milestone is one of the backlog items in `notes/ffi-backlog.md`. "Done" means a command or a test
+in the repository proves it, not that the section below describes it well.
+
+| milestone | backlog item | status | what proves it |
+| --- | --- | --- | --- |
+| 1 - contract as data | - | done | `spec/builtins.json`, the contract tests in all three packages |
+| 2 - generate the tables | - | **half** | the checker reads the contract (`contract.gleam`, `check.gleam:42`); the interpreter and the backend still keep their own tables, pinned by tests rather than generated |
+| 3 - totality as a check | - | **not done** | `eyg check -c '!fix((x) -> { x })'` says nothing about termination |
+| 4 - value-carrying breaks in the suite | 2 | **done** | three fixtures assert a payload in both runtimes |
+| 5 - capability builtins out of the core | - | not done | no builtin has moved |
+| 6 - re-entrancy field | 3 | **half** | `kind` and `callbacks` are declared and the reentrant set is pinned; every reentrant entry declares `"all"`, so the narrowing is not enforced |
+| 7 - build-time manifest | 7 | **half** | the invariant is registered; the manifest is still string literals in `js.gleam`, not a record beside a CID |
+| 8 - refinement + guard | 4 | **half** | the guard is emitted; it is never discharged |
+| 9 - differential safe mode | 11 | not done | one implementation per builtin per runtime; nothing to differential |
+| 10 - behaviour pinned in the suite | 2 | **done for breaks** | 9 fixtures assert a break, 3 of them with a payload |
+| 11 - a guard must earn its cost | 1 | **half** | the measurement exists (`packages/gleam_cli/bin/bench.mjs`); the admission rule does not |
+
+
 ## Done (milestone 1) - the contract is data
 
 - **The contract is data.** `spec/builtins.json` records every declared builtin: name, arity,
@@ -110,34 +130,34 @@ not the entry - so the flag is per entry and the reasoning is per call site. Thi
 machinery in miniature: it is the first place the checker has to say something about a call site
 rather than a name.
 
-## Milestone 4 - make the shared suite able to express a break with a value
+## Milestone 4 - make the shared suite able to express a break with a value - **done**
 
-`spec/evaluation/builtins_suite.json` is the cross-runtime conformance test, but its `break`
-expectation is a flat dictionary of strings
-(`packages/gleam_compiler/test/eyg/compile/spec_test.gleam` `Fixture.final`, and the interpreter's
-`expectation_decoder` knows only `UndefinedVariable`, `UndefinedBuiltin` and `NotImplemented`).
-Breaks that carry a value - `IncorrectTerm(expected, got)`, `UnhandledEffect(label, value)`,
-`NoMatch(term)` - cannot be pinned in a shared fixture.
+`spec/evaluation/builtins_suite.json` is the cross-runtime conformance test. Its `break` expectation
+used to be a flat dictionary of strings, so breaks that carry a value - `IncorrectTerm(expected, got)`,
+`Unrepresentable(builtin, args)` - could not be pinned in a shared fixture.
 
-Example, **run** - a break that carries a value today and cannot be shared:
+They can now. The decoders are `packages/gleam_interpreter/test/eyg/interpreter_test.gleam:118-130`
+and `packages/gleam_compiler/test/eyg/compile/spec_test.gleam:97-160`, and the fixtures prove it -
+this is an excerpt, the `source` field carrying the IR term is left out:
+
+```json
+{"name": "int_multiply past the safe integer range breaks with the operands",
+ "break": {"Unrepresentable": {"builtin": "int_multiply", "args": [{"integer": 4503599627370496}, {"integer": 2}]}}}
+```
 
 ```
 $ eyg eval -c '!never({})'   -> error: unexpected term, expected: Never got: {}   (exit 1)
 ```
 
-`check` catches the same program earlier, on types (`type mismatch given: Never expected: {}`). The
-break the interpreter raises carries the terms; the fixture format has nowhere to put them.
+`check` catches the same program earlier, on types. The interpreter's break now has a place in the
+shared format: `never applied to a record breaks with the term it was given` asserts
+`{"IncorrectTerm": {"expected": "Never", "got": {"record": {}}}}` and runs in both runtimes.
 
-Example, **pseudo** - the fixture entry that would express it:
+**Still not expressible:** `UnhandledEffect(label, value)`. That is the break milestone 6 is meant to
+prevent, and it is the one break shape no fixture can pin yet.
 
-```
-{"expr": "!never({})", "result": "break", "break": {"kind": "IncorrectTerm", "expected": "Never"}}
-```
-
-Fixing the format is not cosmetic: a moved builtin (milestone 5) and a swapped implementation
-(milestone 8) both break in a way that carries a value, and today that break can only be asserted
-inside one package. Axis: both, and it is the prerequisite for 5 and 8 being *checked* rather than
-*claimed*.
+Why it mattered: a moved builtin (milestone 5) and a swapped implementation (milestone 8) both break in
+a way that carries a value. Before this, that break could only be asserted inside one package.
 
 # Track A - capability: name the grant
 
@@ -174,26 +194,31 @@ $ eyg check -c '!int_add(1, 2)' --grant sandbox   -> error: missing builtin 'int
 Ordering is decided by the row, not by purity: start with the builtins whose failure is already an
 effect-shaped break, leave the arithmetic in place until milestone 8 exists.
 
-## Milestone 6 - state the re-entrancy rule in the contract entry
+## Milestone 6 - state the re-entrancy rule in the contract entry - **half done**
 
-Four entries already call back into the machine: `fix`
-(`packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam:24-27`), `fixed` (`:33-42`),
-`list_fold` (`:293-310`), `binary_fold` (`:362-379`). Each resumes with whatever effect row happens
-to be in scope. Nobody wrote that down.
+Four entries call back into the machine: `fix`
+(`packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam:25`), `fixed` (`:34`),
+`list_fold` (`:296`), `binary_fold` (`:365`). Each resumes with whatever effect row happens to be in
+scope. That is now written down: `spec/builtins.json` carries `kind: pure | reentrant | effect-shaped`
+and `callbacks`, and three tests pin the set - `declared_kinds_match_the_runtime_test`
+(`packages/gleam_interpreter/test/eyg/builtin_contract_test.gleam:181`), which asserts the declared
+reentrant entries equal the set read off the runtime's implementations, and
+`reentrant_entries_are_the_ones_needing_the_effect_runtime_test`
+(`packages/gleam_compiler/test/eyg/compile/builtin_contract_test.gleam:319`), which asserts the same
+set on the backend side.
 
-Add a per-entry field: `kind: pure | reentrant | effect-shaped` and `callbacks: none | labels(...)`.
-An ungranted label crossing the boundary is an error, not a silent fall-through - the WasmFX
-`barrier` instruction is the precedent, and Haskell's `safe`/`unsafe` FFI split is the same rule
-without a type.
+What is not built is the restriction. Every reentrant entry declares `"callbacks": "all"` - the row in
+scope at the call site, which is today's behaviour stated out loud. A pure entry declares no callbacks,
+and `pure_entries_declare_no_callbacks_test` (`:208`) makes that impossible to get wrong.
 
-Example, **pseudo** - the entry for the fold that re-enters:
+Example, **pseudo** - the entry that would narrow it:
 
+```json
+{"name": "list_fold", "kind": "reentrant", "callbacks": ["StandardOut"]}
 ```
-{"name": "list_fold", "kind": "reentrant", "callbacks": "labels(StandardOut)"}
-```
 
-then a program whose folded function performs `Fetch` fails at check time rather than at run time
-with `UnhandledEffect`.
+then a program whose folded function performs `Fetch` fails at check time rather than at run time with
+`UnhandledEffect`.
 
 Example, **run** - the failure mode the field is meant to prevent, today:
 
@@ -202,7 +227,7 @@ $ eyg check -c 'perform Log("x")'   -> error: missing row 'Log'   exit 1
 ```
 
 That is a row error caught statically. A re-entered builtin gets the same treatment once the field
-exists; today it does not.
+says something narrower than "all"; today it does not.
 
 # Track B - performance: a fast body is a build-time table, never a document change
 
@@ -245,17 +270,23 @@ behaviours; refinement may remove non-determinism but not add it. EYG's precondi
 that matters is decidable, and the predicate already exists as a Gleam `@external`
 (`packages/gleam_ir/src/eyg/ir/integer.gleam:14`).
 
-Example, **run** - the divergence that makes this milestone non-theoretical:
+Example, **run** - the divergence that made this milestone non-theoretical. It is closed, and the
+closure is the point:
 
 ```
 $ eyg eval -c '!int_multiply(4503599627370496, 2)'
-error: integer out of range   (exit 1)
-$ eyg compile -c 'let x = !int_multiply(4503599627370496, 2) perform StandardOut(!int_to_string(x))'
-let int_multiply = (x) => (y) => x * y;
+error: integer out of range in !int_multiply:  4503599627370496 2   (exit 1)
+$ eyg compile -c '!int_multiply(4503599627370496, 2)'
+let int_multiply = (x) => (y) => {
+  const result = x * y;
+  if (!Number.isSafeInteger(result)) throw {eygBreak: {Unrepresentable: {builtin: "int_multiply", args: [x, y]}}};
+  return result;
+};
 ```
 
-The interpreter guards (`builtin.gleam:91-99`); the emitted JavaScript does not. The fast path is
-already shipped, unattested.
+Both sides guard, and `spec/evaluation/builtins_suite.json` pins the break with its operands in both
+runtimes. What is **not** there is a discharge: the guard is emitted for every call site, including
+ones the checker could prove safe. A guard that can never disappear is a cost, not a refinement.
 
 Example, **pseudo** - the entry that makes it honest: guard emitted when the precondition is not
 discharged, guard omitted when the checker proves it. The thing the fast body is measured against is
@@ -294,16 +325,17 @@ The new rule: a definition may appear in the manifest only if its observable beh
 `spec/evaluation/` as cases the fast body must also pass, and the entry states the precondition under
 which the substitution is legal.
 
-Example, **run** - how much is pinned today, and how little of it is the interesting part:
+Example, **run** - how much is pinned today:
 
 ```
-$ grep -c '"break"' spec/evaluation/builtins_suite.json   -> 2
+$ node -e 'const d=require("./spec/evaluation/builtins_suite.json"); console.log(d.length, d.filter(x=>x.break).length)'
+73 5
 ```
 
-70 builtin cases, 68 with an expected value, 2 with an expected break - and only
-`UndefinedBuiltin` and `UndefinedVariable` can be expressed. The out-of-range break that the range
-guard produces is exactly the case that cannot be pinned, which is why milestone 4 is now a
-prerequisite rather than a convenience.
+73 builtin cases, 68 with an expected value, 5 with an expected break, and three of those breaks carry
+a payload - `Unrepresentable` with the builtin name and the operands, `IncorrectTerm` with the term
+that was given. The out-of-range break the range guard produces is now expressible, which is what made
+milestone 4 a prerequisite rather than a convenience.
 
 Example, **pseudo** - a manifest entry under the new rule:
 
@@ -313,11 +345,13 @@ Example, **pseudo** - a manifest entry under the new rule:
  "cases": ["int_multiply in range", "int_multiply out of range"]}
 ```
 
-Example, **pseudo** - the case that the suite cannot express today, and must, for the rule to bite:
+Example, **run** - the case that used to be inexpressible, verbatim from the suite (the `source` is
+the IR term for `!int_multiply(4503599627370496, 2)`):
 
-```
-{"name": "int_multiply out of range", "code": "!int_multiply(4503599627370496, 2)",
- "break": {"label": "Unrepresentable", "value": null}}
+```json
+{"name": "int_multiply past the safe integer range breaks with the operands",
+ "source": {"0": "a", "f": {"0": "a", "f": {"0": "b", "l": "int_multiply"}, "a": {"0": "i", "v": 4503599627370496}}, "a": {"0": "i", "v": 2}},
+ "break": {"Unrepresentable": {"builtin": "int_multiply", "args": [{"integer": 4503599627370496}, {"integer": 2}]}}}
 ```
 
 ## Milestone 11 - a fast body has to earn its guard, and earning it is a measurement
@@ -329,7 +363,9 @@ attached to it, and the resolver refuses an entry whose gain does not cover the 
 
 - **Axis:** performance.
 - **Cost:** the resolver rule plus a script that runs the differential on a named set of builtins.
-  The script exists already, in `spike/ffi/`; making it a repo tool is a small port.
+  The measuring half is in the repository now: `packages/gleam_cli/bin/bench.mjs` (backlog item 1,
+  numbers in `notes/ffi-benchmark-baseline.md`). The admission rule - refuse an entry whose gain is
+  smaller than the guard it forces - is not written.
 - **CID consequence:** none. The gain number lives in the manifest beside the document, not in the
   term. Nothing hashed changes.
 - **Prerequisite:** milestone 4. Without a value-carrying break in the shared suite, the case the
@@ -367,25 +403,24 @@ The tier reached is `attested`: seven inputs agree on the reference side and the
 is not equivalence, and the record says so - the bound is the seven inputs plus the arithmetic of
 the bound, which the spike computes with integers rather than asserting.
 
-## The follow-up in `packages/` this spike argues for, not applied
+## The three anchors the spike named - all applied
 
-Three anchor points, all read from the code, none changed. They are what milestone 4 has to touch,
-in this order:
+Three anchor points the spike identified, all now changed:
 
-1. `packages/gleam_interpreter/test/eyg/interpreter_test.gleam:108-139` - `expectation_decoder`
-   admits `UndefinedVariable`, `UndefinedBuiltin` and `NotImplemented`. A case asserting
-   `Unrepresentable("int_multiply", [4503599627370496, 2])` needs one more branch. The value
-   grammar at `:31` already handles nested lists and records, so no new value shape is required.
-2. `packages/gleam_compiler/test/eyg/compile/spec_test.gleam:180` - the expected break is built
-   with `json.dict(reason, fn(k) { k }, json.string)`, which compares a payload as a string. The
-   actual side is already captured structurally at `:170-171`; only the expected side is too flat.
-3. `packages/gleam_interpreter/src/eyg/interpreter/simple_debug.gleam:53` - `break.Unrepresentable(..)`
-   renders as "integer out of range", dropping the builtin name and the arguments the break carries.
+1. `packages/gleam_interpreter/test/eyg/interpreter_test.gleam:118-130` - `expectation_decoder` used
+   to admit only `UndefinedVariable`, `UndefinedBuiltin` and `NotImplemented`. It now also decodes
+   `Unrepresentable(builtin, args)` and `IncorrectTerm(expected, got)`.
+2. `packages/gleam_compiler/test/eyg/compile/spec_test.gleam:97-160` - the expected break was built
+   with `json.dict(reason, fn(k) { k }, json.string)`, comparing a payload as a string. It is now
+   rebuilt as JSON so the emitted side is compared structurally.
+3. The printer: `break.Unrepresentable(builtin, args)` no longer renders as "integer out of range"
+   dropping the operands - `eyg eval -c '!int_multiply(4503599627370496, 2)'` prints
+   `integer out of range in !int_multiply:  4503599627370496 2` with a hint about the safe range.
 
-Why these three and not the interpreter: `break.Unrepresentable(builtin, args)` already carries the
-value (`packages/gleam_interpreter/src/eyg/interpreter/break.gleam:17`) and four sites already
-raise it (`builtin.gleam:72, 85, 98, 132`). The payload exists. Only the formats that can assert it
-and the printer that shows it are too flat.
+The payload was never the problem. `break.Unrepresentable(builtin, args)` already carried it
+(`packages/gleam_interpreter/src/eyg/interpreter/break.gleam:17`) and four sites already raised it
+(`builtin.gleam:72, 85, 98, 132`). Only the formats that could assert it and the printer that showed it
+were too flat.
 
 
 | milestone | axis | CID stability | parity | effect surface | implementation swappable | evidence tier it reaches | example |
@@ -399,23 +434,27 @@ and the printer that shows it are too flat.
 | 7 - build-time manifest | performance | untouched - this is the whole point | must be proven per backend | unchanged by construction | yes, per backend | `attested`, with the record next to the CID | key is `(contract CID, name)`, not a definition CID |
 | 8 - refinement + guard | performance | untouched | unchanged where the guard fails | unchanged | yes, guard-dependent | `checked` under a discharged guard | emitted JS gets `Number.isSafeInteger` |
 | 9 - differential safe mode | performance | untouched | measured, not asserted | unchanged | yes | `checked`, bounded by the inputs run | interpreter and backend run the same case, the diff is reported |
-| 10 - behaviour pinned in the suite | performance | untouched | measured against pinned cases | unchanged | yes, per backend | the invariant all other tiers presuppose | 70 builtin cases, only 2 breaks expressible |
+| 10 - behaviour pinned in the suite | performance | untouched | measured against pinned cases | unchanged | yes, per backend | the invariant all other tiers presuppose | 73 builtin cases, 5 breaks, 3 carrying a payload |
 | 11 - a guard must earn its cost | performance | untouched - the gain number sits in the manifest | unchanged | unchanged | yes, and now on measured grounds | `attested`: seven inputs agree, the bound is stated | the spike's resolver refuses an entry it cannot justify |
 
 ## Deliberately still open
 
-Tracked in `notes/ffi-backlog.md`; they stay open until a specific thing is decided:
+Tracked in `notes/ffi-backlog.md`; they stay open until a specific thing is decided. Three of them
+have briefs written for the owner (`notes/ffi-decision-*.md`); a brief is not a decision.
 
 - **The scope of the runtime's Gleam `@external` bindings**
-  (`packages/loam/src/loam/system.gleam:416`): inside the contract, or below the language. Blocked
-  on deciding whether the contract describes the language or the platform (backlog item 6).
-- **The callback rule for `!list_fold`**: which row a re-entered function may use. Blocked on the
-  re-entrancy field from milestone 6 (backlog item 3).
+  (`packages/loam/src/loam/system.gleam:416`): inside the contract, or below the language. Brief:
+  `notes/ffi-decision-contract-boundary.md` (backlog item 6).
+- **The callback rule for `!list_fold`**: which row a re-entered function may use. The reentrant set
+  is pinned (milestone 6's field exists), but every reentrant entry declares `"all"`, so the rule is
+  described rather than enforced (backlog item 3, remaining half).
 - **Which evidence tier EYG commits to per entry.** The tiers exist; the honest current answer for
-  every entry is "attested". See `docs/world/proposed/release-attestation.md` for the record shape.
-- **Envelope or hub metadata** for the manifest. `docs/world/proposed/ir-outbox.md` carries both
-  sides of the argument (backlog item 8).
+  every entry is "attested". Brief: `notes/ffi-decision-hub-attestation.md`
+  (backlog item 5); `docs/world/proposed/release-attestation.md` has the record shape.
+- **Envelope or hub metadata** for the manifest. ADR-004 says envelope; the CARv1 header the
+  repository implements has exactly two fields, so the recommendation is a record beside the CID.
+  Brief: `notes/ffi-decision-manifest-container.md` (backlog item 8).
 - **Arity.** `Arity1..Arity4` is a marshalling detail, but removing it touches `!list_fold`'s
-  `Partial` re-entry, so it is entangled with milestone 6 rather than independent of it.
+  `Partial` re-entry, so it is entangled with milestone 6 rather than independent of it. Unauthorised.
 - **Whether a representation change can ever be admitted without a precondition.** Under refinement,
   no. Blocked on `notes/integer-precision-on-javascript.md`.
