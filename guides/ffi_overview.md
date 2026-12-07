@@ -115,25 +115,82 @@ the backend in `packages/gleam_compiler/test/eyg/compile/spec_test.gleam` (142 c
 it also runs the 22 IR round-trips in `spec/ir_suite.json`). That is `checked`, bounded to those
 fixtures. It is not a proof, and nothing here claims one.
 
-## Re-entrancy is declared and enforced
+## Re-entrancy: a builtin that calls back into the machine
 
-Four entries re-enter the machine: `!fix`, `!fixed`, `!list_fold`, `!binary_fold`. A callback they
-invoke resumes with whatever effect row is in scope, which is a capability the declaration should
-bound. `callbacks` is the bound: `"all"` is today's behaviour stated out loud, and a list of labels
-limits the row the callback may perform.
+Four declared entries take an EYG function and *call it back*: `!fix`, `!binary_fold`,
+`!list_fold`, and `fixed` - the internal helper `!fix` uses, which a program cannot name.
+Every other builtin is a leaf: it computes a value and returns it.
 
-Under the shipped contract every reentrant entry says `"all"`. Narrowing it changes what checks:
+**Why partial application is the mechanism.** A reentrant builtin does not call its callback the way
+host code calls a function. It pushes the rest of the computation onto the machine's own stack as a
+partially applied builtin. `!list_fold`'s implementation
+(`packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam:296-314`) calls the callback on the
+head element and puts `Apply(Partial(Builtin("list_fold"), [rest]), env)` on the continuation stack;
+`!fix` (`:27-28`) calls its builder with `Partial(Builtin("fixed"), [builder])`. Re-entry is therefore
+an ordinary application in the CEK machine, not a Gleam recursion. That is the reason the rule is
+hard: the callback resumes with the environment and the effect row that were in scope *at the call
+site*, and no builtin can know in advance which row its callback will need.
+
+**Why it is a capability question.** The callback is EYG code, so it can `perform`. The labels it may
+perform are exactly the labels its effect row admits. Left unchecked, a fold's callback inherits the
+whole surface the host granted, which is why `callbacks` exists in the contract: it is the bound on
+what a re-entered function is allowed to do. It is not a performance note - it decides what a program
+can reach, so it belongs on the capability axis.
+
+**What is declared.** `spec/builtins.json` carries `kind` and `callbacks` per entry. Exactly four
+entries are `kind: "reentrant"`, and all four declare `"callbacks": "all"` - `"all"` means "the row in
+scope at the call site", which is today's behaviour written down. `fix`, `binary_fold` and `list_fold`
+are in `builtins`; `fixed` is in `internal`, and the CLI does not decode `internal` at all
+(`packages/gleam_cli/src/eyg/cli/internal/contract.gleam:136-139`), so a program cannot name it and
+cannot narrow it. Three tests pin the set against the runtime and the backend
+(`packages/gleam_interpreter/test/eyg/builtin_contract_test.gleam:181`, `:208`, and
+`packages/gleam_compiler/test/eyg/compile/builtin_contract_test.gleam:359`).
+
+**What the checker actually does.** In the `Apply` branch of
+`packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam:450`, after unification,
+`callback_is_within_declaration` (`:738-768`) walks the function spine to find the builtin name, reads
+the declared `callbacks`, and rejects the first label in the callback's inferred row that the
+declaration did not list. Both `"all"` (decoded to the sentinel `["*"]`) and `[]` mean "no
+restriction". The error is `error.UnallowedCallback(builtin, label)`
+(`packages/gleam_analysis/src/eyg/analysis/type_/binding/error.gleam:15`):
 
 ```
-$ eyg check --contract <a contract with list_fold callbacks ["Log"]> -c 
-    '... !list_fold([1,2], 0, (acc, x) -> { let _ = perform StandardOut("step") acc }) ...'
-error: '!list_fold' resumes with row 'StandardOut', which its declaration does not allow
+error: '!list_fold' resumes with row 'AppendFile', which its declaration does not allow
+hint: a re-entrant builtin only resumes into the effect labels its declaration lists; check the callbacks field of '!list_fold'
 ```
 
-The same program checks when `callbacks` is `"all"`. The check is a subset test on the effect row
-inferred for the callback, in the `Apply` branch of
-`packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam`; a row is not a set,
-so the rule cannot be written in the declared type.
+**Why the rule was written before it was enforced.** The field came first (commit `1deaf3a`,
+2026-12-05: "declare kind and callbacks on every builtin entry, and test them against the runtime"); the check came the next day (commit `8615288`, 2026-12-06). Declaring first made the reentrant
+set testable before the semantics had teeth, and it forced the runtime's four reentrant entries to be
+named rather than guessed. Enforcing it second means the contract could state the rule while the
+checker was still learning it - which is exactly the state the repository is in.
+
+**The defect, so you do not mistake the field for a guarantee.** Narrowing does not narrow what a
+callback may do; it rejects programs whose callback performs nothing. Take a contract copied from
+`spec/builtins.json` with only `list_fold`'s `callbacks` changed, and check
+`!list_fold([1, 2], 0, (acc, x) -> { let _ = perform StandardOut("step") acc })` (measured 2026-12-07 on
+HEAD `864e68d`, `bun packages/gleam_cli/bin/eyg-dev.mjs --contract <copy> check -c '<that program>'`):
+
+| `list_fold`'s `callbacks` | the callback performs | `eyg check` says |
+| --- | --- | --- |
+| `["StandardOut"]` | `StandardOut` | error, names `AppendFile` |
+| `["StandardOut"]` | nothing | error, names `AppendFile` |
+| `["StandardOut", "AppendFile"]` | nothing | error, names `CreateKey` |
+| `["AppendFile"]` | `StandardOut` | error, names `StandardOut` |
+| every label the host grants - all 22, spelled as the harness spells them (`CWD`, `DecodeJSON`, `EYGParse`) | the `StandardOut` callback above | checks, `Integer` |
+| `"all"` | anything | checks, `Integer` |
+
+The row the test inspects is the row *in scope at the call site*, not the callback's own row. The
+callback's row variable is unified with the ambient surface, so every label the host granted shows up
+in it, and the subset test fails on the first one the declaration did not list. `callback_row`
+(`contextual.gleam:705-711`) is the place the restriction should be applied to the callback's type, and
+today both of its branches return the declaration's type unchanged - it is a hook, not a rule.
+
+So the honest statement is this: the re-entrancy rule is declared, the set is pinned, the check
+exists, and narrowing is unusable until the check inspects the callback's own row. Until then the only
+declarations that pass are `"all"`, `[]`, and a list that already contains every label the host granted -
+which is not a narrowing. Every shipped entry uses `"all"`. Closing that is the remaining half of
+milestone 6 in `notes/ffi-plan.md`, and it is what milestone 14 (arity) is waiting on.
 
 ## Who decides what the program may do
 

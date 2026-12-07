@@ -24,6 +24,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 
 | id | one line | owner | verified_at |
 | --- | --- | --- | --- |
+| analysis.reentrancy-check | Four builtins re-enter the machine, the contract declares how far a callback may go, and the checker has a rule that ... | delegate | 2026-12-07 |
 | cli.effect-surface | The effects available to a program run by the CLI: filesystem, `Fetch`, `Env`, `Now`, `Random`, `Sleep`, `Exit`, the ... | human | 2026-12-07 |
 | cli.ffi-declaration | A foreign function is callable because the host wrote it down. | delegate | 2026-12-07 |
 | compiler.guard-discharge | A guard is a run-time check of a precondition the checker could have proved statically. | delegate | 2026-12-07 |
@@ -70,7 +71,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 
 ## Where to look for a claim
 
-- entities: 14 · invariants: 4 · decisions: 23 · runbooks: 2 · traps: 9
+- entities: 15 · invariants: 4 · decisions: 23 · runbooks: 2 · traps: 9
 - suspect right now: none
 - re-check everything: `npm run world` · checks: `npm run world:lint` · regenerate this index: `npm run world:map`
 <!-- END GENERATED -->
