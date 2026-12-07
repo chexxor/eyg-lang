@@ -4,7 +4,7 @@ description: Reference of every builtin function defined.
 ---
 
 Builtins are runtime-provided functionality.
-They used in scripts with the syntax `!name`.
+They are used in scripts with the syntax `!name`.
 
 The list below is not a list someone maintains by hand. `spec/builtins.json` is the contract: 29
 names, each with its type, its arity, whether it is total, its `kind` and its callback declaration.
@@ -49,18 +49,19 @@ was used, and a row for any builtin other than `int_multiply`. Until those exist
 only partly a guarantee - and the honest tier for every builtin is "attested": the pinned cases pass,
 and that is all the record can say.
 
-For behaviour that varies between runtime use effect.
+Behaviour that differs between runtimes is not a builtin: a builtin is the part of the language
+that every implementation must agree on, and the runtime-specific boundary is an effect.
 
 Conventions:
 
 - `{}` is the unit record.
-- Fallible builtins (e.g. `!string_from_binary`, `!int_parse`) return a `Ok(vale) | Error(reason)`.
+- Fallible builtins (e.g. `!string_from_binary`, `!int_parse`) return an `Ok(value) | Error(reason)`.
 
 ## General
 
 | Builtin     | Signature                    | Notes                                                  |
 |-------------|------------------------------|--------------------------------------------------------|
-| `!equal`    | `(a, a) -> True({}) | False` | Returns `True({})` or `False({})`.                     |
+| `!equal`    | `(a, a) -> True({}) \| False` | Returns `True({})` or `False({})`.                     |
 | `!fix`      | `((self) -> self) -> self`, where `self` is `(a) -> b` | Y-combinator. Use for self-recursive closures. The constructor is passed the function it builds, so it has to return a function. |
 | `!never`    | `(Never) -> a`               | Conventionally used with `!never(perform Abort(msg))`.         |
 
@@ -71,10 +72,10 @@ Conventions:
 | `!int_add`       | `(Int, Int) -> Int`      |                                             |
 | `!int_subtract`  | `(Int, Int) -> Int`      |                                             |
 | `!int_multiply`  | `(Int, Int) -> Int`      |                                             |
-| `!int_divide`    | `(Int, Int) -> Ok(Int) | Error({})`      | Integer division.                           |
+| `!int_divide`    | `(Int, Int) -> Ok(Int) \| Error({})`      | Integer division.                           |
 | `!int_absolute`  | `(Int) -> Int`           |                                             |
-| `!int_compare`   | `(Int, Int) -> Lt({}) | Eq({}) | Gt({})`      | |
-| `!int_parse`     | `(String) -> Ok(Int) | Error({})` | Returns `Error({})` on bad input.      |
+| `!int_compare`   | `(Int, Int) -> Lt({}) \| Eq({}) \| Gt({})`      | |
+| `!int_parse`     | `(String) -> Ok(Int) \| Error({})` | Returns `Error({})` on bad input.      |
 | `!int_to_string` | `(Int) -> String`        |                                             |
 
 ## Strings
@@ -85,20 +86,20 @@ Conventions:
 | `!string_length`        | `(String) -> Int`                                                | Length in graphemes.                                                                   |
 | `!string_uppercase`     | `(String) -> String`                                             |                                                                                        |
 | `!string_lowercase`     | `(String) -> String`                                             |                                                                                        |
-| `!string_starts_with`   | `(String, String) -> True({}) | False({})`                                        |                                                               |
-| `!string_ends_with`     | `(String, String) -> True({}) | False({})`                                        |                                                               |
+| `!string_starts_with`   | `(String, String) -> True({}) \| False({})`                                        |                                                               |
+| `!string_ends_with`     | `(String, String) -> True({}) \| False({})`                                        |                                                               |
 | `!string_replace`       | `(String, String, String) -> String`                             | `!string_replace(input, from, to)`.                                                    |
 | `!string_split`         | `(String, String) -> {head: String, tail: List(String)}`         | Note the record shape: `head` is the first piece, `tail` is the rest as a flat list.   |
-| `!string_split_once`    | `(String, String) -> Ok({pre: String, post: String}) | Error({})`    | Splits on first occurrence; `Error({})` if the separator is absent.                    |
+| `!string_split_once`    | `(String, String) -> Ok({pre: String, post: String}) \| Error({})`    | Splits on first occurrence; `Error({})` if the separator is absent.                    |
 | `!string_to_binary`     | `(String) -> Binary`                                             | UTF-8 encode.                                                                          |
-| `!string_from_binary`   | `(Binary) -> Ok(String) | Error({})`                                 | UTF-8 decode; `Error({})` if the binary isn't valid UTF-8.                             |
+| `!string_from_binary`   | `(Binary) -> Ok(String) \| Error({})`                                 | UTF-8 decode; `Error({})` if the binary isn't valid UTF-8.                             |
 
 ## Lists
 
 | Builtin       | Signature                              | Notes                                                                                                 |
 |---------------|----------------------------------------|-------------------------------------------------------------------------------------------------------|
-| `!list_pop`   | `(List(a)) -> Ok({head: a, tail: List(a)} | Error({})` | `Error({})` for the empty list.                                                  |
-| `!list_fold`  | `(List(a), b, (a, b) -> b) -> b`       | Standard left-fold. Base for all recursive primitives such as map and each                        |
+| `!list_pop`   | `(List(a)) -> Ok({head: a, tail: List(a)}) \| Error({})` | `Error({})` for the empty list.                                                  |
+| `!list_fold`  | `(List(a), b, (a, b) -> b) -> b`       | Standard left-fold. There is no `map` or `each` builtin; map and each are written as a fold, as shown under Common idioms.          |
 
 ## Binaries
 
@@ -106,7 +107,7 @@ Conventions:
 |--------------------------|------------------------------------------|----------------------------------------------------------------------|
 | `!binary_size`           | `(Binary) -> Int`                        | Size in bytes.                                                       |
 | `!binary_concat`         | `(Binary, Binary) -> Binary`             |                                                                      |
-| `!binary_compare`        | `(Binary, Binary) -> Lt({}) | Eq({}) | Gt({})` | Byte-wise comparison.                                      |
+| `!binary_compare`        | `(Binary, Binary) -> Lt({}) \| Eq({}) \| Gt({})` | Byte-wise comparison.                                      |
 | `!binary_from_integers`  | `(List(Int)) -> Binary`                  | Each int must be 0..255.                                             |
 | `!binary_fold`           | `(Binary, b, (Int, b) -> b) -> b`        | Byte-by-byte left fold.                                              |
 
