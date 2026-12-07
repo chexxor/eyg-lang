@@ -307,6 +307,14 @@ pub fn effect_handler_coverage_test() {
     }, (_) -> { perform Log(\"hello\") })",
     dynamic.string("hello"),
   )
+  // The discharge writes the string as it is. `console.log` would add a newline,
+  // and the reference runtime does not: `perform StandardOut("abc")` prints
+  // exactly `abc`. This is the bound of the parity claim - both runners put the
+  // same bytes on stdout, neither adds one.
+  js.basic
+  |> should.equal(
+    "(label, value) => ({Alert: (x) => window.alert(x), Ask: (_) => 10, Log: (x) => console.log(x), StandardOut: (x) => process.stdout.write(x)})[label](value)",
+  )
 }
 
 pub fn compile_builtin_test() {

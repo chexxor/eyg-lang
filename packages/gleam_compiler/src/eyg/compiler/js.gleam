@@ -27,9 +27,12 @@ fn assign_to(source: ir.Node(Nil), label) {
 // The runner every effect the program can raise must answer, or the emitted
 // program dies with "undefined is not a function" the moment it raises one the
 // host did not name. `StandardOut` is how `handle` discharges a program effect
-// to the world, so it belongs in the default handler alongside `Log`.
+// to the world, so it belongs in the default handler alongside `Log`. It writes
+// the string as given - `process.stdout.write`, not `console.log` - because the
+// reference runtime writes StandardOut raw, and a newline the backend invents is
+// a difference the two runtimes would have to explain.
 pub const basic =
-  "(label, value) => ({Alert: (x) => window.alert(x), Ask: (_) => 10, Log: (x) => console.log(x), StandardOut: (x) => console.log(x)})[label](value)"
+  "(label, value) => ({Alert: (x) => window.alert(x), Ask: (_) => 10, Log: (x) => console.log(x), StandardOut: (x) => process.stdout.write(x)})[label](value)"
 
 pub fn render(exp: ir.Node(Nil), handler: String) -> String {
   render_with(exp, handler, [])
