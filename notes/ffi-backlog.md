@@ -94,13 +94,18 @@ never applied to a record breaks with the term it was given
   {"IncorrectTerm":{"expected":"Never","got":{"record":{}}}}
 ```
 
-Both runtimes run the same file: the interpreter prints "Reference runtime: 114 fixtures from
-spec/evaluation/", the compiler prints "Spec: 136/136 fixtures passed across 5 suites" (the four
-evaluation suites plus `spec/ir_suite.json`). 114 fixtures total, 9 asserting a break.
+Both runtimes run the same file: the interpreter prints "Reference runtime: 116 fixtures from
+spec/evaluation/", the compiler prints "Spec: 138/138 fixtures passed across 5 suites" (the four
+evaluation suites plus `spec/ir_suite.json`). 116 fixtures total, 11 asserting a break.
 
-**Still missing.** `UnhandledEffect(label, value)` has no fixture. It is the break the re-entrancy
-rule in milestone 6 is meant to prevent, and it is the one break shape that still cannot be pinned
-cross-runtime.
+**Closed 2026-12-07.** `UnhandledEffect(label, value)` now has fixtures. The emitted runtime had no
+way to name it: the backend's handler was a function, so a label the host did not name was a
+JavaScript TypeError, while the reference machine raised a named break. `js.gleam` now emits the
+handler as a map and looks the label up, and a label with no entry throws
+`{eygBreak: {UnhandledEffect: {label, value}}}`. Two fixtures in `spec/evaluation/effects_suite.json`
+run in both runtimes: `perform Foo(1)` with no handler, and `perform Config({a: 1})` where the
+payload is a record rather than a number - the payload is what the assertion is about, so a label
+alone would not pin it.
 
 ## 3. Enumerate the re-entrancy surface — DONE
 

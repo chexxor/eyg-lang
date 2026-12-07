@@ -39,13 +39,13 @@ in the repository proves it, not that the section below describes it well.
 | 1 - contract as data | - | done | `spec/builtins.json`, the contract tests in all three packages |
 | 2 - generate the tables | - | **half** | the checker reads the contract (`contract.gleam`, `check.gleam:42`); the interpreter and the backend still keep their own tables, pinned by tests rather than generated |
 | 3 - totality as a check | - | **not done** | `eyg check -c '!fix((x) -> { x })'` says nothing about termination |
-| 4 - value-carrying breaks in the suite | 2 | **done** | three fixtures assert a payload in both runtimes |
+| 4 - value-carrying breaks in the suite | 2 | **done** | five fixtures assert a payload in both runtimes, two of them the unhandled effect |
 | 5 - capability builtins out of the core | - | not done | no builtin has moved |
 | 6 - re-entrancy field | 3 | **half** | `kind` and `callbacks` are declared and the reentrant set is pinned; every reentrant entry declares `"all"`, so the narrowing is not enforced |
 | 7 - build-time manifest | 7 | **half** | the invariant is registered; the manifest is still string literals in `js.gleam`, not a record beside a CID |
 | 8 - refinement + guard | 4 | **half** | the guard is emitted; it is never discharged |
 | 9 - differential safe mode | 11 | not done | one implementation per builtin per runtime; nothing to differential |
-| 10 - behaviour pinned in the suite | 2 | **done for breaks** | 9 fixtures assert a break, 3 of them with a payload |
+| 10 - behaviour pinned in the suite | 2 | **done for breaks** | 11 fixtures assert a break, 5 of them with a payload |
 | 11 - a guard must earn its cost | 1 | **half** | the measurement exists (`packages/gleam_cli/bin/bench.mjs`); the admission rule does not |
 
 
@@ -153,8 +153,11 @@ $ eyg eval -c '!never({})'   -> error: unexpected term, expected: Never got: {} 
 shared format: `never applied to a record breaks with the term it was given` asserts
 `{"IncorrectTerm": {"expected": "Never", "got": {"record": {}}}}` and runs in both runtimes.
 
-**Still not expressible:** `UnhandledEffect(label, value)`. That is the break milestone 6 is meant to
-prevent, and it is the one break shape no fixture can pin yet.
+**Closed 2026-12-07:** `UnhandledEffect(label, value)`. The emitted runtime could not name it, because
+the backend's handler was a function - an unknown label was a JavaScript TypeError, not a break. The
+handler is a map now, the runtime looks the label up, and a label with no entry raises the same break
+the reference machine raises, with the lifted value as its payload. Two fixtures in
+`spec/evaluation/effects_suite.json` pin it in both runtimes.
 
 Why it mattered: a moved builtin (milestone 5) and a swapped implementation (milestone 8) both break in
 a way that carries a value. Before this, that break could only be asserted inside one package.

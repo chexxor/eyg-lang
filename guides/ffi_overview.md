@@ -110,8 +110,8 @@ runner performs. The emitted runner writes `StandardOut` with `process.stdout.wr
 **Parity, stated with its tier.** `spec/evaluation/ffi_suite.json` pins four cases: a host call that
 returns an integer, one that returns the declared union, the demo's handler-plus-granted-call
 composition, and an ungranted name that must break. Both the reference runtime and the emitted
-JavaScript run that file - 114 evaluation fixtures in the reference runtime, the same fixtures through
-the backend in `packages/gleam_compiler/test/eyg/compile/spec_test.gleam` (136 cases there, because
+JavaScript run that file - 116 evaluation fixtures in the reference runtime, the same fixtures through
+the backend in `packages/gleam_compiler/test/eyg/compile/spec_test.gleam` (138 cases there, because
 it also runs the 22 IR round-trips in `spec/ir_suite.json`). That is `checked`, bounded to those
 fixtures. It is not a proof, and nothing here claims one.
 
@@ -149,8 +149,15 @@ Two consequences worth knowing:
 - The four commands do not yet agree. `check` applies the effect row; `run` and `eval` do not type
   check, so `eyg run -c 'perform Log("x")'` fails at run time with `unhandled effect` instead of at
   check time; `compile` does not check at all and emits the JavaScript backend's own handler
-  (`Alert`, `Ask`, `Log`); `publish` uploads the parsed IR without running any analysis. Making all
-  five use one grant is a milestone in `notes/ffi-plan.md`, not a property of the code.
+  (a map of `Alert`, `Ask`, `Log`, `StandardOut`); `publish` uploads the parsed IR without running
+  any analysis. Making all five use one grant is a milestone in `notes/ffi-plan.md`, not a property
+  of the code.
+
+A label the emitted handler has no entry for is a break, not a crash. The backend emits the handler
+as a map so the runtime can ask whether a label has an entry, and a label with none raises
+`UnhandledEffect` carrying the value the program lifted - the same break the reference machine
+raises. `spec/evaluation/effects_suite.json` pins it: `perform Foo(1)` with no handler breaks with
+`{"UnhandledEffect": {"label": "Foo", "value": {"integer": 1}}}` in both runtimes.
 
 ## What "the same thing faster" means here
 

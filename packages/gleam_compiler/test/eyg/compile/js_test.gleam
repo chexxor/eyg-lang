@@ -313,7 +313,7 @@ pub fn effect_handler_coverage_test() {
   // same bytes on stdout, neither adds one.
   js.basic
   |> should.equal(
-    "(label, value) => ({Alert: (x) => window.alert(x), Ask: (_) => 10, Log: (x) => console.log(x), StandardOut: (x) => process.stdout.write(x)})[label](value)",
+    "{Alert: (x) => window.alert(x), Ask: (_) => 10, Log: (x) => console.log(x), StandardOut: (x) => process.stdout.write(x)}",
   )
 }
 

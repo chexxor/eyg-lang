@@ -35,3 +35,5 @@ tool calls to a wrong assumption.
 - 2026-12-07 — `eyg script entry.eyg` is the repo gate but not a world-model `verify`: 149 EYG
   tests, ~21 seconds, hub fetches, and the gate kills any verify at 20 seconds. The invariant
   checks the wiring; CI runs the suite. verify: `grep -q 'eyg script entry.eyg' .github/workflows/test.yml && ! grep -q 'verify: .eyg script entry.eyg' docs/world/invariants.md`
+
+- 2026-12-07 — the same 20 second kill makes `formal.corpus`'s verify flaky, not false: `sh formal/lean/check_corpus.sh` needs ~16 s warm and longer cold, so the claim was marked `suspect` on a machine that had nothing wrong with the corpus. It now verifies the wiring (harness present, CI runs it, 17 fixtures, 23 probes) and the counts come from the CI step. verify: `sh formal/lean/check_corpus.sh >/dev/null 2>&1 && [ "$(wc -l < formal/lean/corpus/ids.txt)" = 17 ] && grep -q 'check_corpus.sh' .github/workflows/test.yml`

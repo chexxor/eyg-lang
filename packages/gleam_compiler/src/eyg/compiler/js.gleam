@@ -31,8 +31,12 @@ fn assign_to(source: ir.Node(Nil), label) {
 // the string as given - `process.stdout.write`, not `console.log` - because the
 // reference runtime writes StandardOut raw, and a newline the backend invents is
 // a difference the two runtimes would have to explain.
+// The handler is a map, not a function. A function handler cannot answer the
+// question the runtime has to ask - "does this label have an entry?" - so a
+// label the host did not name is a crash instead of a break, and the two
+// runtimes disagree about what an unhandled effect is.
 pub const basic =
-  "(label, value) => ({Alert: (x) => window.alert(x), Ask: (_) => 10, Log: (x) => console.log(x), StandardOut: (x) => process.stdout.write(x)})[label](value)"
+  "{Alert: (x) => window.alert(x), Ask: (_) => 10, Log: (x) => console.log(x), StandardOut: (x) => process.stdout.write(x)}"
 
 pub fn render(exp: ir.Node(Nil), handler: String) -> String {
   render_with(exp, handler, [])
@@ -61,7 +65,7 @@ pub fn render_with(
         ..list.filter(used, fn(x) { x != "bind" && x != "handle" })
       ]
       #(
-        ["let extrinsic = " <> handler, ..list.map(used, render_builtin)],
+        [extrinsic(handler), ..list.map(used, render_builtin)],
         do_render(assign_to(exp, "program")),
       )
     }
@@ -70,6 +74,16 @@ pub fn render_with(
   |> list.filter(fn(x) { x != "" })
   |> list.intersperse(";\n")
   |> string.concat
+}
+
+// The host's handler is looked up by label, and a label with no entry is the
+// same break the reference runtime raises: `UnhandledEffect` carrying the value
+// the program lifted. Without this, an unhandled effect in compiled output is a
+// JavaScript TypeError and there is no shape the shared suite could pin.
+fn extrinsic(handler: String) -> String {
+  "let eygHost = "
+  <> handler
+  <> ";\nlet extrinsic = (label, value) => {\n  const handler = eygHost[label];\n  if (handler === undefined) throw {eygBreak: {UnhandledEffect: {label, value}}};\n  return handler(value);\n}"
 }
 
 fn foreign_definitions(foreign: List(Foreign)) -> List(String) {

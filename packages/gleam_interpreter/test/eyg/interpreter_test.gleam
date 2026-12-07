@@ -127,6 +127,15 @@ fn incorrect_term_decoder() {
   decode.success(break.IncorrectTerm(expected, got))
 }
 
+// A perform with no handler in the machine's stack raises this break, carrying
+// the value the program lifted. The payload is the assertion: the label alone is
+// not enough to pin what the program actually raised.
+fn unhandled_effect_decoder() {
+  use label <- decode.field("label", decode.string)
+  use lift <- decode.field("value", value_decoder())
+  decode.success(break.UnhandledEffect(label, lift))
+}
+
 fn expectation_decoder() {
   decode.one_of(
     {
@@ -162,6 +171,13 @@ fn expectation_decoder() {
                 use reason <- decode.field(
                   "IncorrectTerm",
                   incorrect_term_decoder(),
+                )
+                decode.success(Error(reason))
+              },
+              {
+                use reason <- decode.field(
+                  "UnhandledEffect",
+                  unhandled_effect_decoder(),
                 )
                 decode.success(Error(reason))
               },

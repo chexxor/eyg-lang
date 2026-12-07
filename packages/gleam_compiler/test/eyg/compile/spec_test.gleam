@@ -164,6 +164,23 @@ fn break_decoder() -> decode.Decoder(List(#(String, json.Json))) {
           ),
         ])
       },
+      {
+        use payload <- decode.field("UnhandledEffect", {
+          use label <- decode.field("label", decode.string)
+          use lift <- decode.field("value", value_decoder())
+          decode.success(#(label, lift))
+        })
+        let #(label, lift) = payload
+        decode.success([
+          #(
+            "UnhandledEffect",
+            json.object([
+              #("label", json.string(label)),
+              #("value", value_json(lift)),
+            ]),
+          ),
+        ])
+      },
     ],
   )
 }
@@ -240,17 +257,35 @@ fn check_fixture(fixture) -> Result(Nil, String) {
   let foreign = list.map(hosts, host_declarations) |> list.flatten
   let compiled = compiler.to_js_with(source, dict.new(), "$effect", foreign)
   let replies =
-    json.array(effects, fn(e) { value_json(e.reply) }) |> json.to_string
+    json.array(effects, fn(e) {
+      json.object([
+        #("label", json.string(e.label)),
+        #("reply", value_json(e.reply)),
+      ])
+    })
+    |> json.to_string
   // Keep the host boundary small: record every effect, supply fixture replies,
   // and catch only structured language breaks. Unexpected JS errors fail eval.
+  // The handler is a map of the labels this fixture answers, because the emitted
+  // runtime asks the host whether a label has an entry. A label with no entry is
+  // the UnhandledEffect break - the same one the reference machine raises.
   let script = "(() => {
   const effects = [];
   const replies = JSON.parse(" <> { replies |> json.string |> json.to_string } <> ", (_, v) => v && Object.hasOwn(v, '$binary') ? new Uint8Array(v.$binary) : v);
-  const $effect = (label, value) => {
-    effects.push({label, value});
-    if (effects.length > replies.length) throw new Error('Unexpected effect ' + label);
-    return replies[effects.length - 1];
-  };
+  const queues = {};
+  for (const entry of replies) {
+    if (!queues[entry.label]) queues[entry.label] = [];
+    queues[entry.label].push(entry.reply);
+  }
+  const $effect = {};
+  for (const label of Object.keys(queues)) {
+    const queue = queues[label];
+    $effect[label] = (value) => {
+      effects.push({label, value});
+      if (queue.length === 0) throw {eygBreak: {UnhandledEffect: {label, value}}};
+      return queue.shift();
+    };
+  }
   let outcome;
   try { outcome = {value: eval(" <> {
       compiled |> json.string |> json.to_string

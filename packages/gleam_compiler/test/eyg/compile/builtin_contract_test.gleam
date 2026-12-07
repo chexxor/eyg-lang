@@ -304,6 +304,46 @@ pub fn never_breaks_in_compiled_javascript_test() {
   should.equal(expected, actual)
 }
 
+// A label the host has no entry for is a break with the value the program
+// lifted, not a JavaScript TypeError. Before this, the emitted runtime raised
+// "undefined is not a function" and the reference runtime raised a named break,
+// so the shared suite had no shape to pin for an unhandled effect.
+pub fn unhandled_effect_is_a_named_break_test() {
+  let program = #(
+    ir.Apply(#(ir.Perform("NothingAtAll"), Nil), #(ir.Integer(7), Nil)),
+    Nil,
+  )
+  let code = compiler.to_js(program, dict.new(), "$effect")
+  let script = "(() => {
+  const $effect = {};
+  try { return {value: eval(" <> { code |> json.string |> json.to_string } <> ")};
+  } catch (error) {
+    if (!error || !error.eygBreak) throw error;
+    return {break: error.eygBreak};
+  }
+})()"
+  let assert Ok(actual) = window.eval(script)
+  let expected =
+    json.object([
+      #(
+        "break",
+        json.object([
+          #(
+            "UnhandledEffect",
+            json.object([
+              #("label", json.string("NothingAtAll")),
+              #("value", json.int(7)),
+            ]),
+          ),
+        ]),
+      ),
+    ])
+    |> json.to_string
+    |> json.parse(decode.dynamic)
+    |> should.be_ok
+  should.equal(expected, actual)
+}
+
 // Totality is a claim about the program, not a comment: exactly one builtin can
 // run forever, and spec/README.md says a program without `fix` terminates.
 pub fn only_fix_is_declared_non_total_test() {
