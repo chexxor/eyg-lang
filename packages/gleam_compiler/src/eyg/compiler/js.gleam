@@ -1,3 +1,4 @@
+import eyg/analysis/precondition as precondition
 import eyg/ir/tree as ir
 import gleam/int
 import gleam/list
@@ -55,7 +56,12 @@ pub fn render_with(
   handler: String,
   foreign: List(Foreign),
 ) -> String {
-  let used = ir.list_builtins(exp)
+  // A builtin the checker discharged at every call site has no caller left: the
+  // guarded definition would be emitted and never reached.
+  let used =
+    exp
+    |> ir.list_builtins
+    |> list.filter(fn(name) { precondition.needs_definition(exp, name) })
   let #(definitions, program) = case needs_effect_runtime(exp) {
     False -> #(list.map(used, render_builtin), do_render(exp))
     True -> {
@@ -265,6 +271,33 @@ fn do_render(source) {
     }
     ir.Apply(#(ir.Apply(#(ir.Builtin("bind"), _), value), _), then) ->
       string.concat(["bind(", do_render(value), ", ", do_render(then), ")"])
+    // A builtin call whose guard the checker discharged. The arguments are integer
+    // literals and the operator's result is provably inside the range the target
+    // represents exactly, so the run-time check could never fire and the call site
+    // is emitted as the operator itself.
+    ir.Apply(#(ir.Apply(#(ir.Builtin(name), _), left), _), right) ->
+      case precondition.discharged_call(exp) {
+        Ok(discharge) ->
+          string.concat([
+            "(",
+            do_render(left),
+            " ",
+            discharge.operator,
+            " ",
+            do_render(right),
+            ")",
+          ])
+        Error(_) ->
+          string.concat([
+            do_render(ir.builtin(name)),
+            "(",
+            do_render(left),
+            ")",
+            "(",
+            do_render(right),
+            ")",
+          ])
+      }
     ir.Apply(f, a) -> string.concat([do_render(f), "(", do_render(a), ")"])
     ir.Variable(x) -> x
     ir.Lambda(x, body) -> {

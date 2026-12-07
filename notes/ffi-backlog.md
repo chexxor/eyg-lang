@@ -24,6 +24,9 @@ Status vocabulary:
 - **MEASURE** - needs a number that does not exist yet.
 
 On 2026-12-05 the owner authorised items 1-9. Items 10 and 11 are not authorised; they stay on the
+list so the reasoning is not lost, but nobody is scheduled to do them. Item 12 was added on 2026-12-07
+for the same reason: it names a sharp edge the runtime has today, and it is not authorised either.
+Authorisation changes what may be started, not what is true.
 list so the reasoning is not lost, but nobody is scheduled to do them. Authorisation changes what may
 be started, not what is true.
 
@@ -34,17 +37,18 @@ be started, not what is true.
 | 1 - benchmark baseline | DONE (2026-12-07) | small, reuses existing suite shapes | none | a harness prints per-builtin interpreter and JS times; `notes/ffi-benchmark-baseline.md` holds the numbers and their bound |
 | 2 - value-carrying breaks in the suite | DONE (2026-12-06) | small; a fixture format and one case per break shape | none | a fixture can assert a break that carries a value, and it runs in both runtimes |
 | 3 - enumerate the re-entrancy surface | DONE (2026-12-06) | small; a grep plus tests | none | the reentrant set is named in tests, and the row a callback sees is pinned |
-| 4 - one representation change with a discharged guard | READY (was BLOCKED 2, 1) | medium; one builtin, one discharge rule, two suite cases | 1, 2 - both done | a guard is emitted where the precondition holds and *omitted* where the checker proves it, with a case for both paths |
+| 4 - one representation change with a discharged guard | DONE (2026-12-07) | medium; one builtin, one discharge rule, four suite cases | 1, 2 - both done | a guard is emitted where the precondition is not provable and *omitted* where the checker proves it, with a case for both paths |
 | 5 - ratify attestation at the hub | DECIDE | no code, one decision page | 4 is not needed; it gates the tier | a decision page states who produces the record, what it may claim, and what a consumer may infer |
 | 6 - contract: language or platform | DECIDE | no code, one sentence with consequences | none | one sentence, and the contract's `internal` / `backend_helpers` sections reflecting it |
 | 7 - the manifest invariant | DONE (2026-12-07) | one claim page and its verify command | none | a claim with a verify command that fails if a rewrite appears inside the IR |
 | 8 - envelope or node | DECIDE (precedence decided by ADR-005) | no code | none | a decision page closes the node idea or names the container |
 | 9 - two hygiene fixes | DONE (2026-12-07) | minutes | none | each bullet below is gone |
 | 10 - arity removal | BLOCKED (3) | medium | 3 - done, so it is unblocked in principle, still unauthorised | after the callback rule is *narrowed*, a change that keeps every arity 1..4 call site behaving identically |
-| 11 - differential mode in CI | BLOCKED (1, 4) | medium | 1 done, 4 not | a CI lane that runs the runtime's implementation and the fast body over the suite corpus and diffs, with the bound stated in the record it produces |
+| 11 - differential mode in CI | READY (was BLOCKED 1, 4; both are done) | medium | 1, 4 | a CI lane that runs the runtime's implementation and the fast body over the suite corpus and diffs, with the bound stated in the record it produces |
+| 12 - term depth bounded or measured | NEW, unauthorised | medium; measure first, then bound or rewrite the walk | none | the deepest term the suite guarantees runs in both runtimes, and the depth where a host fails is written down with the command that fails |
 
-Ordering, now that five of the nine are closed: **4 is the next thing to build**; 5, 6 and 8 are
-waiting on the owner's answer, not on code.
+Ordering, now that six of the twelve are closed: **4 is done**, so 11 is the next thing to build, and 5,
+6 and 8 are waiting on the owner's answer, not on code. 10 and 12 are on the list but unauthorised.
 
 ## 1. Benchmark baseline for the performance axis — DONE
 
@@ -136,14 +140,14 @@ call site, which is today's behaviour stated out loud. The field exists; the nar
 Milestone 6 is therefore half done: the contract can *describe* the rule, the checker does not yet
 *enforce* it. That is the remaining work, and it is what item 10 depends on.
 
-## 4. One representation change with a discharged guard — READY
+## 4. One representation change with a discharged guard — DONE
 
 **Gap.** `!int_add` on a host integer is refinement-under-precondition
-(`notes/integer-precision-on-javascript.md`, `eyg/ir/integer.gleam`'s `is_safe`). The guard is
-emitted unconditionally, so nothing ever proves a call site is inside the range.
+(`notes/integer-precision-on-javascript.md`, `eyg/ir/integer.gleam`'s `is_safe`). The guard was
+emitted unconditionally, so nothing ever proved a call site was inside the range.
 
 **The state, corrected.** The old example in `notes/ffi-plan.md` milestone 8, "the interpreter guards,
-the emitted JavaScript does not", is no longer true. On HEAD 588591a:
+the emitted JavaScript does not", was already no longer true before this item. On HEAD 588591a:
 
 ```
 $ eyg compile -c '!int_multiply(4503599627370496, 2)'
@@ -158,14 +162,44 @@ Both sides now break the same way, and the shared suite pins it (item 2). So the
 refines rather than contradicts, and it is `attested` - not `checked`, because no test compares a
 guarded body against an unguarded one.
 
-**What remains, and what it costs.** Medium: one discharge rule in `gleam_analysis`, one conditional in
-`packages/gleam_compiler/src/eyg/compiler/js.gleam`, two fixture cases (guard present, guard omitted).
-The measurement that justifies it is item 1: a 2000-call fold costs about 40 ms more in the reference
-interpreter than in the emitted JavaScript, so dropping a guard at a call site the checker can prove
-safe is worth something - how much, this harness can answer per builtin once a second body exists.
+**Closed.** The rule is `packages/gleam_analysis/src/eyg/analysis/precondition.gleam`: a call site is
+discharged when it is fully applied and both arguments are integer literals whose operator result the
+target represents exactly. `packages/gleam_compiler/src/eyg/compiler/js.gleam` asks the checker at each
+call site and emits the operator instead of the guarded function:
 
-**Done when.** A guarded fast body exists, the guard is *omitted* where the checker discharges the
-precondition, the reference implementation runs where it is not, and a suite case pins both paths.
+```
+$ eyg compile -c '!int_multiply(6, 7)'
+(6 * 7)
+```
+
+Four fixtures in `spec/evaluation/builtins_suite.json` assert the emitted text as well as the value - a
+new `emitted` field, read by `check_shape` in
+`packages/gleam_compiler/test/eyg/compile/spec_test.gleam` and ignored by the reference runtime. One of
+them puts a discharged call next to a guarded call in the same program, so the two paths are pinned side
+by side rather than in two programs. Nine cases in
+`packages/gleam_analysis/test/eyg/analysis/precondition_test.gleam` pin the rule itself, including the
+boundary: 2^53 - 1 discharged, 2^53 not.
+
+**Two decisions made while building it.** The discharge is per call site, not per term: the guarded
+definition is emitted only while at least one call still needs it, and a builtin used as a value is
+never discharged. The discharge does not touch the IR term, so a discharged call has the same CID as a
+guarded one - the rule lives in the checker, beside the document, exactly as `invariant.manifest-outside-the-term`
+requires.
+
+**The pilot is one builtin.** `int_multiply` is the only row in the rule's table. `int_add` and
+`int_subtract` carry the same precondition and are one row each away; they are left unenabled because
+milestone 11 says a guard has to earn its cost, and nothing has measured the discharged guard against
+the guarded one.
+
+**What this did not do.** It did not build the manifest (item 8), and it did not produce the differential
+lane (item 11) that would promote the tier from `attested` to `checked`. The gain is asserted by the
+benchmark's 40 ms interpreter-versus-JS gap, not measured per call site.
+
+**One dependency change worth recording.** `packages/gleam_compiler/gleam.toml` now reads
+`eyg_analysis = { path = "../gleam_analysis" }`. Before this, the compiler compiled against the
+Hex-published `eyg_analysis`, so a rule written in the analysis package was invisible to the backend.
+The same pattern already exists in `packages/loam/gleam.toml` and `packages/gleam_cli/gleam.toml` for
+the interpreter. Check it: `grep -n 'eyg_analysis' packages/gleam_compiler/gleam.toml`.
 
 ## 5. Ratify the attestation question at the hub — DECIDE
 
@@ -268,18 +302,49 @@ changes how a callback is resumed without any rule saying whether that is allowe
 **Done when.** After the callback rule is narrowed and pinned, a change that keeps every arity 1..4
 call site behaving identically, pinned by the suite from item 2.
 
-## 11. Differential mode as a CI job, not only a debug flag — BLOCKED (1, 4)
+## 11. Differential mode as a CI job, not only a debug flag — READY
 
 **Gap.** ACL2's safe mode runs both bodies and checks equality. The plan puts EYG's version behind a
 debug flag, which means it runs when someone thinks there is a bug - which is when it is least useful.
 
-**Status.** Item 1 is done, item 4 is not. There is no second body to differential against: each
-builtin has one implementation per runtime. The harness in `packages/gleam_cli/bin/bench.mjs` already
-runs the same IR through both runtimes and compares the printed result; making that a CI lane is a
-small port of the same idea, and it is what item 4 would make meaningful.
+**Status, changed by item 4.** Items 1 and 4 are both done, so there is something to differential: the
+same builtin emitted guarded and emitted discharged. Each builtin still has one implementation per
+runtime, so the differential is between two emissions of one term rather than two bodies. The harness in
+`packages/gleam_cli/bin/bench.mjs` already runs the same IR through both runtimes and compares the printed
+result; making that a CI lane is a small port of the same idea.
 
 **Done when.** A CI lane that runs the runtime's implementation and the fast body over the suite
 corpus and diffs, with the boundedness of the check stated in the record it produces.
+
+## 12. Term depth is unbounded and unmeasured — NEW, unauthorised
+
+**Gap.** Nothing bounds the depth of a term, and nothing measures how deep a program can go before the
+machine stops. It is the same class of failure as the printer blowup from the previous goal: the language
+has no depth rule, the implementation has a stack.
+
+**The evidence, reproducible on HEAD.** A literal list of 300 integers:
+
+```
+$ node packages/gleam_cli/bin/eyg-dev.mjs eval -c '[0,1,...,299]'
+RangeError: Maximum call stack size exceeded   (eyg_ir/eyg/ir/tree.mjs:662, the defunctionalised fold)
+$ bun  packages/gleam_cli/bin/eyg-dev.mjs eval -c '[0,1,...,299]'
+the same program, printed - a host with a larger stack gets further
+```
+
+200 elements is fine under node, 300 is not. The difference is the host's stack, not a rule of the
+language, which is the problem: a program's behaviour depends on which binary ran it.
+
+**Why it is a plan item and not a trap entry.** A trap records a wrong assumption someone made. This is a
+property nobody has measured, and the fix is a choice: bound depth in the checker with a stated limit and
+a clean error, or make the walk iterative so the depth is the heap's. Either needs a number first.
+
+**Cost.** Medium. The measurement is a loop over increasing term depth in both runtimes, a few lines on
+top of `packages/gleam_cli/bin/bench.mjs`. The iterative fix rewrites `eyg/ir/tree.gleam`'s fold, which
+`list_builtins`, `list_references`, the purity pass and the CID path all use, so it touches everything
+that walks a term.
+
+**Done when.** A fixture in `spec/evaluation/` pins the deepest term the suite guarantees in both runtimes,
+and the depth at which each host fails is written down with the command that fails.
 
 ## How to judge the next proposal
 

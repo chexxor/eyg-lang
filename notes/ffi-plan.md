@@ -43,10 +43,11 @@ in the repository proves it, not that the section below describes it well.
 | 5 - capability builtins out of the core | - | not done | no builtin has moved |
 | 6 - re-entrancy field | 3 | **half** | `kind` and `callbacks` are declared and the reentrant set is pinned; every reentrant entry declares `"all"`, so the narrowing is not enforced |
 | 7 - build-time manifest | 7 | **half** | the invariant is registered; the manifest is still string literals in `js.gleam`, not a record beside a CID |
-| 8 - refinement + guard | 4 | **half** | the guard is emitted; it is never discharged |
+| 8 - refinement + guard | 4 | **done for one builtin** | the guard is emitted and discharged where the checker proves the precondition: `eyg compile -c '!int_multiply(6, 7)'` emits `(6 * 7)`; `int_multiply` is the only rule row |
 | 9 - differential safe mode | 11 | not done | one implementation per builtin per runtime; nothing to differential |
-| 10 - behaviour pinned in the suite | 2 | **done for breaks** | 11 fixtures assert a break, 5 of them with a payload |
-| 11 - a guard must earn its cost | 1 | **half** | the measurement exists (`packages/gleam_cli/bin/bench.mjs`); the admission rule does not |
+| 10 - behaviour pinned in the suite | 2 | **done for breaks** | 13 fixtures assert a break, 7 of them with a payload |
+| 11 - a guard must earn its cost | 1 | **half** | the measurement exists (`packages/gleam_cli/bin/bench.mjs`); the admission rule does not, and the discharged guard's gain is unmeasured |
+| 12 - term depth bounded or measured | 12 | not done | a 300-element literal list overflows node's stack in the term walk; no bound is stated and no fixture pins the deepest term the suite guarantees |
 
 
 ## Done (milestone 1) - the contract is data
@@ -291,8 +292,9 @@ Both sides guard, and `spec/evaluation/builtins_suite.json` pins the break with 
 runtimes. What is **not** there is a discharge: the guard is emitted for every call site, including
 ones the checker could prove safe. A guard that can never disappear is a cost, not a refinement.
 
-Example, **pseudo** - the entry that makes it honest: guard emitted when the precondition is not
-discharged, guard omitted when the checker proves it. The thing the fast body is measured against is
+Example, **run** - the discharge exists. `packages/gleam_analysis/src/eyg/analysis/precondition.gleam`
+proves a call site's precondition from the term - integer literals whose operator result is inside the
+target's exact range - and `js.gleam` emits the operator instead of the guarded function:
 the pinned cases in `spec/evaluation/`, not a second body written in EYG.
 
 ## Milestone 9 - ACL2-style safe mode: run the two implementations and diff
@@ -405,6 +407,31 @@ the reference interpreter disagree - measured, not asserted:
 The tier reached is `attested`: seven inputs agree on the reference side and the guarded side. That
 is not equivalence, and the record says so - the bound is the seven inputs plus the arithmetic of
 the bound, which the spike computes with integers rather than asserting.
+
+## Milestone 12 - a term has to have a depth, and someone has to say what it is
+
+Milestones 7-11 are about *which body runs*. Nothing says how deep a term may be, and nothing measures how
+deep one can go before the host stops. A literal list of 300 integers is enough:
+
+```
+$ node packages/gleam_cli/bin/eyg-dev.mjs eval -c '[0,1,...,299]'   -> RangeError: Maximum call stack size exceeded
+$ bun  packages/gleam_cli/bin/eyg-dev.mjs eval -c '[0,1,...,299]'   -> prints the list
+```
+
+The failure is in the walk of the term - the defunctionalised fold in `packages/gleam_ir/src/eyg/ir/tree`,
+the same machinery `list_builtins` and the CID path use - and the difference between the two runtimes is
+the host's stack. Depth becomes an unstated implementation detail a program can depend on.
+
+Example, **pseudo** - the two ways to close it:
+
+```
+$ eyg check -c '<a term deeper than the bound>'   -> error: term depth 301 exceeds the bound 256
+$ eyg eval -c '<the same term>'                   -> runs, because the walk is iterative
+```
+
+Which is right is a decision, not a bug fix: a bound is a rule the checker can state and the mirror can
+mirror; an iterative walk is a property of one runtime. Either way the measurement comes first, and
+`notes/ffi-backlog.md` item 12 holds the cost. Not authorised.
 
 ## The three anchors the spike named - all applied
 

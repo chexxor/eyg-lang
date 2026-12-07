@@ -38,13 +38,16 @@ The rule a backend is meant to follow is that a faster body may replace a defini
 That is the design in
 [`docs/world/decisions/ADR-002-ffi-two-axes.md`](../docs/world/decisions/ADR-002-ffi-two-axes.md) and
 [`docs/world/decisions/ADR-004-performance-ffi.md`](../docs/world/decisions/ADR-004-performance-ffi.md),
-and only part of it is built. What exists today: the emitted bodies carry the same guards the
+and part of it is built. What exists today: the emitted bodies carry the same guards the
 reference runtime carries, so a fast path does not contradict the declared definition
-(`eyg compile -c '!int_multiply(4503599627370496, 2)'` emits `Number.isSafeInteger`). What does not
-exist: a manifest beside the module saying which body was used, and a checker that ever *omits* a
-guard because it proved the call site safe. Until those exist, the refinement rule is intent, not a
-guarantee - and the honest tier for every builtin is "attested": the pinned cases pass, and that is
-all the record can say.
+(`eyg compile -c '!int_multiply(4503599627370496, 2)'` emits `Number.isSafeInteger`), and the guard is
+*omitted* where the checker proves the call site safe: `eyg compile -c '!int_multiply(6, 7)'` emits
+`(6 * 7)`. The rule lives in `packages/gleam_analysis/src/eyg/analysis/precondition.gleam`, and the
+call sites it discharges are pinned in `spec/evaluation/builtins_suite.json` by fixtures that assert the
+emitted text as well as the result. What does not exist: a manifest beside the module saying which body
+was used, and a row for any builtin other than `int_multiply`. Until those exist the refinement rule is
+only partly a guarantee - and the honest tier for every builtin is "attested": the pinned cases pass,
+and that is all the record can say.
 
 For behaviour that varies between runtime use effect.
 

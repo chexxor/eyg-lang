@@ -40,7 +40,17 @@ type Fixture {
     // FFI helper reads before the compiled program is evaluated.
     ffi: List(String),
     final: Result(Value, List(#(String, json.Json))),
+    // What the emitted JavaScript must and must not contain. Only this suite
+    // reads it - the reference interpreter has no emitted form - and it is what
+    // lets a discharged guard be pinned rather than inferred from a result that
+    // looks the same either way.
+    emitted: Shape,
   )
+}
+
+// A shape assertion on the emitted program.
+type Shape {
+  Shape(contains: List(String), excludes: List(String))
 }
 
 type Effect {
@@ -195,8 +205,13 @@ fn suite_decoder() {
       decode.list(effect_decoder()),
     )
     use hosts <- decode.optional_field("ffi", [], decode.list(decode.string))
+    use shape <- decode.optional_field("emitted", Shape([], []), {
+      use contains <- decode.optional_field("contains", [], decode.list(decode.string))
+      use excludes <- decode.optional_field("excludes", [], decode.list(decode.string))
+      decode.success(Shape(contains: contains, excludes: excludes))
+    })
     use expected <- decode.map(expectation_decoder())
-    Fixture(name, source, effects, hosts, expected)
+    Fixture(name, source, effects, hosts, expected, shape)
   })
 }
 
@@ -252,10 +267,26 @@ fn host_declarations(module: String) -> List(js.Foreign) {
   |> result.unwrap([])
 }
 
+fn check_shape(compiled: String, shape: Shape) -> Result(Nil, String) {
+  let missing = list.filter(shape.contains, fn(s) { !string.contains(compiled, s) })
+  let present = list.filter(shape.excludes, fn(s) { string.contains(compiled, s) })
+  case missing, present {
+    [], [] -> Ok(Nil)
+    _, _ ->
+      Error(
+        "emitted shape wrong: missing "
+        <> string.inspect(missing)
+        <> ", unexpectedly present "
+        <> string.inspect(present),
+      )
+  }
+}
+
 fn check_fixture(fixture) -> Result(Nil, String) {
-  let Fixture(_, source, effects, hosts, expected) = fixture
+  let Fixture(_, source, effects, hosts, expected, shape) = fixture
   let foreign = list.map(hosts, host_declarations) |> list.flatten
   let compiled = compiler.to_js_with(source, dict.new(), "$effect", foreign)
+  use _ <- result.try(check_shape(compiled, shape))
   let replies =
     json.array(effects, fn(e) {
       json.object([

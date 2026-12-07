@@ -2272,5 +2272,176 @@
         }
       }
     }
+  },
+  {
+    "name": "a call the checker discharges emits the operator, not the guard",
+    "source": {
+      "0": "a",
+      "a": {
+        "0": "i",
+        "v": 7
+      },
+      "f": {
+        "0": "a",
+        "a": {
+          "0": "i",
+          "v": 6
+        },
+        "f": {
+          "0": "b",
+          "l": "int_multiply"
+        }
+      }
+    },
+    "value": {
+      "integer": 42
+    },
+    "emitted": {
+      "contains": [
+        "(6 * 7)"
+      ],
+      "excludes": [
+        "Number.isSafeInteger",
+        "int_multiply"
+      ]
+    }
+  },
+  {
+    "name": "a discharged call at the edge of the representable range keeps its value",
+    "source": {
+      "0": "a",
+      "a": {
+        "0": "i",
+        "v": 1
+      },
+      "f": {
+        "0": "a",
+        "a": {
+          "0": "i",
+          "v": 9007199254740991
+        },
+        "f": {
+          "0": "b",
+          "l": "int_multiply"
+        }
+      }
+    },
+    "value": {
+      "integer": 9007199254740991
+    },
+    "emitted": {
+      "contains": [
+        "(9007199254740991 * 1)"
+      ],
+      "excludes": [
+        "Number.isSafeInteger"
+      ]
+    }
+  },
+  {
+    "name": "a call the checker cannot discharge keeps the guard it emitted",
+    "source": {
+      "0": "a",
+      "a": {
+        "0": "i",
+        "v": 2
+      },
+      "f": {
+        "0": "a",
+        "a": {
+          "0": "i",
+          "v": 4503599627370496
+        },
+        "f": {
+          "0": "b",
+          "l": "int_multiply"
+        }
+      }
+    },
+    "break": {
+      "Unrepresentable": {
+        "builtin": "int_multiply",
+        "args": [
+          {
+            "integer": 4503599627370496
+          },
+          {
+            "integer": 2
+          }
+        ]
+      }
+    },
+    "emitted": {
+      "contains": [
+        "Number.isSafeInteger",
+        "int_multiply(4503599627370496)(2)"
+      ],
+      "excludes": [
+        "(4503599627370496 * 2)"
+      ]
+    }
+  },
+  {
+    "name": "a discharged call beside a guarded one inlines the first and keeps the definition for the second",
+    "source": {
+      "0": "l",
+      "l": "a",
+      "t": {
+        "0": "a",
+        "a": {
+          "0": "i",
+          "v": 2
+        },
+        "f": {
+          "0": "a",
+          "a": {
+            "0": "i",
+            "v": 4503599627370496
+          },
+          "f": {
+            "0": "b",
+            "l": "int_multiply"
+          }
+        }
+      },
+      "v": {
+        "0": "a",
+        "a": {
+          "0": "i",
+          "v": 7
+        },
+        "f": {
+          "0": "a",
+          "a": {
+            "0": "i",
+            "v": 6
+          },
+          "f": {
+            "0": "b",
+            "l": "int_multiply"
+          }
+        }
+      }
+    },
+    "break": {
+      "Unrepresentable": {
+        "builtin": "int_multiply",
+        "args": [
+          {
+            "integer": 4503599627370496
+          },
+          {
+            "integer": 2
+          }
+        ]
+      }
+    },
+    "emitted": {
+      "contains": [
+        "(6 * 7)",
+        "Number.isSafeInteger",
+        "int_multiply(4503599627370496)(2)"
+      ]
+    }
   }
 ]

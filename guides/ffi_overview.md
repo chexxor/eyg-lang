@@ -110,8 +110,8 @@ runner performs. The emitted runner writes `StandardOut` with `process.stdout.wr
 **Parity, stated with its tier.** `spec/evaluation/ffi_suite.json` pins four cases: a host call that
 returns an integer, one that returns the declared union, the demo's handler-plus-granted-call
 composition, and an ungranted name that must break. Both the reference runtime and the emitted
-JavaScript run that file - 116 evaluation fixtures in the reference runtime, the same fixtures through
-the backend in `packages/gleam_compiler/test/eyg/compile/spec_test.gleam` (138 cases there, because
+JavaScript run that file - 120 evaluation fixtures in the reference runtime, the same fixtures through
+the backend in `packages/gleam_compiler/test/eyg/compile/spec_test.gleam` (142 cases there, because
 it also runs the 22 IR round-trips in `spec/ir_suite.json`). That is `checked`, bounded to those
 fixtures. It is not a proof, and nothing here claims one.
 
@@ -176,13 +176,34 @@ more, and only when the checker can prove the precondition holds. The divergence
 backend now emits the same guard (`Number.isSafeInteger(result)`, throwing `Unrepresentable`), so the
 one fast path in the repository refines rather than contradicts.
 
+The guard can now be *discharged*. `packages/gleam_analysis/src/eyg/analysis/precondition.gleam` is
+the checker's rule: a call site is provably inside the precondition when it is fully applied and both
+arguments are integer literals whose result the target represents exactly. Where that holds the
+backend emits the operator and drops the guard; where it does not, the guard stays:
+
+```
+$ eyg compile -c '!int_multiply(6, 7)'
+(6 * 7)
+$ eyg compile -c '!int_multiply(4503599627370496, 2)'
+let int_multiply = (x) => (y) => { const result = x * y;
+  if (!Number.isSafeInteger(result)) throw {eygBreak: {...}}; return result; };
+```
+
+Four fixtures in `spec/evaluation/builtins_suite.json` assert both the result *and* the emitted text,
+so the discharge is pinned rather than guessed from a value that looks the same either way. One of
+them puts a discharged call next to a guarded call in the same program: the first is inlined, the
+guarded one keeps the definition. The rule is written generically - a builtin, its operator, its
+precondition - but only `int_multiply` has a row today; `int_add` and `int_subtract` are one row each
+away. Nothing about the discharge reaches the IR term: a discharged call has the same CID as a
+guarded one, because the term is the address (see `docs/world/invariants.md`).
+
 A definition may be replaced **only if its observable behaviour is pinned** in the shared suite in
 `spec/evaluation/`. It is not required to have an EYG body written in EYG - no builtin does today.
 The pinning is the anchor, because the meaning of a name in EYG lives in the contract and the
 conformance cases, not in any one implementation.
 
-How much is pinned: 114 evaluation fixtures across four suites (`core`, `builtins`, `effects`, `ffi`),
-9 of them asserting a break. A break can now carry its payload - `Unrepresentable(builtin, args)` and
+How much is pinned: 120 evaluation fixtures across four suites (`core`, `builtins`, `effects`, `ffi`),
+13 of them asserting a break. A break can now carry its payload - `Unrepresentable(builtin, args)` and
 `IncorrectTerm(expected, got)` are expressible in the suite, and the reference runtime and the emitted
 JavaScript both run the same file. The range-guard break above is one of those pinned cases.
 

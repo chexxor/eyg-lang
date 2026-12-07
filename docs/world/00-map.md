@@ -26,6 +26,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 | --- | --- | --- | --- |
 | cli.effect-surface | The effects available to a program run by the CLI: filesystem, `Fetch`, `Env`, `Now`, `Random`, `Sleep`, `Exit`, the ... | human | 2026-12-07 |
 | cli.ffi-declaration | A foreign function is callable because the host wrote it down. | delegate | 2026-12-07 |
+| compiler.guard-discharge | A guard is a run-time check of a precondition the checker could have proved statically. | delegate | 2026-12-07 |
 | formal.audit-register | Every finding from the mirror-seam audit of the 89 `Mirrors` citations lives in `notes/mirror-seam-audit.md` as one ... | delegate | 2026-12-07 |
 | formal.corpus | There is a differential corpus for the class-dictionary pass and for the unifier it calls: the real Gleam `elaborate` ... | delegate | 2026-12-07 |
 | formal.ir-mirror | The IR is the language EYG compiles and runs; the surface text is an adapter to it (`spec/README.md`). | delegate | 2026-12-07 |
@@ -69,7 +70,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 
 ## Where to look for a claim
 
-- entities: 13 · invariants: 4 · decisions: 23 · runbooks: 2 · traps: 9
+- entities: 14 · invariants: 4 · decisions: 23 · runbooks: 2 · traps: 9
 - suspect right now: none
 - re-check everything: `npm run world` · checks: `npm run world:lint` · regenerate this index: `npm run world:map`
 <!-- END GENERATED -->
