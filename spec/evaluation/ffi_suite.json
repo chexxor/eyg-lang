@@ -27,6 +27,61 @@
     }
   },
   {
+    "name": "a handler that discharges into another effect still crosses the host boundary",
+    "why": "The demo program does three things at once: it calls a granted host function, raises an effect and discharges that effect by raising a second one. Neither runtime can get this right by accident. The handler is applied to the lifted value in both, the second effect reaches the outer runner in both, and the value the resumption returns is the same in both - so the composition, not just the call, is pinned.",
+    "ffi": ["../../examples/ffi_composition/word_stats.mjs"],
+    "source": {
+      "0": "a",
+      "a": {
+        "0": "f",
+        "l": "_",
+        "b": {
+          "0": "a",
+          "a": {
+            "0": "a",
+            "a": { "0": "s", "v": "the quick brown fox" },
+            "f": { "0": "b", "l": "word_count" }
+          },
+          "f": { "0": "p", "l": "Log" }
+        }
+      },
+      "f": {
+        "0": "a",
+        "a": {
+          "0": "f",
+          "l": "line",
+          "b": {
+            "0": "f",
+            "l": "resume",
+            "b": {
+              "0": "l",
+              "l": "_",
+              "v": {
+                "0": "a",
+                "a": { "0": "v", "l": "line" },
+                "f": { "0": "p", "l": "StandardOut" }
+              },
+              "t": {
+                "0": "a",
+                "a": { "0": "v", "l": "line" },
+                "f": { "0": "v", "l": "resume" }
+              }
+            }
+          }
+        },
+        "f": { "0": "h", "l": "Log" }
+      }
+    },
+    "effects": [
+      {
+        "label": "StandardOut",
+        "lift": { "integer": 4 },
+        "reply": { "record": {} }
+      }
+    ],
+    "value": { "integer": 4 }
+  },
+  {
     "name": "a name no declaration grants is undefined",
     "why": "The boundary is declared, not inferred. A name that is neither in spec/builtins.json nor in a certificate is refused by the checker before anything runs, and a runtime that is handed it anyway says so by name instead of coercing something.",
     "source": { "0": "b", "l": "not_granted" },

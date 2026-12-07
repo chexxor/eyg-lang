@@ -395,10 +395,16 @@ fn do_binary_fold(bytes, state, func, meta, env, k) {
 // declared is not in the table, so an unregistered name breaks the same way an
 // undeclared builtin does.
 pub fn default(scope) {
-  state.Env(scope: scope, builtins: dict.merge(all(), ffi.host()))
+  state.Env(scope: scope, builtins: dict.merge(language(), ffi.host()))
 }
 
-fn all() {
+/// The builtins the language itself implements.
+///
+/// `default` is this table plus whatever the host registered; a contract check
+/// that compares the language's names with spec/builtins.json must not see the
+/// host's, or a test that registers a host elsewhere in the same process would
+/// make the table look wrong.
+pub fn language() {
   dict.new()
   |> dict.insert("equal", equal)
   |> dict.insert("fix", fix)

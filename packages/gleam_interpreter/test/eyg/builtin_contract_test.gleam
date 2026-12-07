@@ -73,10 +73,13 @@ fn contract() -> #(List(Entry), List(Entry)) {
   parsed
 }
 
-// What the runtime actually accepts, read off the arity constructors.
+// What the language itself accepts, read off the arity constructors.
+//
+// `default` also merges the host registry, so a fixture that registered a host
+// would put its names in the table and the comparison would be against a set
+// spec/builtins.json never claims to describe.
 fn runtime_arities() -> dict.Dict(String, Int) {
-  let env = builtin.default([])
-  env.builtins
+  builtin.language()
   |> dict.fold(dict.new(), fn(acc, name, implementation) {
     let arity = case implementation {
       state.Arity1(_) -> 1

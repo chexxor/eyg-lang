@@ -24,8 +24,12 @@ fn assign_to(source: ir.Node(Nil), label) {
   }
 }
 
+// The runner every effect the program can raise must answer, or the emitted
+// program dies with "undefined is not a function" the moment it raises one the
+// host did not name. `StandardOut` is how `handle` discharges a program effect
+// to the world, so it belongs in the default handler alongside `Log`.
 pub const basic =
-  "(label, value) => ({Alert: (x) => window.alert(x), Ask: (_) => 10, Log: (x) => console.log(x)})[label](value)"
+  "(label, value) => ({Alert: (x) => window.alert(x), Ask: (_) => 10, Log: (x) => console.log(x), StandardOut: (x) => console.log(x)})[label](value)"
 
 pub fn render(exp: ir.Node(Nil), handler: String) -> String {
   render_with(exp, handler, [])
@@ -73,8 +77,15 @@ fn foreign_definitions(foreign: List(Foreign)) -> List(String) {
 }
 
 fn render_foreign(function: Foreign) -> String {
-  "let " <> function.name <> " = eygForeign(" <> json_string(function.module) <> ", "
-  <> json_string(function.export) <> ", " <> int.to_string(function.arity) <> ")"
+  "let "
+  <> function.name
+  <> " = eygForeign("
+  <> json_string(function.module)
+  <> ", "
+  <> json_string(function.export)
+  <> ", "
+  <> int.to_string(function.arity)
+  <> ")"
 }
 
 fn json_string(text: String) -> String {

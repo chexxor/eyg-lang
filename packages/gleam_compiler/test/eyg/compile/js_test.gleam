@@ -291,6 +291,24 @@ pub fn effect_test() {
   )
 }
 
+// The default runner has an arm for every effect a program can raise.
+//
+// `handle` discharges a program effect by raising `StandardOut`, and the
+// runner the CLI emits is `js.basic`. When `StandardOut` had no arm the emitted
+// program died with "undefined is not a function" at the first handled line -
+// the composition in examples/ffi_composition/demo.eyg could be checked but not
+// run. This pins that the emitted runner answers it, and that the resumption
+// still returns the value the handler passed back.
+pub fn effect_handler_coverage_test() {
+  test_eval(
+    "handle Log((line, resume) -> {
+      let _ = perform StandardOut(line)
+      resume(line)
+    }, (_) -> { perform Log(\"hello\") })",
+    dynamic.string("hello"),
+  )
+}
+
 pub fn compile_builtin_test() {
   test_eval("!int_compare(1, 2)", tagged("Lt", unit()))
   test_compilation(
