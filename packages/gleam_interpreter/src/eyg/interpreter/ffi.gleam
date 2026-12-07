@@ -86,13 +86,16 @@ pub fn register(module: String, certificate: String) -> Int {
 }
 
 pub fn registry() -> List(Declaration) {
-  json.parse(registry_json(), decode.list({
-    use name <- decode.field("name", decode.string)
-    use export <- decode.field("export", decode.string)
-    use arity <- decode.field("arity", decode.int)
-    use module <- decode.field("module", decode.string)
-    decode.success(Declaration(name:, export:, arity:, module:))
-  }))
+  json.parse(
+    registry_json(),
+    decode.list({
+      use name <- decode.field("name", decode.string)
+      use export <- decode.field("export", decode.string)
+      use arity <- decode.field("arity", decode.int)
+      use module <- decode.field("module", decode.string)
+      decode.success(Declaration(name:, export:, arity:, module:))
+    }),
+  )
   |> result.unwrap([])
 }
 
@@ -106,9 +109,9 @@ fn binary_decoder() -> decode.Decoder(BitArray) {
     Ok(encoded) ->
       case bit_array.base64_decode(encoded) {
         Ok(bytes) -> decode.success(bytes)
-        Error(_) -> decode.failure(<< >>, expected: "base64 binary")
+        Error(_) -> decode.failure(<<>>, expected: "base64 binary")
       }
-    Error(_) -> decode.failure(<< >>, expected: "a base64 binary")
+    Error(_) -> decode.failure(<<>>, expected: "a base64 binary")
   }
 }
 
@@ -138,7 +141,10 @@ fn value_decoder() -> decode.Decoder(v.Value(m, c)) {
       decode.success(v.LinkedList(items))
     }
     ["record"] -> {
-      use inner <- decode.field("record", decode.dict(decode.string, value_decoder()))
+      use inner <- decode.field(
+        "record",
+        decode.dict(decode.string, value_decoder()),
+      )
       decode.success(v.Record(inner))
     }
     ["tagged"] -> {
@@ -146,7 +152,10 @@ fn value_decoder() -> decode.Decoder(v.Value(m, c)) {
       decode.success(v.Tagged(pair.0, pair.1))
     }
     _ ->
-      decode.failure(v.unit(), expected: "a value the foreign boundary can carry")
+      decode.failure(
+        v.unit(),
+        expected: "a value the foreign boundary can carry",
+      )
   }
 }
 
@@ -182,7 +191,10 @@ pub fn encode(value: v.Value(m, c)) -> json.Json {
           ]),
         ),
       ])
-    _ -> json.object([#("never", json.string("a value a foreign function cannot take"))])
+    _ ->
+      json.object([
+        #("never", json.string("a value a foreign function cannot take")),
+      ])
   }
 }
 
@@ -192,7 +204,7 @@ pub fn host() -> Dict(String, state.Builtin(m)) {
   dict.from_list(
     list.map(registry(), fn(declaration) {
       #(declaration.name, builtin(declaration))
-    })
+    }),
   )
 }
 
@@ -228,9 +240,8 @@ fn invoke(
   k: state.Stack(m),
 ) {
   let input = json.to_string(json.array(args, encode))
-  let answer = json.parse(
-    call_module(declaration.module, declaration.export, input),
-    {
+  let answer =
+    json.parse(call_module(declaration.module, declaration.export, input), {
       use ok <- decode.field("ok", decode.bool)
       case ok {
         True -> {
@@ -242,17 +253,14 @@ fn invoke(
           decode.success(Error(message))
         }
       }
-    },
-  )
+    })
   case answer {
     Ok(Ok(value)) -> Ok(#(state.V(value), env, k))
     Ok(Error(message)) ->
-      Error(
-        break.IncorrectTerm(
-          expected: "foreign '" <> declaration.name <> "': " <> message,
-          got: v.Record(dict.new()),
-        ),
-      )
+      Error(break.IncorrectTerm(
+        expected: "foreign '" <> declaration.name <> "': " <> message,
+        got: v.Record(dict.new()),
+      ))
     Error(_) ->
       Error(break.Unrepresentable(builtin: declaration.name, args: args))
   }

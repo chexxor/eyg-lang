@@ -1,6 +1,6 @@
 import dag_json
 import eyg/compiler
-import eyg/compiler/js as js
+import eyg/compiler/js
 import eyg/ir/cid
 import eyg/ir/dag_json as codec
 import eyg/ir/tree as ir

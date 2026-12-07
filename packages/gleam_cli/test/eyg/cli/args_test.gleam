@@ -148,15 +148,30 @@ pub fn declared_flags_are_taken_before_the_command_test() {
   let assert Ok(#(rest, declared)) =
     args.take_declared(["run", "main.eyg", "--ffi", "./host.mjs"])
   assert rest == ["run", "main.eyg"]
-  assert declared == args.Declared(contract: None, ffi: ["./host.mjs"], certificates: [])
+  assert declared
+    == args.Declared(contract: None, ffi: ["./host.mjs"], certificates: [])
 
   let assert Ok(#(rest, declared)) =
-    args.take_declared(["--ffi", "./a.mjs", "eval", "-c", "1", "--ffi", "./b.mjs"])
+    args.take_declared([
+      "--ffi",
+      "./a.mjs",
+      "eval",
+      "-c",
+      "1",
+      "--ffi",
+      "./b.mjs",
+    ])
   assert rest == ["eval", "-c", "1"]
   assert declared.ffi == ["./a.mjs", "./b.mjs"]
 
   let assert Ok(#(_rest, declared)) =
-    args.take_declared(["--certificate", "./host.eygffi.json", "check", "-c", "1"])
+    args.take_declared([
+      "--certificate",
+      "./host.eygffi.json",
+      "check",
+      "-c",
+      "1",
+    ])
   assert declared.certificates == ["./host.eygffi.json"]
   assert declared.contract == None
 

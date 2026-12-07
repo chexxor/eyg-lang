@@ -14,67 +14,75 @@ import eyg/cli/check
 import eyg/cli/helpers
 import eyg/cli/internal/config
 import eyg/cli/run
-import gleam/option.{None, Some}
 import gleam/list
+import gleam/option.{None, Some}
 import gleam/result
 import gleam/string
 import loam/sandbox
 import loam/source
 
 const host = "test/fixtures/ffi/host.mjs"
+
 const self_certifying = "test/fixtures/ffi/self_certifying.json"
+
 const missing_export = "test/fixtures/ffi/missing_export.json"
+
 const builtin_clash = "test/fixtures/ffi/builtin_clash.json"
+
 const empty_module = "test/fixtures/ffi/empty.mjs"
+
 // The shipped contract with `list_fold` narrowed to callbacks ["Log"].
 const narrowed_contract = "test/fixtures/ffi/reentrant_contract.json"
 
 fn with_ffi(modules: List(String)) -> config.Config {
   config.Config(
     ..helpers.config,
-    opt_in:
-      config.OptIn(
-        classes: None,
-        contract: None,
-        ffi: modules,
-        certificates: [],
-      ),
+    opt_in: config.OptIn(
+      classes: None,
+      contract: None,
+      ffi: modules,
+      certificates: [],
+    ),
   )
 }
 
 fn with_certificate(certificates: List(String)) -> config.Config {
   config.Config(
     ..helpers.config,
-    opt_in:
-      config.OptIn(
-        classes: None,
-        contract: None,
-        ffi: [],
-        certificates: certificates,
-      ),
+    opt_in: config.OptIn(
+      classes: None,
+      contract: None,
+      ffi: [],
+      certificates: certificates,
+    ),
   )
 }
 
 fn with_contract(path: String) -> config.Config {
   config.Config(
     ..helpers.config,
-    opt_in:
-      config.OptIn(
-        classes: None,
-        contract: Some(path),
-        ffi: [],
-        certificates: [],
-      ),
+    opt_in: config.OptIn(
+      classes: None,
+      contract: Some(path),
+      ffi: [],
+      certificates: [],
+    ),
   )
 }
 
-fn checked(config: config.Config, code: String) -> #(Result(Int, String), sandbox.Sandbox(Nil)) {
+fn checked(
+  config: config.Config,
+  code: String,
+) -> #(Result(Int, String), sandbox.Sandbox(Nil)) {
   let assert #(sandbox.Returned(result), sandbox) =
     check.execute(source.Code(code), config) |> sandbox.run(sandbox.sandbox())
   #(result, sandbox)
 }
 
-fn ran(config: config.Config, code: String) -> #(Result(Int, String), sandbox.Sandbox(Nil)) {
+fn ran(
+  config: config.Config,
+  code: String,
+) -> #(Result(Int, String), sandbox.Sandbox(Nil)) {
   let assert #(sandbox.Returned(result), sandbox) =
     run.execute(source.Code(code), config) |> sandbox.run(sandbox.sandbox())
   #(result, sandbox)
@@ -111,7 +119,8 @@ pub fn a_declared_host_function_runs_test() {
 
 /// A certificate that names its own module needs no `--ffi` flag.
 pub fn a_certificate_that_names_its_module_needs_no_flag_test() {
-  let #(output, _sandbox) = ran(with_certificate([self_certifying]), "!shout(\"quiet\")")
+  let #(output, _sandbox) =
+    ran(with_certificate([self_certifying]), "!shout(\"quiet\")")
   assert Ok(0) == output
 }
 
@@ -120,13 +129,15 @@ pub fn a_certificate_that_names_its_module_needs_no_flag_test() {
 /// The declaration is checked against the code. An export the module does not
 /// have is caught before the program runs, not on the first call.
 pub fn a_certificate_naming_a_missing_export_is_an_error_test() {
-  let #(output, _sandbox) = checked(with_certificate([missing_export]), "!mumble(\"x\")")
+  let #(output, _sandbox) =
+    checked(with_certificate([missing_export]), "!mumble(\"x\")")
   assert refused(output, "does not export")
 }
 
 /// A host cannot replace a builtin. The contract is the outer bound.
 pub fn a_host_function_cannot_replace_a_builtin_test() {
-  let #(output, _sandbox) = checked(with_certificate([builtin_clash]), "!int_add(1, 2)")
+  let #(output, _sandbox) =
+    checked(with_certificate([builtin_clash]), "!int_add(1, 2)")
   assert refused(output, "already a builtin")
 }
 

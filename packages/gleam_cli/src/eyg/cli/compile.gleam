@@ -31,7 +31,7 @@ pub fn execute(
       )
     })
   use Nil <- system.then(
-    system.stdout(compiler.to_js_with(program, dict.new(), js.basic, emitted))
+    system.stdout(compiler.to_js_with(program, dict.new(), js.basic, emitted)),
   )
   system.Done(Ok(0))
 }

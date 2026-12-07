@@ -31,8 +31,8 @@ import gleam/json
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
-import simplifile
 import loam/system
+import simplifile
 
 pub type Entry {
   Entry(
@@ -123,16 +123,14 @@ fn entry_decoder() {
   use kind <- decode.field("kind", decode.string)
   use callbacks <- decode.field("callbacks", callbacks_decoder())
   use type_ <- decode.field("type", type_decoder())
-  decode.success(
-    Entry(
-      name: name,
-      arity: arity,
-      total: total,
-      kind: kind,
-      callbacks: callbacks,
-      type_: type_,
-    ),
-  )
+  decode.success(Entry(
+    name: name,
+    arity: arity,
+    total: total,
+    kind: kind,
+    callbacks: callbacks,
+    type_: type_,
+  ))
 }
 
 /// The contract's `internal` section is not decoded here. A program cannot name an
@@ -191,7 +189,9 @@ pub fn grant(
   first_grant(paths)
 }
 
-fn first_grant(paths: List(String)) -> system.Effect(List(#(String, infer.Grant))) {
+fn first_grant(
+  paths: List(String),
+) -> system.Effect(List(#(String, infer.Grant))) {
   case paths {
     [] -> system.Done(infer.default_grant() |> dict.to_list)
     [path, ..rest] -> {
@@ -208,7 +208,11 @@ pub fn grant_of(contract: Contract) -> List(#(String, infer.Grant)) {
   list.map(contract.entries, fn(entry) {
     #(
       entry.name,
-      infer.Grant(type_: entry.type_, kind: entry.kind, callbacks: entry.callbacks),
+      infer.Grant(
+        type_: entry.type_,
+        kind: entry.kind,
+        callbacks: entry.callbacks,
+      ),
     )
   })
 }
@@ -233,20 +237,17 @@ fn foreign_decoder(module: String) -> decode.Decoder(Foreign) {
   use export <- decode.optional_field("export", name, decode.string)
   use arity <- decode.optional_field("arity", 1, decode.int)
   use kind <- decode.optional_field("kind", "pure", decode.string)
-  use callbacks <-
-    decode.optional_field("callbacks", [], callbacks_decoder())
+  use callbacks <- decode.optional_field("callbacks", [], callbacks_decoder())
   use type_ <- decode.field("type", type_decoder())
-  decode.success(
-    Foreign(
-      name: name,
-      export: export,
-      module: module,
-      arity: arity,
-      kind: kind,
-      callbacks: callbacks,
-      type_: type_,
-    ),
-  )
+  decode.success(Foreign(
+    name: name,
+    export: export,
+    module: module,
+    arity: arity,
+    kind: kind,
+    callbacks: callbacks,
+    type_: type_,
+  ))
 }
 
 /// A host the run is willing to call: the module, and where its declaration came from.
@@ -295,7 +296,8 @@ fn attach(
   modules: List(String),
   certificates: List(String),
 ) -> system.Effect(Result(List(Host), String)) {
-  let starting = list.map(modules, fn(module) { Host(module: module, where: None) })
+  let starting =
+    list.map(modules, fn(module) { Host(module: module, where: None) })
   pair_certificates(certificates, starting)
 }
 
@@ -307,25 +309,29 @@ fn pair_certificates(
     [] -> system.Done(Ok(hosts))
     [path, ..rest] -> {
       case simplifile.read(path) {
-        Error(_) -> system.Done(Error("--certificate " <> path <> ": cannot be read"))
-        Ok(text) -> case named_module(text) {
-          Error(reason) ->
-            system.Done(Error("--certificate " <> path <> ": " <> reason))
-          Ok(Some(module)) ->
-            pair_certificates(
-              rest,
-              case list.any(hosts, fn(host) { host.module == module }) {
-                True -> list.map(hosts, fn(host) {
-                  case host.module == module {
-                    True -> Host(..host, where: Some(path))
-                    False -> host
-                  }
-                })
-                False -> list.append(hosts, [Host(module: module, where: Some(path))])
-              },
-            )
-          Ok(None) -> pair_one(rest, hosts, path)
-        }
+        Error(_) ->
+          system.Done(Error("--certificate " <> path <> ": cannot be read"))
+        Ok(text) ->
+          case named_module(text) {
+            Error(reason) ->
+              system.Done(Error("--certificate " <> path <> ": " <> reason))
+            Ok(Some(module)) ->
+              pair_certificates(
+                rest,
+                case list.any(hosts, fn(host) { host.module == module }) {
+                  True ->
+                    list.map(hosts, fn(host) {
+                      case host.module == module {
+                        True -> Host(..host, where: Some(path))
+                        False -> host
+                      }
+                    })
+                  False ->
+                    list.append(hosts, [Host(module: module, where: Some(path))])
+                },
+              )
+            Ok(None) -> pair_one(rest, hosts, path)
+          }
       }
     }
   }
@@ -348,23 +354,29 @@ fn pair_one(
         }),
       )
     [] ->
-      system.Done(
-        Error(
-          "--certificate "
-          <> path
-          <> " names no module; give it a \"module\" field or pair it with --ffi <module.mjs>"
-        )
-      )
+      system.Done(Error(
+        "--certificate "
+        <> path
+        <> " names no module; give it a \"module\" field or pair it with --ffi <module.mjs>",
+      ))
   }
 }
 
 // The module a certificate file names, if it names one. A file may be a bare list of
 // declarations or an object with a module and its functions.
 fn named_module(text: String) -> Result(Option(String), String) {
-  case json.parse(text, decode.one_of({
-    use module <- decode.field("module", decode.string)
-    decode.success(Some(module))
-  }, [decode.success(None)])) {
+  case
+    json.parse(
+      text,
+      decode.one_of(
+        {
+          use module <- decode.field("module", decode.string)
+          decode.success(Some(module))
+        },
+        [decode.success(None)],
+      ),
+    )
+  {
     Ok(module) -> Ok(module)
     Error(_) -> Error("the certificate is not readable JSON")
   }
@@ -389,35 +401,36 @@ fn collect(
             })
           case clash {
             [name, ..] ->
-              system.Done(
-                Error(
-                  name.name
-                  <> " is already a builtin in the contract; a host function cannot replace one"
-                )
-              )
+              system.Done(Error(
+                name.name
+                <> " is already a builtin in the contract; a host function cannot replace one",
+              ))
             [] -> {
               // The declaration and the code have to agree before the name is granted.
               case ffi.exports(host.module) {
                 Error(reason) ->
                   system.Done(Error("--ffi " <> host.module <> ": " <> reason))
                 Ok(exports) ->
-                  case list.filter(declared, fn(function) {
-                    !list.any(exports, fn(name) { name == function.export })
-                  }) {
+                  case
+                    list.filter(declared, fn(function) {
+                      !list.any(exports, fn(name) { name == function.export })
+                    })
+                  {
                     [missing, ..] ->
-                      system.Done(
-                        Error(
-                          "--ffi "
-                          <> host.module
-                          <> ": "
-                          <> missing.name
-                          <> " is declared with export "
-                          <> missing.export
-                          <> ", which the module does not export"
-                        )
-                      )
+                      system.Done(Error(
+                        "--ffi "
+                        <> host.module
+                        <> ": "
+                        <> missing.name
+                        <> " is declared with export "
+                        <> missing.export
+                        <> ", which the module does not export",
+                      ))
                     [] -> {
-                      ffi.register(host.module, json.to_string(json.array(declared, declaration_json)))
+                      ffi.register(
+                        host.module,
+                        json.to_string(json.array(declared, declaration_json)),
+                      )
                       collect(
                         rest,
                         list.append(
@@ -433,7 +446,7 @@ fn collect(
                             )
                           }),
                         ),
-                        list.append(foreign, declared)
+                        list.append(foreign, declared),
                       )
                     }
                   }
@@ -461,27 +474,30 @@ fn declaration_json(function: Foreign) -> json.Json {
 /// of those is an error.
 fn declarations(host: Host) -> Result(List(Foreign), String) {
   case host.where {
-    Some(path) -> case simplifile.read(path) {
-      Error(_) -> Error("--certificate " <> path <> ": cannot be read")
-      Ok(text) -> decode_entries(text, host.module, path)
-    }
+    Some(path) ->
+      case simplifile.read(path) {
+        Error(_) -> Error("--certificate " <> path <> ": cannot be read")
+        Ok(text) -> decode_entries(text, host.module, path)
+      }
     None -> {
       let sibling = sibling_certificate(host.module)
       case simplifile.read(sibling) {
         Ok(text) -> decode_entries(text, host.module, sibling)
-        Error(_) -> case ffi.read_certificate(host.module) {
-          Ok(certificate) -> decode_entries(certificate, host.module, host.module)
-          Error(reason) ->
-            Error(
-              "--ffi "
-              <> host.module
-              <> ": no declaration found. Write "
-              <> sibling
-              <> ", pass --certificate <file>, or export __eygFfi from the module. ("
-              <> reason
-              <> ")"
-            )
-        }
+        Error(_) ->
+          case ffi.read_certificate(host.module) {
+            Ok(certificate) ->
+              decode_entries(certificate, host.module, host.module)
+            Error(reason) ->
+              Error(
+                "--ffi "
+                <> host.module
+                <> ": no declaration found. Write "
+                <> sibling
+                <> ", pass --certificate <file>, or export __eygFfi from the module. ("
+                <> reason
+                <> ")",
+              )
+          }
       }
     }
   }
@@ -505,16 +521,15 @@ fn decode_entries(
 ) -> Result(List(Foreign), String) {
   case json.parse(text, certificate_body_decoder()) {
     Ok([]) -> Error(origin <> ": the certificate declares no function")
-    Ok(entries) -> Ok(list.map(entries, fn(entry) { Foreign(..entry, module: module) }))
-    Error(_) -> Error(origin <> ": the certificate is not shaped like a declaration list")
+    Ok(entries) ->
+      Ok(list.map(entries, fn(entry) { Foreign(..entry, module: module) }))
+    Error(_) ->
+      Error(origin <> ": the certificate is not shaped like a declaration list")
   }
 }
 
 // Either a bare list of declarations, or an object whose "functions" field holds them.
 fn certificate_body_decoder() -> decode.Decoder(List(Foreign)) {
   let entries = decode.list(foreign_decoder(""))
-  decode.one_of(
-    decode.field("functions", entries, decode.success),
-    [entries],
-  )
+  decode.one_of(decode.field("functions", entries, decode.success), [entries])
 }

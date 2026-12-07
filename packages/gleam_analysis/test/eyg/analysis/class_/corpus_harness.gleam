@@ -939,7 +939,11 @@ fn reason_text(reason: error.Reason) -> String {
       "(UNSUPPORTED Reason IllFormedClass " <> class <> " " <> problem <> ")"
     error.AnnotatedTreeMismatch -> "(UNSUPPORTED Reason AnnotatedTreeMismatch)"
     error.UnallowedCallback(builtin:, label:) ->
-      "(UNSUPPORTED Reason UnallowedCallback " <> quote(builtin) <> " " <> quote(label) <> ")"
+      "(UNSUPPORTED Reason UnallowedCallback "
+      <> quote(builtin)
+      <> " "
+      <> quote(label)
+      <> ")"
   }
 }
 

@@ -40,7 +40,10 @@ pub fn to_js_with(
   |> js.render_with(handler, foreign)
 }
 
-fn name_foreign(node: tree.Node(Nil), foreign: List(js.Foreign)) -> tree.Node(Nil) {
+fn name_foreign(
+  node: tree.Node(Nil),
+  foreign: List(js.Foreign),
+) -> tree.Node(Nil) {
   let #(exp, meta) = node
   case exp {
     tree.Builtin(identifier) ->
@@ -48,17 +51,25 @@ fn name_foreign(node: tree.Node(Nil), foreign: List(js.Foreign)) -> tree.Node(Ni
         True -> #(tree.Variable(identifier), meta)
         False -> node
       }
-    tree.Lambda(label, body) -> #(tree.Lambda(label, name_foreign(body, foreign)), meta)
-    tree.Apply(function, argument) ->
-      #(
-        tree.Apply(name_foreign(function, foreign), name_foreign(argument, foreign)),
-        meta,
-      )
-    tree.Let(label, definition, body) ->
-      #(
-        tree.Let(label, name_foreign(definition, foreign), name_foreign(body, foreign)),
-        meta,
-      )
+    tree.Lambda(label, body) -> #(
+      tree.Lambda(label, name_foreign(body, foreign)),
+      meta,
+    )
+    tree.Apply(function, argument) -> #(
+      tree.Apply(
+        name_foreign(function, foreign),
+        name_foreign(argument, foreign),
+      ),
+      meta,
+    )
+    tree.Let(label, definition, body) -> #(
+      tree.Let(
+        label,
+        name_foreign(definition, foreign),
+        name_foreign(body, foreign),
+      ),
+      meta,
+    )
     _ -> node
   }
 }

@@ -72,21 +72,22 @@ fn pull_declared(
       )
     ["--ffi"] -> Error("--ffi needs a module: --ffi <file.mjs>")
     ["--contract", file, ..rest] ->
-      pull_declared(
-        rest,
-        before,
-        Declared(..declared, contract: Some(file)),
-      )
+      pull_declared(rest, before, Declared(..declared, contract: Some(file)))
     ["--contract"] ->
       Error("--contract needs the contract file: --contract <builtins.json>")
     ["--certificate", file, ..rest] ->
       pull_declared(
         rest,
         before,
-        Declared(..declared, certificates: list.append(declared.certificates, [file])),
+        Declared(
+          ..declared,
+          certificates: list.append(declared.certificates, [file]),
+        ),
       )
     ["--certificate"] ->
-      Error("--certificate needs the certificate file: --certificate <declarations.json>")
+      Error(
+        "--certificate needs the certificate file: --certificate <declarations.json>",
+      )
     [first, ..rest] -> pull_declared(rest, [first, ..before], declared)
   }
 }

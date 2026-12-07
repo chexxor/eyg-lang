@@ -72,12 +72,11 @@ pub fn with_dialect(
     client: config.client,
     dirs: config.dirs,
     styled: config.styled,
-    opt_in:
-      OptIn(
-        classes: classes,
-        contract: contract,
-        ffi: ffi,
-        certificates: certificates,
-      ),
+    opt_in: OptIn(
+      classes: classes,
+      contract: contract,
+      ffi: ffi,
+      certificates: certificates,
+    ),
   )
 }

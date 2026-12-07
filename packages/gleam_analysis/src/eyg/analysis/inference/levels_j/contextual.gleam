@@ -446,12 +446,15 @@ pub fn do_infer(source, env, eff, level, bindings, builtins) -> Step(_) {
           Error(reason) -> Error(reason)
         })
       }
-      let result = case callback_is_within_declaration(fun, ty_arg, bindings, builtins) {
+      let result = case
+        callback_is_within_declaration(fun, ty_arg, bindings, builtins)
+      {
         Ok(Nil) -> result
-        Error(reason) -> case result {
-          Ok(Nil) -> Error(reason)
-          existing -> existing
-        }
+        Error(reason) ->
+          case result {
+            Ok(Nil) -> Error(reason)
+            existing -> existing
+          }
       }
       let record = close(ty_ret, level, bindings)
       let meta = #(result, record, raised, env)
@@ -740,24 +743,32 @@ fn callback_is_within_declaration(
 ) -> Result(Nil, error.Reason) {
   case builtin_head(fun) {
     Error(Nil) -> Ok(Nil)
-    Ok(name) -> case dict.get(builtins, name) {
-      Error(Nil) -> Ok(Nil)
-      Ok(grant) -> case grant.callbacks {
-        ["*"] -> Ok(Nil)
-        [] -> Ok(Nil)
-        allowed ->
-          case binding.resolve(argument_type, bindings) {
-            t.Fun(_parameter, effect, _return) ->
-              case list.filter(row_labels(binding.resolve(effect, bindings)), fn(label) {
-                !list.any(allowed, fn(permit) { permit == label })
-              }) {
-                [] -> Ok(Nil)
-                [label, ..] -> Error(error.UnallowedCallback(builtin: name, label: label))
+    Ok(name) ->
+      case dict.get(builtins, name) {
+        Error(Nil) -> Ok(Nil)
+        Ok(grant) ->
+          case grant.callbacks {
+            ["*"] -> Ok(Nil)
+            [] -> Ok(Nil)
+            allowed ->
+              case binding.resolve(argument_type, bindings) {
+                t.Fun(_parameter, effect, _return) ->
+                  case
+                    list.filter(
+                      row_labels(binding.resolve(effect, bindings)),
+                      fn(label) {
+                        !list.any(allowed, fn(permit) { permit == label })
+                      },
+                    )
+                  {
+                    [] -> Ok(Nil)
+                    [label, ..] ->
+                      Error(error.UnallowedCallback(builtin: name, label: label))
+                  }
+                _ -> Ok(Nil)
               }
-            _ -> Ok(Nil)
           }
       }
-    }
   }
 }
 

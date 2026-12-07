@@ -89,7 +89,11 @@ pub fn render_reason(reason) {
       "missing reference " <> render_reference(reference)
     error.MissingRow(label) -> "missing row '" <> label <> "'"
     error.UnallowedCallback(builtin, label) ->
-      "'!" <> builtin <> "' resumes with row '" <> label <> "', which its declaration does not allow"
+      "'!"
+      <> builtin
+      <> "' resumes with row '"
+      <> label
+      <> "', which its declaration does not allow"
     error.TypeMismatch(expected, given) ->
       "type mismatch given: "
       <> render_type(given)
@@ -163,7 +167,9 @@ pub fn hint(reason) {
       "the record or union is missing '" <> label <> "'"
     error.UnallowedCallback(builtin, _label) ->
       "a re-entrant builtin only resumes into the effect labels its declaration lists; check "
-      <> "the callbacks field of '!" <> builtin <> "'"
+      <> "the callbacks field of '!"
+      <> builtin
+      <> "'"
     error.TypeMismatch(_expected, _given) ->
       "check the expression matches the expected type"
     error.Recursive ->
