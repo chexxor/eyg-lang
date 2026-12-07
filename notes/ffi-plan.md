@@ -25,7 +25,8 @@ Every milestone below carries an example of one of two kinds, and the kind is al
 | capability | can the program do something it could not do before? | the IR: `Perform(label)`, typed by the effect row, discharged by a handler; plus a *granted* builtin set (ADR-003) | the row is checked statically; an ungranted label or builtin fails in `check` |
 | performance | can the program do the same thing faster? | outside the IR: a build-time table keyed by `(key, backend)` (ADR-004) | the fast body refines the slow one under a stated precondition, and the slow one still exists |
 
-Milestones 1-4 serve both tracks; 5-6 are capability; 7-11 are performance. Milestone 4 is now a
+Milestones 1-4 serve both tracks; 5-6 are capability; 7-11 are performance; 12 is a runtime
+property; 13-15 are tooling and host-support questions that grew out of the boundary work. Milestone 4 is now a
 **prerequisite** of the performance track: without value-carrying breaks in the shared suite there is
 nothing to measure a fast body against, since the pure-EYG-body rule has been removed.
 
@@ -48,6 +49,9 @@ in the repository proves it, not that the section below describes it well.
 | 10 - behaviour pinned in the suite | 2 | **done for breaks** | 13 fixtures assert a break, 7 of them with a payload |
 | 11 - a guard must earn its cost | 1 | **half** | the measurement exists (`packages/gleam_cli/bin/bench.mjs`); the admission rule does not, and the discharged guard's gain is unmeasured |
 | 12 - term depth bounded or measured | 12 | not done | a 300-element literal list overflows node's stack in the term walk; no bound is stated and no fixture pins the deepest term the suite guarantees |
+| 13 - the IR knows where it came from | 13 | not started | nothing; `to_block` encodes the term only, so a published document has no positions |
+| 14 - arity: bound it, then remove the wrappers | 10 | not started (defect live) | an arity-5 declaration checks and mis-executes: `error: function expected got: [1, {}, {}, {}, {}]` |
+| 15 - a host binding that is not there | 14 | research done, undecided | `notes/ffi-research-host-bindings.md`; no policy in the code |
 
 
 ## Done (milestone 1) - the contract is data
@@ -208,12 +212,17 @@ and `callbacks`, and three tests pin the set - `declared_kinds_match_the_runtime
 (`packages/gleam_interpreter/test/eyg/builtin_contract_test.gleam:181`), which asserts the declared
 reentrant entries equal the set read off the runtime's implementations, and
 `reentrant_entries_are_the_ones_needing_the_effect_runtime_test`
-(`packages/gleam_compiler/test/eyg/compile/builtin_contract_test.gleam:319`), which asserts the same
+(`packages/gleam_compiler/test/eyg/compile/builtin_contract_test.gleam:359`), which asserts the same
 set on the backend side.
 
-What is not built is the restriction. Every reentrant entry declares `"callbacks": "all"` - the row in
-scope at the call site, which is today's behaviour stated out loud. A pure entry declares no callbacks,
-and `pure_entries_declare_no_callbacks_test` (`:208`) makes that impossible to get wrong.
+What is not built is the restriction, and the half that is built has a defect: the check inspects the
+row in scope at the call site rather than the callback's own row, so narrowing rejects a callback that
+performs nothing. Measured 2026-12-07 on HEAD: `callbacks: ["StandardOut"]` errors naming `AppendFile`
+for an inert `!list_fold` callback. The trade-off, the two commits that ordered the work, and the two
+open design questions are in `notes/reentrancy-rule.md`. Every reentrant entry declares `"callbacks":
+"all"` - the row in scope at the call site, which is today's behaviour stated out loud. A pure entry
+declares no callbacks, and `pure_entries_declare_no_callbacks_test` (`:208`) makes that impossible to
+get wrong.
 
 Example, **pseudo** - the entry that would narrow it:
 
@@ -432,6 +441,90 @@ $ eyg eval -c '<the same term>'                   -> runs, because the walk is i
 Which is right is a decision, not a bug fix: a bound is a rule the checker can state and the mirror can
 mirror; an iterative walk is a property of one runtime. Either way the measurement comes first, and
 `notes/ffi-backlog.md` item 12 holds the cost. Not authorised.
+
+## Milestone 13 - the IR knows where it came from
+
+- **Axis:** tooling, outside the term.
+- **Why now:** the parser already stamps every node with `Location(origin, source)`
+  (`packages/loam/src/loam/source.gleam:22-35`) and the machine carries it through the stack, but
+  `to_block` hashes the term only, so a published module has no positions. A debugger and a
+  shared-origin comparison both stop at that line.
+- **Cost:** option D (compute the map from the source, nodes addressed by subtree CID) is a tool;
+  option B (a provenance record beside the CID) is a container decision already in flight in
+  milestone 8; option C (hub-side source maps) needs the reverse-lookup endpoints proposed in
+  `docs/world/proposed/origin-resolution.md`.
+- **CID consequence:** none, if the record stays outside the term. Option A - positions inside the
+  document - changes every published CID and is rejected for that reason.
+- **Prerequisite:** the manifest-container decision (backlog item 8). A source map is the same shape
+  of record; designing it twice would be wasteful.
+- **Done when:** `eyg run <file>` can stop at a node and print the source line it came from, and two
+  published modules built from the same source can be compared node by node. The design is written
+  in `docs/world/proposed/ir-source-bridge.md`; the recommendation is D then B then C.
+- **Status:** not started, not authorised. Milestone number chosen 2026-12-07; 1-12 are taken.
+
+## Milestone 14 - arity: bound the declaration, then remove the wrappers
+
+- **Axis:** substrate.
+- **The defect, live on HEAD:** `packages/gleam_interpreter/src/eyg/interpreter/ffi.gleam:211-234`
+  builds a host builtin with cases for arity 1, 2, 3, 4 and a fallback arm at `:229-232` that returns
+  `state.Arity1`; `packages/gleam_cli/src/eyg/cli/internal/contract.gleam:238` decodes `arity` with no
+  bound. The function, quoted:
+
+```gleam
+fn builtin(declaration: Declaration) -> state.Builtin(m) {   // :211
+  case declaration.arity {                                   // :212
+    1 -> state.Arity1(...)  // then 2 -> at :217, 3 -> at :221, 4 -> at :225
+    _ ->                                                    // :229-232
+      state.Arity1(fn(first, _meta, env, k) {
+        invoke(declaration, [first], env, k)              // five declared, one applied
+      })
+  }
+}
+```
+
+  An arity-5 declaration checks and mis-executes:
+
+```
+$ bun packages/gleam_cli/bin/eyg-dev.mjs --ffi five.mjs --certificate five.eygffi.json eval -c '!five(1, 2, 3, 4, 5)'
+error: function expected got: [1, {}, {}, {}, {}]
+```
+
+- **What the current FFI work mitigates, and what it does not.** Mitigated: the name, the type and the
+  export are now declared, so an undeclared or mistyped host function is a check error rather than a
+  crash - the boundary knows the intended arity. Not mitigated: nothing validates that the declared
+  arity is one the marshalling ladder can build, so the declared arity is information the runtime
+  ignores above four. The new FFI makes the defect *visible* - it is now a declaration that says five
+  and an implementation that applies one - and does not fix it.
+- **Cost:** small for the bound (a decoder check plus a fixture per arity 1..4 and one rejecting 5);
+  medium for removing `Arity1..Arity4`, which touches `list_fold`'s `Partial` re-entry.
+- **Prerequisite:** milestone 6's callback rule narrowed. Removing the wrappers changes how a callback
+  is resumed, and today no rule says whether that is allowed.
+- **Done when:** a declaration with arity above four is refused at check time with a message naming
+  the entry and the limit, and every arity 1..4 call site behaves identically after the wrappers go.
+- **Status:** the bound is a bound-check, separable from the redesign; neither is authorised.
+  Case: `notes/ffi-presentation-arity-removal.md`.
+
+## Milestone 15 - what happens when the host does not have the binding
+
+- **Axis:** capability, and the host grant.
+- **The question:** an IR module can name a host function that the machine running it does not have -
+  the EYG-IR package written for a browser that expects `jQuery`. How much does the language
+  guarantee, and what does it say when the guarantee is not met?
+- **Research done:** five languages compared, with sources, in
+  `notes/ffi-research-host-bindings.md`: Erlang requires a fallback implementation for every NIF;
+  Node and Python fail at resolution with a message naming what they looked for; Rust fails at link
+  time; the WASM component model checks every import before instantiation and offers an opt-in to
+  stub them.
+- **Options and the recommended error wording:** in
+  `notes/ffi-presentation-host-ffi-dependency.md`. The recommendation is the WASM shape - a complete
+  pre-run check, because it fails before any of the program runs - with Erlang's lesson attached:
+  a declaration that names a binding the host cannot supply should be refused at the point the
+  grant is accepted, not at the point the function is called.
+- **Cost:** no code is needed to decide it; the wording and where the check lives are the whole cost.
+- **Prerequisite:** the contract-boundary decision (backlog item 6) - "is a host binding inside the
+  contract or below the language?" decides where the check belongs.
+- **Done when:** one sentence in `docs/world/decisions/` states what a consumer may assume about host
+  bindings, and the CLI's failure message matches it.
 
 ## The three anchors the spike named - all applied
 

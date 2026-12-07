@@ -48,9 +48,13 @@ evidence inline, states the consequence of each, and recommends. A presentation 
 | 10 - arity removal | BLOCKED (3) | medium | 3 - done, so it is unblocked in principle, still unauthorised | after the callback rule is *narrowed*, a change that keeps every arity 1..4 call site behaving identically |
 | 11 - differential mode in CI | READY (was BLOCKED 1, 4; both are done) | medium | 1, 4 | a CI lane that runs the runtime's implementation and the fast body over the suite corpus and diffs, with the bound stated in the record it produces |
 | 12 - term depth bounded or measured | NEW, unauthorised | medium; measure first, then bound or rewrite the walk | none | the deepest term the suite guarantees runs in both runtimes, and the depth where a host fails is written down with the command that fails |
+| 13 - IR provenance: the document knows its source | NEW, unauthorised | small for the local tool (D), medium for a record beside the CID (B), medium for hub endpoints (C) | 8 - the container decision | a run can name the source line of the node it is stopped at, and two modules from one source can be compared node by node |
+| 14 - bound the declared arity | NEW, unauthorised | small; a decoder check plus a fixture per arity | 3 - done, and 10 for the wrapper removal | a declaration of arity 5 is refused at check time, and arities 1..4 are pinned by fixtures |
+| 15 - host bindings the machine does not have | DECIDE | no code; one sentence and one error message | 6 - the contract boundary | a decision page says what a consumer may assume, and the CLI's missing-binding message matches it |
 
-Ordering, now that six of the twelve are closed: **4 is done**, so 11 is the next thing to build, and 5,
-6 and 8 are waiting on the owner's answer, not on code. 10 and 12 are on the list but unauthorised.
+Ordering, now that six of the fifteen are closed: **4 is done**, so 11 is the next thing to build, and 5,
+6 and 8 are waiting on the owner's answer, not on code. 10, 12, 13 and 14 are on the list but unauthorised;
+15 is a decision the owner can make with no code at all.
 
 ## 1. Benchmark baseline for the performance axis — DONE
 
@@ -131,7 +135,7 @@ a design invented in the abstract.
 - `packages/gleam_interpreter/test/eyg/builtin_contract_test.gleam:208`
   `pure_entries_declare_no_callbacks_test` - a pure entry takes no function argument, so it has no
   callbacks to declare.
-- `packages/gleam_compiler/test/eyg/compile/builtin_contract_test.gleam:319`
+- `packages/gleam_compiler/test/eyg/compile/builtin_contract_test.gleam:359`
   `reentrant_entries_are_the_ones_needing_the_effect_runtime_test` asserts the same set on the
   compiler side: the entries declared reentrant are exactly the ones whose emitted code needs the
   effect runtime.
@@ -308,9 +312,10 @@ changes how a callback is resumed without any rule saying whether that is allowe
 **Done when.** After the callback rule is narrowed and pinned, a change that keeps every arity 1..4
 call site behaving identically, pinned by the suite from item 2.
 
-**A defect found while writing the case.** `packages/gleam_interpreter/src/eyg/interpreter/ffi.gleam:212-225`
-builds a host builtin with cases for arity 1, 2, 3, 4 and a fallback of `state.Arity1`, and nothing
-anywhere validates the declared arity. An arity-5 declaration is therefore accepted by the checker and
+**A defect found while writing the case.** `packages/gleam_interpreter/src/eyg/interpreter/ffi.gleam:211-234`
+builds a host builtin with cases for arity 1, 2, 3, 4 and a fallback arm at `:229-232` of `state.Arity1`, and nothing
+anywhere validates the declared arity (`packages/gleam_cli/src/eyg/cli/internal/contract.gleam:238` decodes it
+with no bound). An arity-5 declaration is therefore accepted by the checker and
 mis-executed by the runtime:
 
 ```
@@ -320,6 +325,70 @@ error: function expected got: [1, {}, {}, {}, {}]
 
 That is a bound check, not a redesign, and it is separable from the wrapper removal. The case for both
 is `notes/ffi-presentation-arity-removal.md`.
+
+**Mitigation status, stated plainly (2026-12-07).** The declared-FFI work does *not* fix this. What it
+changed is where the mismatch is visible: a host function now carries a declared `arity` and a declared
+type, so an arity-5 declaration is a certificate that says five while the marshalling ladder builds one.
+Undeclared names and mistyped arguments are already check-time errors; an out-of-range arity is not.
+That is the strongest available argument for migrating to the declared path: it makes the bound checkable
+in principle, and only the bound itself is missing. See milestone 14 in `notes/ffi-plan.md`.
+
+## 13. IR provenance: the document should know its source — NEW, unauthorised
+
+**Gap.** The parser stamps every node with a `Location(origin, source)`
+(`packages/loam/src/loam/source.gleam:32-34`) and the machine carries it through the CEK stack, but
+`to_block` (`packages/gleam_ir/src/eyg/ir/dag_json.gleam:222-224`) encodes the expression only, so a
+published CID has no positions. A debugger cannot name the line a node came from, and two modules built
+from the same source have nothing in common except their own addresses.
+
+**Why it is a plan item and not a trap.** Nobody has measured what a debugger needs; the options are
+real and their costs differ in kind, not degree.
+
+**Cost.** Option D (re-parse and walk in lockstep, nodes addressed by subtree CID) is a tool with no
+format change. Option B (a provenance record beside the CID) needs the container decision in item 8.
+Option C (hub-side source maps) needs the reverse-lookup endpoints proposed in
+`docs/world/proposed/origin-resolution.md`.
+
+**Done when.** `eyg run` can stop at a node and print its source line, and two published modules with a
+common origin can be compared node by node. Design and recommendation:
+`docs/world/proposed/ir-source-bridge.md`. Milestone 13.
+
+## 14. Bound the declared arity — NEW, unauthorised
+
+**Gap.** `packages/gleam_cli/src/eyg/cli/internal/contract.gleam:238` decodes `arity` with no bound;
+`packages/gleam_interpreter/src/eyg/interpreter/ffi.gleam:211-234` builds the marshalling ladder, and its
+fallback arm at `:229-232` silently maps anything above four to `Arity1`:
+
+```gleam
+fn builtin(declaration: Declaration) -> state.Builtin(m) {   // :211
+  case declaration.arity {                                   // :212
+    1 -> state.Arity1(...)  // then 2 -> at :217, 3 -> at :221, 4 -> at :225
+    _ ->                                                    // :229-232
+      state.Arity1(fn(first, _meta, env, k) {
+        invoke(declaration, [first], env, k)              // five declared, one applied
+      })
+  }
+}
+```
+
+Item 10 is the redesign; this is the fence that stops the defect while the
+redesign is waiting.
+
+**Done when.** A certificate declaring arity 5 is refused at check time with a message naming the entry
+and the limit, and fixtures pin arity 1..4 behaviour. Small, and separable from item 10. Milestone 14.
+
+## 15. What the project guarantees about a missing host binding — DECIDE
+
+**Gap.** An IR module can name a host function the running machine does not provide: a browser-targeted
+package expecting `jQuery`, a module granted a binding the operator did not install. Nothing in the
+repository says what happens, or what the message should say.
+
+**Research.** `notes/ffi-research-host-bindings.md` compares five languages with sources; the WASM
+component model is the closest fit to EYG's design (imports are declared, and instantiation fails if the
+host does not define them), Erlang is the friendliest (every NIF must have an Erlang fallback).
+
+**Done when.** A decision page states the guarantee and the CLI's error wording matches it. Options,
+the exact wording and a recommendation: `notes/ffi-presentation-host-ffi-dependency.md`. Milestone 15.
 
 ## 11. Differential mode as a CI job, not only a debug flag — READY
 
