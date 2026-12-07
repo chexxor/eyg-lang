@@ -35,9 +35,10 @@ import os from "node:os";
 
 const SELF = new URL(import.meta.url).pathname;
 const HERE = path.dirname(SELF);
-const REPO_ROOT = path.resolve(HERE, "../..");
+const PACKAGE_ROOT = path.resolve(HERE, "..");
+const REPO_ROOT = path.resolve(HERE, "../../..");
 const CLI = process.env.EYG_BIN || path.join(HERE, "eyg-dev.mjs");
-const OUT_DIR = path.join(REPO_ROOT, "packages/gleam_cli/build/bench");
+const OUT_DIR = path.join(PACKAGE_ROOT, "build/bench");
 
 // The out-of-range break shape is deliberately not measured: the emitted JavaScript
 // guards, the interpreter guards, and the two shapes differ. That is backlog item 2.
