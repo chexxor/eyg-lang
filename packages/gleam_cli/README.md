@@ -139,6 +139,27 @@ Compile source from stdin with `-` or `--stdin`.
 printf '@standard.integer.add(1, 1)' | eyg compile -
 ```
 
+### Development: run the CLI without a release build
+
+`bin/compile` is the only way to produce `dist/eyg`. While working on the source you can run the
+Gleam dev build directly:
+
+```sh
+gleam build
+node bin/eyg-dev.mjs eval -c '!int_add(1, 1)'
+```
+
+`bin/bench.mjs` uses that entry point to measure the reference interpreter against the emitted
+JavaScript:
+
+```sh
+node bin/bench.mjs --reps 11 --n 2000
+```
+
+It prints, per builtin, the median wall time of `eval` and of the emitted JavaScript with each side's
+startup subtracted, plus whether the two sides produced the same value. The numbers and their bound are
+recorded in `notes/ffi-benchmark-baseline.md`.
+
 ### Manage signatories
 
 ```sh
