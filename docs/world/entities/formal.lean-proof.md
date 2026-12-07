@@ -46,7 +46,7 @@ belongs to the companion claim [formal.mirror-coverage](formal.mirror-coverage.m
 the one about the proofs.
 
 Since 2026-12-02 the file mirrors the *report side* of the base inference pass
-(`packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam`, 878 lines as
+(`packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam`, 889 lines as
 `census.sh` counts it): the
 context record, the analysis record, reason resolution, the report builder, the expected-type check
 and the reference loop. `do_infer` and everything it calls - the code that writes the node

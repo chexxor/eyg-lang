@@ -3045,7 +3045,7 @@ theorem rewrite_double (e : Expr) (picks : List (Nat × Selection)) :
 
 
 
-/-! ### `inference/levels_j/contextual.gleam` (blob fa893f38a681c70f598f2ea80823610b3b1a9695) - the report side of inference
+/-! ### `inference/levels_j/contextual.gleam` (blob f7e02780c8e0873686af20acfce0a7fcdab5fb70) - the report side of inference
 
 `class_/elaborate.gleam#elaborate` never looks inside inference. It calls
 `j.check_with_references` twice and reads what each run reports: the flattened

@@ -300,7 +300,7 @@ audit block aligned with theorem order (misaligned lines) 0
   blob sha current: packages/gleam_analysis/src/eyg/analysis/type_/binding/error.gleam e586c5e7a6d278bd79c15dd4af7d063f8655d36d
   blob sha current: packages/gleam_analysis/src/eyg/analysis/type_/binding/unify.gleam 3c7ad97b8a98471e4c0af23e80fb9b15f34dc813
   blob sha current: packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam a33ffc62fd6e04d0492053e934cc389136e38d1e
-  blob sha current: packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam fa893f38a681c70f598f2ea80823610b3b1a9695
+  blob sha current: packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam f7e02780c8e0873686af20acfce0a7fcdab5fb70
 mirrored Gleam files, each blob sha equal to git hash-object 7
 distinct blob shas cited in the file       7
 ir/tree.gleam#Expression constructors, live 21
@@ -312,9 +312,9 @@ packages/gleam_ir (files, lines)           6 1126
   of those, mirrored by this file          1
 packages/gleam_parser (files, lines)       7 1674
   of those, mirrored by this file          0 (no surface-syntax theorem: the gap claim docs/world/proposed/surface-ir-bridge.md)
-packages/gleam_analysis (files, lines)     8 2807
+packages/gleam_analysis (files, lines)     8 2824
   of those, mirrored by this file          6
-inference/levels_j/contextual.gleam, report side mirrored, do_infer not (obligation 9) 14 of 56 definitions cited here, 878 lines
+inference/levels_j/contextual.gleam, report side mirrored, do_infer not (obligation 9) 14 of 56 definitions cited here, 889 lines
 unifier probes in corpus/unify/            23
   distinct unify.gleam functions pinned by a probe 5 of 6 unify definitions cited in the mirror
   distinct unifier arms exercised          23

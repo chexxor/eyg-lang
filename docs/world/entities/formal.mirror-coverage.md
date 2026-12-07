@@ -4,7 +4,7 @@ type: entity
 owner: delegate
 status: current
 verified_at: 2026-12-07
-verify: 'C=$(sh formal/lean/census.sh) && [ "$(printf "%s\n" "$C" | grep -c "blob sha current:")" = 7 ] && [ "$(printf "%s\n" "$C" | grep -c "mirrored Gleam files, each blob sha equal to git hash-object 7")" = 1 ] && [ "$(printf "%s\n" "$C" | grep -cE "ir/tree.gleam#Expression constructors, live 21")" = 1 ] && [ "$(printf "%s\n" "$C" | grep -cE "packages/gleam_parser \(files, lines\) +7 1674")" = 1 ] && [ "$(printf "%s\n" "$C" | grep -cE "of those, mirrored by this file +0 \(no surface-syntax theorem")" = 1 ] && [ "$(printf "%s\n" "$C" | grep -cE "contextual.gleam, report side mirrored, do_infer not \(obligation 9\) 14 of 56 definitions cited here, 878 lines")" = 1 ] && [ "$(printf "%s\n" "$C" | sed -n "/^  blob sha current:/,/^inference\/levels_j/p" | grep -c .)" = 21 ]'
+verify: 'C=$(sh formal/lean/census.sh) && [ "$(printf "%s\n" "$C" | grep -c "blob sha current:")" = 7 ] && [ "$(printf "%s\n" "$C" | grep -c "mirrored Gleam files, each blob sha equal to git hash-object 7")" = 1 ] && [ "$(printf "%s\n" "$C" | grep -cE "ir/tree.gleam#Expression constructors, live 21")" = 1 ] && [ "$(printf "%s\n" "$C" | grep -cE "packages/gleam_parser \(files, lines\) +7 1674")" = 1 ] && [ "$(printf "%s\n" "$C" | grep -cE "of those, mirrored by this file +0 \(no surface-syntax theorem")" = 1 ] && [ "$(printf "%s\n" "$C" | grep -cE "contextual.gleam, report side mirrored, do_infer not \(obligation 9\) 14 of 56 definitions cited here, 889 lines")" = 1 ] && [ "$(printf "%s\n" "$C" | sed -n "/^  blob sha current:/,/^inference\/levels_j/p" | grep -c .)" = 21 ]'
 confidence: high
 sources: [formal/lean/census.sh, formal/lean/check.sh, formal/lean/check_citations.sh, formal/lean/Theorems.lean, packages/gleam_ir/src/eyg/ir/tree.gleam, packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam, guides/understanding_the_formal_proof.md, formal/README.md]
 supersedes: null
@@ -34,7 +34,7 @@ disk. Every sha mentioned anywhere in the file must be one of those seven. Curre
 | `packages/gleam_analysis/src/eyg/analysis/type_/binding/unify.gleam` | `3c7ad97b8a98471e4c0af23e80fb9b15f34dc813` |
 | `packages/gleam_analysis/src/eyg/analysis/type_/binding/error.gleam` | `e586c5e7a6d278bd79c15dd4af7d063f8655d36d` |
 | `packages/gleam_ir/src/eyg/ir/tree.gleam` | `1fb9a7ad351101cd613d82cf5b2af9ebdf5b3dc5` |
-| `packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam` | `fa893f38a681c70f598f2ea80823610b3b1a9695` |
+| `packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam` | `f7e02780c8e0873686af20acfce0a7fcdab5fb70` |
 
 Reproduced 2026-11-26: changing one character of the `class_/elaborate.gleam` sha made the gate print
 `FAIL cited blob a33ffc62fd6e04d0492053e934cc389136e38d1f is not the current hash of packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam (it is a33ffc62fd6e04d0492053e934cc389136e38d1e): the mirror describes a stale reading of the Gleam code`
@@ -55,8 +55,8 @@ cited faithfulness obligation, see [formal.lean-proof](formal.lean-proof.md).
 | `class_/elaborate.gleam#Failure` constructors | 8 | `Failure` has 9 — `stuck` is mirror-only | obligation 3 |
 | `packages/gleam_ir` src files / lines | 6 / 1126 | 1 (`tree.gleam`) | obligations 2 and 8 |
 | `packages/gleam_parser` src files / lines | 7 / 1674 | 0 | [surface-ir-bridge](../proposed/surface-ir-bridge.md) |
-| `packages/gleam_analysis` src files / lines | 8 / 2807 | 6 | — |
-| `inference/levels_j/contextual.gleam` | 878 lines, 56 definitions | 14 definitions cited as mirrored | obligation 9 |
+| `packages/gleam_analysis` src files / lines | 8 / 2824 | 6 | — |
+| `inference/levels_j/contextual.gleam` | 889 lines, 56 definitions | 14 definitions cited as mirrored | obligation 9 |
 
 So: "the IR is mirrored" means `tree.gleam` and nothing else in `packages/gleam_ir` — the JSON
 encoding (`dag_json.gleam`, 228 lines), the content-addressed container (`car.gleam`, 162), the

@@ -961,7 +961,7 @@ runnable on its own without a Lean toolchain — checks the *citations*: every
 `` ### `path` (blob <sha>) `` header must name a tracked Gleam file whose current `git hash-object`
 equals the sha the file cites, and it prints how much of the repository the mirror does not model
 (21 `Expression` constructors against 6 Lean ones, one of them the `other` catch-all; 16 `error.Reason`
-against 6; `packages/gleam_parser` 1674 lines, 0 mirrored; `contextual.gleam` 878 lines, only its report
+against 6; `packages/gleam_parser` 1674 lines, 0 mirrored; `contextual.gleam` 889 lines, only its report
 side mirrored). Re-run 2026-12-06: the numbers in that block move whenever the mirrored Gleam files do,
 so read them from `sh formal/lean/census.sh` rather than from this note.
 `check_citations.sh` keeps the *reader documents* honest: every `name` :NNNN citation in the guide,
