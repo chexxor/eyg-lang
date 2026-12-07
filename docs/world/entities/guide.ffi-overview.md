@@ -4,7 +4,7 @@ type: entity
 owner: delegate
 status: current
 verified_at: 2026-12-07
-verify: "test -f guides/ffi_overview.md && grep -q 'Why this guide exists' guides/ffi_overview.md && grep -q 'host grant is the outer bound' guides/ffi_overview.md && grep -q 'ADR-005' guides/ffi_overview.md && grep -q 'not built yet' guides/ffi_overview.md && grep -q '113 evaluation fixtures' guides/ffi_overview.md && grep -q 'A function the host declares' guides/ffi_overview.md && eyg check -c 'perform StandardOut(\"x\")' >/dev/null && ! eyg check -c 'perform Log(\"x\")' >/dev/null && grep -q 'Number.isSafeInteger(result)' packages/gleam_compiler/src/eyg/compiler/js.gleam && grep -q 'The divergence is closed' guides/ffi_overview.md && grep -q 'ffi_suite.json' guides/ffi_overview.md && test -f examples/ffi_composition/demo.eyg"
+verify: "test -f guides/ffi_overview.md && grep -q 'Why this guide exists' guides/ffi_overview.md && grep -q 'host grant is the outer bound' guides/ffi_overview.md && grep -q 'ADR-005' guides/ffi_overview.md && grep -q 'not built yet' guides/ffi_overview.md && grep -q '114 evaluation fixtures' guides/ffi_overview.md && grep -q 'A function the host declares' guides/ffi_overview.md && eyg check -c 'perform StandardOut(\"x\")' >/dev/null && ! eyg check -c 'perform Log(\"x\")' >/dev/null && grep -q 'Number.isSafeInteger(result)' packages/gleam_compiler/src/eyg/compiler/js.gleam && grep -q 'process.stdout.write(x)' packages/gleam_compiler/src/eyg/compiler/js.gleam && grep -q 'The divergence is closed' guides/ffi_overview.md && grep -q 'ffi_suite.json' guides/ffi_overview.md && test -f examples/ffi_composition/demo.eyg"
 confidence: high
 sources: [guides/ffi_overview.md, docs/world/decisions/ADR-002-ffi-two-axes.md, docs/world/decisions/ADR-003-capability-ffi.md, docs/world/decisions/ADR-004-performance-ffi.md, docs/world/decisions/ADR-005-grant-precedence.md, notes/ffi-plan.md, notes/ffi-backlog.md, spec/builtins.json, spec/evaluation/builtins_suite.json, packages/touch_grass/src/touch_grass/harness/computer.gleam, packages/gleam_compiler/src/eyg/compiler/js.gleam]
 supersedes: null
@@ -36,9 +36,11 @@ $ eyg check -c 'perform Log("x")'          -> error: missing row 'Log' exit 1
 
 The numbers it quotes are the current ones, and each is a count someone can recount: a CLI harness of
 22 effect labels (`packages/touch_grass/src/touch_grass/harness/computer.gleam:49-73`), 29 builtins in
-`spec/builtins.json` with 28 total, 26 `pure` and 3 `reentrant`, and 113 evaluation fixtures in
+`spec/builtins.json` with 28 total, 26 `pure` and 3 `reentrant`, and 114 evaluation fixtures in
 `spec/evaluation/` across four suites, 9 of them asserting a break. The guide's parity claim is
-bounded to those fixtures and labelled `checked`, never `proved`.
+bounded to those fixtures and labelled `checked`, never `proved`. The demo program is recorded with
+its real output in both runtimes: 26 bytes, `9 words\nmost frequent: the`, identical from the
+reference interpreter and from the emitted JavaScript.
 
 ## Not this
 

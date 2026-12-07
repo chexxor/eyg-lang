@@ -3,7 +3,7 @@ id: ADR-005-grant-precedence
 type: adr
 owner: delegate
 status: accepted
-verified_at: 2026-12-05
+verified_at: 2026-12-07
 verify: "grep -q 'the host grant is the outer bound' docs/world/decisions/ADR-005-grant-precedence.md && grep -q 'Any interface in the harness not mentioned by a rule is filtered out' packages/overlay/src/overlay/policy.gleam && eyg check -c 'perform StandardOut(\"x\")' >/dev/null && ! eyg check -c 'perform Log(\"x\")' >/dev/null"
 confidence: high
 sources: [packages/gleam_cli/src/eyg/cli/check.gleam, packages/gleam_cli/src/eyg/cli/overlay.gleam, packages/overlay/src/overlay/policy.gleam, packages/touch_grass/src/touch_grass/interface.gleam, packages/touch_grass/src/touch_grass/harness/computer.gleam, packages/gleam_analysis/src/eyg/analysis/type_/binding/unify.gleam, packages/gleam_interpreter/src/eyg/interpreter/state.gleam, packages/loam/src/loam/execute.gleam, docs/world/decisions/ADR-003-capability-ffi.md, docs/world/proposed/ir-outbox.md, docs/world/proposed/surface-envelope.md, notes/ffi-backlog.md]

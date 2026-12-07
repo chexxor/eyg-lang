@@ -3,7 +3,7 @@ id: doc-why-convention
 type: adr
 owner: delegate
 status: current
-verified_at: 2026-12-05
+verified_at: 2026-12-07
 verify: "test -f guides/ir.md && grep -q 'no surface syntax' guides/ir.md && grep -q 'no syntax' spec/README.md && [ \"$(grep -L '## Why' guides/*.md | wc -l)\" -gt 20 ] && [ \"$(grep -il 'why this guide exists' guides/*.md | wc -l)\" -eq 3 ] && grep -q 'Why this guide exists' guides/publishing_modules.md && grep -q 'Why this guide exists' guides/consuming_shared_modules.md && grep -q 'Why this guide exists' guides/ffi_overview.md"
 confidence: high
 sources: [guides/ir.md, guides/syntax.md, guides/ir_backends.md, guides/publishing_modules.md, guides/consuming_shared_modules.md, guides/ffi_overview.md, spec/README.md, docs/world/decisions/ADR-001-ir-as-the-stable-interface.md, docs/world/entities/guide.fence-gate.md, docs/world/decisions/ADR-000-world-model.md]

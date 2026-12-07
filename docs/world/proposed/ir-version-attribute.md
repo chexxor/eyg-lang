@@ -3,7 +3,7 @@ id: ir-version-attribute
 type: adr
 owner: delegate
 status: proposed
-verified_at: 2026-12-04
+verified_at: 2026-12-07
 verify: "grep -q 'Header(version: Int, roots: List(v1.Cid))' packages/gleam_ir/src/eyg/ir/car.gleam && grep -q 'car.Header(version: 1, roots: \\[cid\\])' packages/gleam_hub/src/eyg/hub/client.gleam && ! grep -q '\"version\"' spec/ir_suite.json && ! grep -q 'ir_version\\|dialect' packages/hub/src/hub/modules/data.gleam && grep -q 'cid.from_tree(source) == root' packages/hub/src/hub/modules/bundle.gleam && grep -q 'There are no optional fields' spec/README.md"
 confidence: high
 sources: [packages/gleam_ir/src/eyg/ir/car.gleam, packages/gleam_ir/src/eyg/ir/dag_json.gleam, packages/gleam_ir/src/eyg/ir/cid.gleam, packages/gleam_hub/src/eyg/hub/client.gleam, packages/hub/src/hub/modules/bundle.gleam, packages/hub/src/hub/modules/data.gleam, packages/hub/priv/migrations/20260401191017-create_module_table.sql, spec/README.md, spec/ir_suite.json, guides/ir_backends.md, guides/ir.md]

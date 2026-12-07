@@ -34,7 +34,7 @@ round trip through the IR library.
 
 Count after this change: **149 passed, 0 failed**.
 
-# A probe that must not be repeated
+# A probe that must not be repeated (and what it actually was)
 
 Writing a source-level reentrancy test in the EYG suite does not work with the
 published binary, and it is not a small failure. This program
@@ -51,18 +51,27 @@ handle Log((line, resume) -> {
   })
 ```
 
-makes the runtime build a value the CLI's printer cannot inspect: Bun's `inspect`
-recurses through the nested continuation lists and dies with
-`RangeError: Out of memory`, after the process has grown to tens of gigabytes. Reproduce
-with a cap so it cannot take the machine:
+makes the CLI print a break that carries a continuation-shaped value. The printer, not the
+evaluator, is what blows up: `packages/gleam_interpreter/src/eyg/interpreter/simple_debug.gleam`
+bounds value nesting at `max_depth: 8`, but `partial_doc` rendered the head of a partial with
+`string.inspect` - Gleam's raw, unbounded inspect. For `v.Resume(#(frames, env))` that is the
+whole continuation stack, and every IR `Location` in it carries the entire source text of the
+file. Measured on a 140-byte program before the fix: 29,881 bytes of stderr, the source text
+repeated 31 times. Reproduce with a cap so it cannot take the machine:
 
 ```
 ulimit -v 2000000
 timeout 30 eyg run -c '<the program above>'
 ```
 
-Two things follow. First, reentrancy at the source level is a property of the runtime
-that the Gleam fixtures pin, not something the EYG package suite can assert yet. Second,
-if a future change makes a script's result a continuation-shaped value, the CLI prints
-it and prints it badly - that is a real bug in the value printer, worth filing rather
-than working around.
+The fix is in `simple_debug.gleam`: `switch_doc` names every switch head in closed form
+(`resume`, `!name`, `handle Log`, `cons`, ...) instead of inspecting it. The same probe now
+prints 433 bytes, the frame line reading `in /tmp/mismatch.eyg:2 (Partial(resume))`. Two tests
+pin it, `resume_head_is_named_not_dumped_test` and `every_partial_head_is_closed_form_test`
+(worst head under 60 characters), with the accepted snapshot
+`packages/gleam_interpreter/test/birdie_snapshots/resume_head_is_named,_not_dumped.accepted`.
+
+Two things still follow. First, reentrancy at the source level is a property of the runtime
+that the Gleam fixtures pin, not something the EYG package suite can assert yet. Second, the
+IR `Location` meta carries the full source text of the file on every node, which is what
+amplifies any dump of a stack; changing it is an IR change and was out of scope here.

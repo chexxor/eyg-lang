@@ -3,7 +3,7 @@ id: ir-outbox
 type: adr
 owner: delegate
 status: proposed
-verified_at: 2026-12-05
+verified_at: 2026-12-07
 verify: "grep -q 'pub type Expression(m)' packages/gleam_ir/src/eyg/ir/tree.gleam && grep -q 'Perform(label: String)' packages/gleam_ir/src/eyg/ir/tree.gleam && grep -q 'pub type Rule {' packages/overlay/src/overlay/policy.gleam && grep -q 'pub type Policy(a, meta)' packages/overlay/src/overlay/policy.gleam && grep -q 'pub fn match_rules(' packages/overlay/src/overlay/policy.gleam && grep -q 'rule_mapping: List(#(String, policy.Rule))' packages/gleam_cli/src/eyg/cli/overlay.gleam && grep -q 'label_decoder(ir.Perform, meta)' packages/gleam_ir/src/eyg/ir/dag_json.gleam && grep -q 'ir.Perform(x) -> node' packages/gleam_ir/src/eyg/ir/dag_json.gleam && grep -q 'Gated(state.Value(meta))' packages/overlay/src/overlay/policy.gleam && grep -q 'Car(header: Header, blocks:' packages/gleam_ir/src/eyg/ir/car.gleam && grep -q 'The alternative the first draft rejected for the wrong reason' docs/world/proposed/ir-outbox.md && ! grep -q 'Outbox' packages/gleam_ir/src/eyg/ir/tree.gleam"
 confidence: high
 sources: [packages/gleam_ir/src/eyg/ir/tree.gleam, packages/gleam_ir/src/eyg/ir/dag_json.gleam, packages/gleam_ir/src/eyg/ir/car.gleam, packages/gleam_ir/src/eyg/ir/cid.gleam, packages/overlay/src/overlay/policy.gleam, packages/gleam_cli/src/eyg/cli/overlay.gleam, packages/gleam_analysis/src/eyg/analysis/type_/binding/unify.gleam, spec/ir_suite.json, spec/evaluation/effects_suite.json, spec/README.md, guides/syntax.md, formal/lean/Theorems.lean, docs/world/proposed/repository-architecture.md, docs/world/proposed/ir-version-attribute.md, docs/world/proposed/attestation-record.md, notes/ffi-research.md, notes/judging-a-language-change.md]

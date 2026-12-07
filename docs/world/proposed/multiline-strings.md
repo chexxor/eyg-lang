@@ -3,7 +3,7 @@ id: multiline-strings
 type: adr
 owner: delegate
 status: proposed
-verified_at: 2026-12-04
+verified_at: 2026-12-07
 verify: "grep -q 'StringBlock(raw: String, size: Int)' packages/gleam_parser/src/eyg/parser/token.gleam && grep -q 'fn string_block' packages/gleam_parser/src/eyg/parser/lexer.gleam && grep -q 't.StringBlock(raw, size)' packages/gleam_parser/src/eyg/parser/parser.gleam && grep -q 'UnderIndented' packages/gleam_parser/src/eyg/parser/block.gleam && grep -q 'string with line breaks' spec/ir_suite.json && ! grep -q 'MultiLineString' packages/gleam_parser/src/eyg/parser/token.gleam && grep -q 'pub fn blocks' packages/gleam_cli/src/eyg/cli/internal/opt_in.gleam && grep -q 'opt_in: OptIn' packages/gleam_cli/src/eyg/cli/internal/config.gleam && grep -q 'classes needs a class table' packages/gleam_cli/src/eyg/cli/args.gleam && grep -q 'parse_input_with' packages/loam/src/loam/source.gleam && grep -q 'string.quoted.triple.eyg' packages/vscode-eyg/syntaxes/eyg.tmLanguage.json && grep -q 'Multi-line strings' guides/syntax.md && grep -q 'multi_line_string_round_trip_test' packages/morph/test/morph/transform_test.gleam"
 confidence: high
 sources: [notes/multiline-string-designs.md, packages/gleam_parser/src/eyg/parser/lexer.gleam, packages/gleam_parser/src/eyg/parser/parser.gleam, packages/gleam_parser/src/eyg/parser/block.gleam, packages/gleam_parser/src/eyg/parser/token.gleam, packages/gleam_parser/test/eyg/parser/block_test.gleam, packages/gleam_ir/src/eyg/ir/tree.gleam, packages/gleam_ir/src/eyg/ir/dag_json.gleam, packages/gleam_cli/src/eyg/cli/args.gleam, packages/morph/src/morph/buffer.gleam, packages/vscode-eyg/syntaxes/eyg.tmLanguage.json, guides/syntax.md, guides/class_dictionaries.md, spec/README.md, spec/ir_suite.json]

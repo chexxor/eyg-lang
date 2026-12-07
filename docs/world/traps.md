@@ -27,3 +27,11 @@ tool calls to a wrong assumption.
 - 2026-12-04 — the release ledger is not one chain per package. An entry's `entity` is inherited
   from its `previous`, and `version` is set equal to `sequence`, so a release can join another
   package's chain and inherit that chain's version number. verify: `grep -q 'NEW.entity := parent_record.entity' packages/hub/priv/migrations/20260404073658-create_package_entries_table.sql && grep -q 'version = sequence' packages/gleam_cli/src/eyg/cli/internal/client.gleam`
+
+- 2026-12-07 — a run that grows to tens of gigabytes is not the evaluator looping, it is the
+  error printer: `partial_doc` inspected the head of a partial, so `v.Resume(#(frames, env))`
+  dumped the continuation stack. It is named in closed form now. verify: `grep -q 'fn switch_doc' packages/gleam_interpreter/src/eyg/interpreter/simple_debug.gleam && grep -q 'resume_head_is_named_not_dumped_test' packages/gleam_interpreter/test/eyg/interpreter/simple_debug_test.gleam`
+
+- 2026-12-07 — `eyg script entry.eyg` is the repo gate but not a world-model `verify`: 149 EYG
+  tests, ~21 seconds, hub fetches, and the gate kills any verify at 20 seconds. The invariant
+  checks the wiring; CI runs the suite. verify: `grep -q 'eyg script entry.eyg' .github/workflows/test.yml && ! grep -q 'verify: .eyg script entry.eyg' docs/world/invariants.md`

@@ -3,7 +3,7 @@ id: surface-envelope
 type: adr
 owner: delegate
 status: current
-verified_at: 2026-12-05
+verified_at: 2026-12-07
 verify: "grep -q 'Header(version: Int, roots: List(v1.Cid))' packages/gleam_ir/src/eyg/ir/car.gleam && grep -q 'Car(header: Header, blocks:' packages/gleam_ir/src/eyg/ir/car.gleam && grep -q 'pub fn from_tree' packages/gleam_ir/src/eyg/ir/cid.gleam && grep -q 'rule_mapping: List(#(String, policy.Rule))' packages/gleam_cli/src/eyg/cli/overlay.gleam && grep -q 'pub fn match_rules(' packages/overlay/src/overlay/policy.gleam && grep -q 'pub fn decide(' packages/overlay/src/overlay/policy.gleam && ! grep -q 'Outbox' packages/gleam_ir/src/eyg/ir/tree.gleam"
 confidence: high
 sources: [packages/gleam_ir/src/eyg/ir/car.gleam, packages/gleam_ir/src/eyg/ir/cid.gleam, packages/gleam_ir/src/eyg/ir/dag_json.gleam, packages/gleam_cli/src/eyg/cli/overlay.gleam, packages/overlay/src/overlay/policy.gleam, packages/hub/src/hub/modules/bundle.gleam, spec/README.md, spec/ir_suite.json, spec/evaluation/effects_suite.json, guides/ir_backends.md, docs/world/proposed/ir-version-attribute.md, docs/world/proposed/attestation-record.md, docs/world/proposed/repository-architecture.md]

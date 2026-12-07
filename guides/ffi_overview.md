@@ -82,25 +82,37 @@ The values that cross the boundary use the same JSON grammar `spec/evaluation/` 
 Ordinary JavaScript numbers, strings, arrays and objects are read as the matching value; a tagged
 union has to be written by hand, because JavaScript has no tagged unions.
 
-There is an example that runs:
+There is an example that runs. Build the CLI from this repository first
+(`packages/gleam_cli/bin/compile` writes `dist/eyg`; the published `eyg` binary is older and has no
+`--ffi`):
 
 ```
-$ cd packages/gleam_cli && gleam run -m eyg_cli -- \
-    --ffi ../../examples/ffi_composition/word_stats.mjs \
-    run ../../examples/ffi_composition/demo.eyg
+$ cd examples/ffi_composition
+$ ../../packages/gleam_cli/dist/eyg --ffi ./word_stats.mjs run ./demo.eyg
+9 words
+most frequent: the
+```
+
+That is 26 bytes on stdout, with no trailing newline after `the`. The same program through the
+backend writes the same 26 bytes:
+
+```
+$ ../../packages/gleam_cli/dist/eyg --ffi ./word_stats.mjs compile ./demo.eyg | bun -e "$(cat)"
 9 words
 most frequent: the
 ```
 
 `examples/ffi_composition/demo.eyg` calls two granted host functions, raises its own effect `Log`,
 and discharges it with `handle Log` - the handler turns each line into `StandardOut`, which the
-runner performs.
+runner performs. The emitted runner writes `StandardOut` with `process.stdout.write`, not
+`console.log`, precisely so the two runtimes do not disagree by a newline.
 
-**Parity, stated with its tier.** `spec/evaluation/ffi_suite.json` pins three cases: a host call that
-returns an integer, one that returns the declared union, and an ungranted name that must break. Both
-the reference runtime and the emitted JavaScript run that file - 113 evaluation fixtures in the
-reference runtime, the same fixtures through the backend in
-`packages/gleam_compiler/test/eyg/compile/spec_test.gleam`. That is `checked`, bounded to those
+**Parity, stated with its tier.** `spec/evaluation/ffi_suite.json` pins four cases: a host call that
+returns an integer, one that returns the declared union, the demo's handler-plus-granted-call
+composition, and an ungranted name that must break. Both the reference runtime and the emitted
+JavaScript run that file - 114 evaluation fixtures in the reference runtime, the same fixtures through
+the backend in `packages/gleam_compiler/test/eyg/compile/spec_test.gleam` (136 cases there, because
+it also runs the 22 IR round-trips in `spec/ir_suite.json`). That is `checked`, bounded to those
 fixtures. It is not a proof, and nothing here claims one.
 
 ## Re-entrancy is declared and enforced
@@ -162,7 +174,7 @@ A definition may be replaced **only if its observable behaviour is pinned** in t
 The pinning is the anchor, because the meaning of a name in EYG lives in the contract and the
 conformance cases, not in any one implementation.
 
-How much is pinned: 113 evaluation fixtures across four suites (`core`, `builtins`, `effects`, `ffi`),
+How much is pinned: 114 evaluation fixtures across four suites (`core`, `builtins`, `effects`, `ffi`),
 9 of them asserting a break. A break can now carry its payload - `Unrepresentable(builtin, args)` and
 `IncorrectTerm(expected, got)` are expressible in the suite, and the reference runtime and the emitted
 JavaScript both run the same file. The range-guard break above is one of those pinned cases.

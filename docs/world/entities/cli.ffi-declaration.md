@@ -3,7 +3,7 @@ id: cli.ffi-declaration
 type: entity
 owner: delegate
 status: current
-verified_at: 2026-12-06
+verified_at: 2026-12-07
 verify: "test -f packages/gleam_cli/src/eyg/cli/internal/contract.gleam && grep -q '__eygFfi' packages/gleam_interpreter/src/eyg/interpreter/ffi_ffi.mjs && grep -q 'eygForeign' packages/gleam_compiler/src/eyg/compiler/js.gleam && test -f spec/evaluation/ffi_suite.json && (cd packages/gleam_cli && gleam test --target javascript 2>&1 | tail -1 | grep -q 'no failures')"
 confidence: high
 sources: [packages/gleam_cli/src/eyg/cli/internal/contract.gleam, packages/gleam_cli/src/eyg/cli/args.gleam, packages/gleam_interpreter/src/eyg/interpreter/ffi.gleam, packages/gleam_interpreter/src/eyg/interpreter/ffi_ffi.mjs, packages/gleam_compiler/src/eyg/compiler/js.gleam, packages/gleam_cli/test/eyg/cli/ffi_test.gleam, spec/evaluation/ffi_suite.json, examples/ffi_composition/word_stats.mjs, notes/ffi-certificate-location.md]
