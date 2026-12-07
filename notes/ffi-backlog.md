@@ -1,6 +1,6 @@
 ---
 name: ffi-backlog
-description: Backlog of follow-up work after ADR-002-ffi-two-axes: the gaps the two-axis decision exposed, ordered by value, with the status of each as of 2026-12-07, the evidence that closed the finished ones, and the briefs for the ones only the owner can decide. Task state, not world-model claims.
+description: Backlog of follow-up work after ADR-002-ffi-two-axes: the gaps the two-axis decision exposed, ordered by value, with the status of each as of 2026-12-07, the evidence that closed the finished ones, and the self-contained presentations for the ones only the owner can decide. Task state, not world-model claims.
 date: 2026-12-07
 ---
 
@@ -19,16 +19,18 @@ Status vocabulary:
 - **DONE** - shipped, with named tests or a command that proves it.
 - **READY** - no external dependency, can start now.
 - **BLOCKED** - waiting on a named predecessor item.
-- **DECIDE** - needs a human/policy decision before any code is written; a brief exists, the answer
-  does not.
+- **DECIDE** - needs a human/policy decision before any code is written; a presentation exists, the
+  answer does not.
 - **MEASURE** - needs a number that does not exist yet.
 
 On 2026-12-05 the owner authorised items 1-9. Items 10 and 11 are not authorised; they stay on the
 list so the reasoning is not lost, but nobody is scheduled to do them. Item 12 was added on 2026-12-07
 for the same reason: it names a sharp edge the runtime has today, and it is not authorised either.
 Authorisation changes what may be started, not what is true.
-list so the reasoning is not lost, but nobody is scheduled to do them. Authorisation changes what may
-be started, not what is true.
+
+For the three decisions (5, 6, 8) and the one proposal the owner has not authorised (10) there is a
+self-contained presentation in `notes/ffi-presentation-*.md`. Each names the options, quotes the
+evidence inline, states the consequence of each, and recommends. A presentation is not a decision.
 
 ## The table
 
@@ -86,8 +88,8 @@ package instead.
 `packages/gleam_compiler/test/eyg/compile/spec_test.gleam:97-160` (`break_decoder`, which rebuilds the
 payload as JSON so the emitted side can be compared structurally).
 
-The proof is in the fixtures, not in the prose. `spec/evaluation/builtins_suite.json` contains 73
-cases, 5 of which assert a break, and three of those assert a payload:
+The proof is in the fixtures, not in the prose. `spec/evaluation/builtins_suite.json` contains 77
+cases, 7 of which assert a break, and five of those assert a payload:
 
 ```
 int_add past the safe integer range breaks with the operands
@@ -98,9 +100,10 @@ never applied to a record breaks with the term it was given
   {"IncorrectTerm":{"expected":"Never","got":{"record":{}}}}
 ```
 
-Both runtimes run the same file: the interpreter prints "Reference runtime: 116 fixtures from
-spec/evaluation/", the compiler prints "Spec: 138/138 fixtures passed across 5 suites" (the four
-evaluation suites plus `spec/ir_suite.json`). 116 fixtures total, 11 asserting a break.
+Both runtimes run the same file: the interpreter prints "Reference runtime: 120 fixtures from
+spec/evaluation/", the compiler prints "Spec: 142/142 fixtures passed across 5 suites" (the four
+evaluation suites plus `spec/ir_suite.json`). 120 fixtures total, 13 asserting a break, 7 of them
+carrying a payload.
 
 **Closed 2026-12-07.** `UnhandledEffect(label, value)` now has fixtures. The emitted runtime had no
 way to name it: the backend's handler was a function, so a label the host did not name was a
@@ -212,9 +215,10 @@ whether a consumer can trust a published module without re-running the analysis.
 
 **Blocks.** The per-entry evidence tier in milestone 7, and anything that claims more than `checked`.
 
-**Brief.** `notes/ffi-decision-hub-attestation.md` - four options (columns on `modules`, an `Attest`
-ledger event, an on-demand verify endpoint, nothing), the consequence of each, and a recommendation
-with the two things the record must state: who is the authority, and what the record may claim.
+**Presentation.** `notes/ffi-presentation-hub-attestation.md` - four options (columns on `modules`, an
+`Attest` ledger event, an on-demand verify endpoint, nothing), the hub row and the gate quoted verbatim,
+and a recommendation with the two things the record must state: who is the authority, and what the
+record may claim.
 
 **Done when.** A decision page states who produces the record, what it may claim (type agreement,
 bounded check, proof), and what a consumer may infer from it.
@@ -224,12 +228,13 @@ bounded check, proof), and what a consumer may infer from it.
 **Gap.** Do the runtime's Gleam `@external` bindings
 (`packages/loam/src/loam/system.gleam:416`, `packages/pal/src/pal/system.gleam`, and the five in
 `packages/gleam_interpreter/src/eyg/interpreter/ffi.gleam`) sit inside the contract or below the
-language? There are 39 of them in the runtime packages, and none of them is declared anywhere.
+language? There are 42 of them in 12 files (37 distinct external names) and none of them is declared
+anywhere; the presentation lists every one.
 
 **Would add value.** Milestone 2 (generate the tables from `spec/builtins.json`) has an undefined
 boundary until this is answered, and the untyped FFI below EYG is currently unregulated.
 
-**Brief.** `notes/ffi-decision-contract-boundary.md` - the contract as language, the contract as
+**Presentation.** `notes/ffi-presentation-contract-boundary.md` - the contract as language, the contract as
 platform, or two documents in the declaration shape already built for `--ffi`, with the consequence
 of each.
 
@@ -274,8 +279,9 @@ ADR-004 decision 2 says the manifest lives in the CAR envelope. What is left is 
 actually possible: the repository implements CARv1, whose header is exactly `version` and `roots`, so
 "put it in the header" is a format change, not a free field.
 
-**Brief.** `notes/ffi-decision-manifest-container.md` - hub record, envelope, IR node, or CLI flag,
-with the cost of each.
+**Presentation.** `notes/ffi-presentation-manifest-container.md` - hub record, envelope, IR node, or CLI
+flag, with the cost of each, including the fact that CARv1's `roots` is a list while the hub rejects a
+bundle with more than one root.
 
 **Done when.** A decision page closes the node idea in favour of a named container.
 
@@ -301,6 +307,19 @@ changes how a callback is resumed without any rule saying whether that is allowe
 
 **Done when.** After the callback rule is narrowed and pinned, a change that keeps every arity 1..4
 call site behaving identically, pinned by the suite from item 2.
+
+**A defect found while writing the case.** `packages/gleam_interpreter/src/eyg/interpreter/ffi.gleam:212-225`
+builds a host builtin with cases for arity 1, 2, 3, 4 and a fallback of `state.Arity1`, and nothing
+anywhere validates the declared arity. An arity-5 declaration is therefore accepted by the checker and
+mis-executed by the runtime:
+
+```
+$ bun packages/gleam_cli/bin/eyg-dev.mjs --ffi five.mjs --certificate five.eygffi.json eval -c '!five(1, 2, 3, 4, 5)'
+error: function expected got: [1, {}, {}, {}, {}]
+```
+
+That is a bound check, not a redesign, and it is separable from the wrapper removal. The case for both
+is `notes/ffi-presentation-arity-removal.md`.
 
 ## 11. Differential mode as a CI job, not only a debug flag — READY
 
@@ -357,9 +376,11 @@ tier does it claim, and is it reversible.
 
 What is left, in order:
 
-1. **4** - the discharge rule. Everything else in the performance track either needs it or is
-   waiting on a decision.
-2. **5, 6, 8** - the owner's answers. They cost no code and gate everything that claims more than
-   "attested".
-3. **11** - differential in CI, once there is a fast body to compare with.
-4. **10** - arity, once the callback rule is narrowed. Not authorised.
+1. **5, 6, 8** - the owner's answers. They cost no code and gate everything that claims more than
+   "attested". A presentation exists for each.
+2. **11** - differential in CI. Item 4 is done, so there is something to differential: one term, emitted
+   guarded and emitted discharged.
+3. **10** - arity. The bound-check defect above is small and separable; removing the wrappers is not,
+   until the callback rule is narrowed. Neither is authorised.
+4. **12** - term depth. Measure first, then decide whether the bound is a checker rule or an iterative
+   walk. Not authorised.

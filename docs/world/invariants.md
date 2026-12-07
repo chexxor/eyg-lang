@@ -86,4 +86,4 @@ literals in `packages/gleam_compiler/src/eyg/compiler/js.gleam`, and the CAR hea
 one - it is `Header(version: Int, roots: List(v1.Cid))` (`packages/gleam_ir/src/eyg/ir/car.gleam:15-21`),
 which is the whole CARv1 header. The invariant is a fence on the IR, and it is checkable now because
 the grant it would attach to (`cli.ffi-declaration`) exists. Where the manifest itself lives is still
-open: `notes/ffi-decision-manifest-container.md`.
+open: `notes/ffi-presentation-manifest-container.md`.

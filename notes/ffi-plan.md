@@ -39,7 +39,7 @@ in the repository proves it, not that the section below describes it well.
 | 1 - contract as data | - | done | `spec/builtins.json`, the contract tests in all three packages |
 | 2 - generate the tables | - | **half** | the checker reads the contract (`contract.gleam`, `check.gleam:42`); the interpreter and the backend still keep their own tables, pinned by tests rather than generated |
 | 3 - totality as a check | - | **not done** | `eyg check -c '!fix((x) -> { x })'` says nothing about termination |
-| 4 - value-carrying breaks in the suite | 2 | **done** | five fixtures assert a payload in both runtimes, two of them the unhandled effect |
+| 4 - value-carrying breaks in the suite | 2 | **done** | seven fixtures assert a payload in both runtimes, two of them the unhandled effect |
 | 5 - capability builtins out of the core | - | not done | no builtin has moved |
 | 6 - re-entrancy field | 3 | **half** | `kind` and `callbacks` are declared and the reentrant set is pinned; every reentrant entry declares `"all"`, so the narrowing is not enforced |
 | 7 - build-time manifest | 7 | **half** | the invariant is registered; the manifest is still string literals in `js.gleam`, not a record beside a CID |
@@ -334,10 +334,10 @@ Example, **run** - how much is pinned today:
 
 ```
 $ node -e 'const d=require("./spec/evaluation/builtins_suite.json"); console.log(d.length, d.filter(x=>x.break).length)'
-73 5
+77 7
 ```
 
-73 builtin cases, 68 with an expected value, 5 with an expected break, and three of those breaks carry
+77 builtin cases, 70 with an expected value, 7 with an expected break, and five of those breaks carry
 a payload - `Unrepresentable` with the builtin name and the operands, `IncorrectTerm` with the term
 that was given. The out-of-range break the range guard produces is now expressible, which is what made
 milestone 4 a prerequisite rather than a convenience.
@@ -464,27 +464,30 @@ were too flat.
 | 7 - build-time manifest | performance | untouched - this is the whole point | must be proven per backend | unchanged by construction | yes, per backend | `attested`, with the record next to the CID | key is `(contract CID, name)`, not a definition CID |
 | 8 - refinement + guard | performance | untouched | unchanged where the guard fails | unchanged | yes, guard-dependent | `checked` under a discharged guard | emitted JS gets `Number.isSafeInteger` |
 | 9 - differential safe mode | performance | untouched | measured, not asserted | unchanged | yes | `checked`, bounded by the inputs run | interpreter and backend run the same case, the diff is reported |
-| 10 - behaviour pinned in the suite | performance | untouched | measured against pinned cases | unchanged | yes, per backend | the invariant all other tiers presuppose | 73 builtin cases, 5 breaks, 3 carrying a payload |
+| 10 - behaviour pinned in the suite | performance | untouched | measured against pinned cases | unchanged | yes, per backend | the invariant all other tiers presuppose | 77 builtin cases, 7 breaks, 5 carrying a payload |
 | 11 - a guard must earn its cost | performance | untouched - the gain number sits in the manifest | unchanged | unchanged | yes, and now on measured grounds | `attested`: seven inputs agree, the bound is stated | the spike's resolver refuses an entry it cannot justify |
 
 ## Deliberately still open
 
-Tracked in `notes/ffi-backlog.md`; they stay open until a specific thing is decided. Three of them
-have briefs written for the owner (`notes/ffi-decision-*.md`); a brief is not a decision.
+Tracked in `notes/ffi-backlog.md`; they stay open until a specific thing is decided. Four of them have
+presentations written for the owner (`notes/ffi-presentation-*.md`): the options, the evidence quoted
+inline, the consequence of each, a recommendation. A presentation is not a decision.
 
 - **The scope of the runtime's Gleam `@external` bindings**
   (`packages/loam/src/loam/system.gleam:416`): inside the contract, or below the language. Brief:
-  `notes/ffi-decision-contract-boundary.md` (backlog item 6).
+  `notes/ffi-presentation-contract-boundary.md` (backlog item 6).
 - **The callback rule for `!list_fold`**: which row a re-entered function may use. The reentrant set
   is pinned (milestone 6's field exists), but every reentrant entry declares `"all"`, so the rule is
   described rather than enforced (backlog item 3, remaining half).
 - **Which evidence tier EYG commits to per entry.** The tiers exist; the honest current answer for
-  every entry is "attested". Brief: `notes/ffi-decision-hub-attestation.md`
+  every entry is "attested". Presentation: `notes/ffi-presentation-hub-attestation.md`
   (backlog item 5); `docs/world/proposed/release-attestation.md` has the record shape.
 - **Envelope or hub metadata** for the manifest. ADR-004 says envelope; the CARv1 header the
   repository implements has exactly two fields, so the recommendation is a record beside the CID.
-  Brief: `notes/ffi-decision-manifest-container.md` (backlog item 8).
+  Presentation: `notes/ffi-presentation-manifest-container.md` (backlog item 8).
 - **Arity.** `Arity1..Arity4` is a marshalling detail, but removing it touches `!list_fold`'s
   `Partial` re-entry, so it is entangled with milestone 6 rather than independent of it. Unauthorised.
+  Case: `notes/ffi-presentation-arity-removal.md` (backlog item 10), which also records the live bound
+  defect: `ffi.gleam:212-225` falls back to `Arity1` for any declared arity above four.
 - **Whether a representation change can ever be admitted without a precondition.** Under refinement,
   no. Blocked on `notes/integer-precision-on-javascript.md`.
