@@ -312,7 +312,7 @@ packages/gleam_ir (files, lines)           6 1126
   of those, mirrored by this file          1
 packages/gleam_parser (files, lines)       7 1674
   of those, mirrored by this file          0 (no surface-syntax theorem: the gap claim docs/world/proposed/surface-ir-bridge.md)
-packages/gleam_analysis (files, lines)     8 2824
+packages/gleam_analysis (files, lines)     9 3018
   of those, mirrored by this file          6
 inference/levels_j/contextual.gleam, report side mirrored, do_infer not (obligation 9) 14 of 56 definitions cited here, 889 lines
 unifier probes in corpus/unify/            23
