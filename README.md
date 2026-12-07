@@ -27,6 +27,7 @@ Projects in this repo introduce extra contraints, over regular programming langu
 - The language syntax is described in [`guides/syntax.md`](./guides/syntax.md), including the opt-in `"""` string blocks.
 - What you can verify about a module you have installed is in [`guides/consuming_shared_modules.md`](./guides/consuming_shared_modules.md); how a module gets published and what the hub keeps beside it is in [`guides/publishing_modules.md`](./guides/publishing_modules.md).
 - Programs are intermediate representations, not text: see [`guides/ir.md`](./guides/ir.md). To write your own runtime or compiler, see [`guides/ir_backends.md`](./guides/ir_backends.md).
+- What happens to a program between the text you type and the result it prints is mapped stage by stage in [`guides/compilation_pipeline.md`](./guides/compilation_pipeline.md); the machine that actually runs the IR is described in [`guides/ir_interpreter.md`](./guides/ir_interpreter.md).
 - Every `!builtin` is catalogued in [`guides/builtins_reference.md`](./guides/builtins_reference.md).
 - Full effect reference is in [`./guides/cli_effects_reference.md`](./guides/cli_effects_reference.md).
 - Write assertions and ordered effect expectations with [aok](./guides/writing_tests_with_aok.md).
