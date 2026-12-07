@@ -45,8 +45,8 @@ misreading, `theorem` when a named theorem in this file now carries the half tha
 8. `Expr` stands for `ir/tree.gleam#Expression` with one constructor `other` for every
    node kind the pass does not inspect (`nodes` and `rewrite` reach those only through
    their `_` branch), and the `Expression(m)` metadata parameter is erased in the mirror. [discharged: theorem inert-other]
-9. The base inference pass (`inference/levels_j/contextual.gleam`, 722 lines) is not
-   mirrored whole. What is mirrored is its *report side*: the context record, the analysis
+9. The base inference pass (`inference/levels_j/contextual.gleam`, its size comes from
+   `census.sh`) is not mirrored whole. What is mirrored is its *report side*: the context record, the analysis
    record, the resolution of a reason against the store, the report builder, the expected-type
    check and the reference loop, in the section named for that file. `do_infer` and everything
    it calls - the code that writes the node annotations the report reads - is not mirrored, so
@@ -396,7 +396,7 @@ inductive Expr : Type
   | other : Nat -> Expr
 deriving Repr, DecidableEq
 
-/-! ### `type_/binding/error.gleam` (blob 21562ddbff2d5ba12b86ed471cdfa27dac125525)
+/-! ### `type_/binding/error.gleam` (blob e586c5e7a6d278bd79c15dd4af7d063f8655d36d)
 
 Only the six reasons the class pass builds or matches are mirrored (obligation 1).
 `missingVariableName` is `error.MissingVariable(String)`. -/
@@ -3045,7 +3045,7 @@ theorem rewrite_double (e : Expr) (picks : List (Nat × Selection)) :
 
 
 
-/-! ### `inference/levels_j/contextual.gleam` (blob b0a969bee384c9bb769653a33b049bc743242d7f) - the report side of inference
+/-! ### `inference/levels_j/contextual.gleam` (blob fa893f38a681c70f598f2ea80823610b3b1a9695) - the report side of inference
 
 `class_/elaborate.gleam#elaborate` never looks inside inference. It calls
 `j.check_with_references` twice and reads what each run reports: the flattened
@@ -3059,8 +3059,8 @@ what the report plumbing can prove about data it is given, never how inference
 arrived at that data. -/
 
 -- Mirrors `contextual.gleam#Context`. `elaborate` reads only `level` out of it - it
--- passes `context.level` to `solve` - but `check` needs the whole record, so the
--- mirror carries all five fields.
+-- passes `context.level` to `solve` - but `check` needs the record: every field is
+-- carried except `builtins`, the granted set, which only `do_infer` reads (9).
 structure Context : Type where
   env : List (String × Poly)
   eff : Mono
@@ -3114,7 +3114,7 @@ deriving Repr, DecidableEq
 def reportPairs (a : Analysis) : Option (List (Expr × ANode)) :=
   strictZip a.original a.tree
 
--- Mirrors `type_/binding/error.gleam#resolve` (blob 21562ddbff2d5ba12b86ed471cdfa27dac125525)
+-- Mirrors `type_/binding/error.gleam#resolve` (blob e586c5e7a6d278bd79c15dd4af7d063f8655d36d)
 -- on the mirrored reasons: only `TypeMismatch` and `SameTail` carry a type, so only
 -- those two are rewritten. The two nested dictionary reasons the source also resolves
 -- are outside the mirrored reason set (obligation 1). The chase through `Bound`

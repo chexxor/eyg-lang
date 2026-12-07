@@ -1510,8 +1510,8 @@ misreading, `theorem` when a named theorem in this file now carries the half tha
 8. `Expr` stands for `ir/tree.gleam#Expression` with one constructor `other` for every
    node kind the pass does not inspect (`nodes` and `rewrite` reach those only through
    their `_` branch), and the `Expression(m)` metadata parameter is erased in the mirror. [discharged: theorem inert-other]
-9. The base inference pass (`inference/levels_j/contextual.gleam`, 722 lines) is not
-   mirrored whole. What is mirrored is its *report side*: the context record, the analysis
+9. The base inference pass (`inference/levels_j/contextual.gleam`, its size comes from
+   `census.sh`) is not mirrored whole. What is mirrored is its *report side*: the context record, the analysis
    record, the resolution of a reason against the store, the report builder, the expected-type
    check and the reference loop, in the section named for that file. `do_infer` and everything
    it calls - the code that writes the node annotations the report reads - is not mirrored, so
@@ -1569,15 +1569,15 @@ distinct blob shas cited in the file       7
 ir/tree.gleam#Expression constructors, live 21
   Lean Expr constructors standing for them 6 (one is the other catch-all: obligation 8)
 ir/tree.gleam#Reference constructors, live vs Lean Ref 5 vs 5 (Cid stands as Nat: obligation 2)
-type_/binding/error.gleam#Reason constructors, live vs Lean Reason 15 vs 6 (obligation 1)
+type_/binding/error.gleam#Reason constructors, live vs Lean Reason 16 vs 6 (obligation 1)
 class_/elaborate.gleam#Failure constructors, live vs Lean Failure 8 vs 9 (stuck is mirror-only: obligation 3)
 packages/gleam_ir (files, lines)           6 1126
   of those, mirrored by this file          1
 packages/gleam_parser (files, lines)       7 1674
   of those, mirrored by this file          0 (no surface-syntax theorem: the gap claim docs/world/proposed/surface-ir-bridge.md)
-packages/gleam_analysis (files, lines)     8 2641
+packages/gleam_analysis (files, lines)     8 2807
   of those, mirrored by this file          6
-inference/levels_j/contextual.gleam, report side mirrored, do_infer not (obligation 9) 14 of 50 definitions cited here, 722 lines
+inference/levels_j/contextual.gleam, report side mirrored, do_infer not (obligation 9) 14 of 56 definitions cited here, 878 lines
 unifier probes in corpus/unify/            23
   distinct unify.gleam functions pinned by a probe 5 of 6 unify definitions cited in the mirror
   distinct unifier arms exercised          23
@@ -1601,7 +1601,7 @@ Three things that block is for:
   content identifier is computed or printed. The published form of the IR, the one
   `spec/ir_suite.json` pins with its 21 cases and their cids, has no Lean model at all.
 - **"The pass is mirrored" says nothing about syntax.** 1674 lines of parser, 0 mirrored, printed
-  beside a pointer to the gap claim. And the base inference pass — 722 lines — enters only as the
+  beside a pointer to the gap claim. And the base inference pass — 878 lines — enters only as the
   data `FirstPass` and `Check`, which is why every progress or preservation statement here is
   conditional.
 
@@ -1824,9 +1824,9 @@ grep -n 'pub type Expression' packages/gleam_ir/src/eyg/ir/tree.gleam          #
 sh formal/lean/check.sh | sed -n '/blob sha current/,/obligation 9/p'   # the whole block quoted above
 git ls-files 'packages/gleam_ir/src/*.gleam' | xargs wc -l | tail -1      # 1126 total, 6 files
 git ls-files 'packages/gleam_parser/src/*.gleam' | xargs wc -l | tail -1  # 1674 total, 7 files
-git ls-files 'packages/gleam_analysis/src/*.gleam' | xargs wc -l | tail -1 # 2641 total, 8 files
-wc -l < packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam   # 722, obligation 9
-grep -cE '^  [A-Z][A-Za-z0-9_]*([({].*)?$' packages/gleam_analysis/src/eyg/analysis/type_/binding/error.gleam  # 15 constructors of error.Reason (the file has one pub type), vs 6 mirrored
+git ls-files 'packages/gleam_analysis/src/*.gleam' | xargs wc -l | tail -1 # 2807 total, 8 files
+wc -l < packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam   # 878, obligation 9
+grep -cE '^  [A-Z][A-Za-z0-9_]*([({].*)?$' packages/gleam_analysis/src/eyg/analysis/type_/binding/error.gleam  # 16 constructors of error.Reason (the file has one pub type), vs 6 mirrored
 grep -c '^  | ' formal/lean/Theorems.lean                                  # 345 Lean constructor clauses, all inductives
 git hash-object packages/gleam_ir/src/eyg/ir/tree.gleam                    # 1fb9a7ad… — the sha the mirror must cite
 grep -rn 'elaborate\.elaborate' --include='*.gleam' packages/*/src | grep -v '/build/'   # one hit, cli/internal/opt_in.gleam:122

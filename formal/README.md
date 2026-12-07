@@ -297,28 +297,28 @@ audit block aligned with theorem order (misaligned lines) 0
   blob sha current: packages/gleam_analysis/src/eyg/analysis/type_/binding.gleam 98d9737600511314a069eda363a46943b431ea95
   blob sha current: packages/gleam_analysis/src/eyg/analysis/class_/canonical.gleam 1b9545d1cd4a42711c610c3006972cb277646635
   blob sha current: packages/gleam_ir/src/eyg/ir/tree.gleam 1fb9a7ad351101cd613d82cf5b2af9ebdf5b3dc5
-  blob sha current: packages/gleam_analysis/src/eyg/analysis/type_/binding/error.gleam 21562ddbff2d5ba12b86ed471cdfa27dac125525
+  blob sha current: packages/gleam_analysis/src/eyg/analysis/type_/binding/error.gleam e586c5e7a6d278bd79c15dd4af7d063f8655d36d
   blob sha current: packages/gleam_analysis/src/eyg/analysis/type_/binding/unify.gleam 3c7ad97b8a98471e4c0af23e80fb9b15f34dc813
   blob sha current: packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam a33ffc62fd6e04d0492053e934cc389136e38d1e
-  blob sha current: packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam b0a969bee384c9bb769653a33b049bc743242d7f
+  blob sha current: packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam fa893f38a681c70f598f2ea80823610b3b1a9695
 mirrored Gleam files, each blob sha equal to git hash-object 7
 distinct blob shas cited in the file       7
 ir/tree.gleam#Expression constructors, live 21
   Lean Expr constructors standing for them 6 (one is the other catch-all: obligation 8)
 ir/tree.gleam#Reference constructors, live vs Lean Ref 5 vs 5 (Cid stands as Nat: obligation 2)
-type_/binding/error.gleam#Reason constructors, live vs Lean Reason 15 vs 6 (obligation 1)
+type_/binding/error.gleam#Reason constructors, live vs Lean Reason 16 vs 6 (obligation 1)
 class_/elaborate.gleam#Failure constructors, live vs Lean Failure 8 vs 9 (stuck is mirror-only: obligation 3)
 packages/gleam_ir (files, lines)           6 1126
   of those, mirrored by this file          1
 packages/gleam_parser (files, lines)       7 1674
   of those, mirrored by this file          0 (no surface-syntax theorem: the gap claim docs/world/proposed/surface-ir-bridge.md)
-packages/gleam_analysis (files, lines)     8 2641
+packages/gleam_analysis (files, lines)     8 2807
   of those, mirrored by this file          6
-inference/levels_j/contextual.gleam, report side mirrored, do_infer not (obligation 9) 14 of 50 definitions cited here, 722 lines
+inference/levels_j/contextual.gleam, report side mirrored, do_infer not (obligation 9) 14 of 56 definitions cited here, 878 lines
 unifier probes in corpus/unify/            23
   distinct unify.gleam functions pinned by a probe 5 of 6 unify definitions cited in the mirror
   distinct unifier arms exercised          23
-obligation 1 Reason: every mirrored case is a live error.gleam#Reason constructor 6 of 15
+obligation 1 Reason: every mirrored case is a live error.gleam#Reason constructor 6 of 16
 obligation 2 Cid: Ref mirrors all live Reference constructors; content is Nat; no Cid type 5 / 5
 obligation 3 fuel: unify-side definitions bounded, outOfFuel arms, no-fuel theorems proved 5 / 3 / 2 (unifier bound proved: 0)
 obligation 4 store: dictInsert is filter-then-append, dictSize is length, replacement is a theorem 1 (dictInsert_replaces)
@@ -326,7 +326,7 @@ obligation 5 polarity: Mono and Poly are Ty; success is Sum.inl, never Sum.inr (
 obligation 6 divergence: panic branches named, diverging mirrored functions described 3 panics, 4 of 4 defaults written out
 obligation 7 Ints: no Int in the mirror; the only order applied to a level is int.min 0 Int, 3 int.min mirrored by min
 obligation 8 Expr: named constructors plus one inert catch-all 6 - 1 named, 1 other, 21 live
-obligation 9 inference: report side mirrored, do_infer not, progress/preservation over derivations 14 of 50 definitions, 2 theorems
+obligation 9 inference: report side mirrored, do_infer not, progress/preservation over derivations 14 of 56 definitions, 2 theorems
 obligation 10 shadowing: the mirror reads the binding's level; probes that separate the two readings 6
 obligation 11 the flatten walk is a checked condition, not an assertion 2 theorems
 OK obligations: 11 header obligations, 11 discharged, 4 by a tighter mirror type, 4 by a named theorem, 3 by a structural gate
