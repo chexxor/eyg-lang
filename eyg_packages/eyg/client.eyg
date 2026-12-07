@@ -1,4 +1,4 @@
-let json = import "../json/index.eyg.json"
+let json = import "../json/index.eyg"
 
 let expect = (result, message) -> {
   match result {
