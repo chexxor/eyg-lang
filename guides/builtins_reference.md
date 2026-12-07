@@ -24,12 +24,27 @@ Builtins have the same behaviour over all EYG implementations.
 A runtime agnostic test suite for builtins is [available](../spec/evaluation/builtins_suite.json).
 
 "Same behaviour" is a requirement on what a program observes, not a claim that every
-implementation runs the same code. A backend may use a faster body for a builtin only where that
-body refines the declared one - the same results, never more results - and only under a
-precondition the checker can discharge. Where it cannot, the declared definition runs. See
-[`docs/world/decisions/ADR-002-ffi-two-axes.md`](../docs/world/decisions/ADR-002-ffi-two-axes.md)
-for why the boundary is split into "new capability" (an effect, declared in the program) and
-"same thing faster" (a build-time choice outside the program).
+implementation runs the same code. It is checked, not asserted: `spec/evaluation/builtins_suite.json`
+runs in the reference runtime and against the emitted JavaScript, and a case that expects a failure
+names the payload the break carries, not just its label. For example the suite pins
+`int_multiply past the safe integer range breaks with the operands` as
+`{"Unrepresentable": {"builtin": "int_multiply", "args": [{"integer": 4503599627370496}, {"integer": 2}]}}`
+in both runtimes
+(`packages/gleam_interpreter/test/eyg/interpreter_test.gleam:118`,
+`packages/gleam_compiler/test/eyg/compile/spec_test.gleam:97`).
+
+The rule a backend is meant to follow is that a faster body may replace a definition only where it
+*refines* it - the same results, never more results - under a precondition the checker can discharge.
+That is the design in
+[`docs/world/decisions/ADR-002-ffi-two-axes.md`](../docs/world/decisions/ADR-002-ffi-two-axes.md) and
+[`docs/world/decisions/ADR-004-performance-ffi.md`](../docs/world/decisions/ADR-004-performance-ffi.md),
+and only part of it is built. What exists today: the emitted bodies carry the same guards the
+reference runtime carries, so a fast path does not contradict the declared definition
+(`eyg compile -c '!int_multiply(4503599627370496, 2)'` emits `Number.isSafeInteger`). What does not
+exist: a manifest beside the module saying which body was used, and a checker that ever *omits* a
+guard because it proved the call site safe. Until those exist, the refinement rule is intent, not a
+guarantee - and the honest tier for every builtin is "attested": the pinned cases pass, and that is
+all the record can say.
 
 For behaviour that varies between runtime use effect.
 
