@@ -74,8 +74,8 @@ So the wrappers are a property of one runtime, not of the language.
 
 ## 2. The cap is a live defect, not a theoretical one
 
-`packages/gleam_interpreter/src/eyg/interpreter/ffi.gleam:212-225` builds a host builtin from its
-declaration:
+`packages/gleam_interpreter/src/eyg/interpreter/ffi.gleam:211-234` builds a host builtin from its
+declaration; the `_ ->` arm at 229-232 is the silent truncation:
 
 ```gleam
 fn builtin(declaration: Declaration) -> state.Builtin(m) {
@@ -95,7 +95,28 @@ fn builtin(declaration: Declaration) -> state.Builtin(m) {
 Nothing anywhere validates the declared arity. `packages/gleam_cli/src/eyg/cli/internal/contract.gleam:238`
 decodes it as an int with a default of 1; there is no upper bound. So a declaration with arity 5 is
 accepted by the checker - the type is a five-argument arrow chain, and `check` infers the result - and
-then mis-executed by the runtime. Run it:
+then mis-executed by the runtime. The two fixture files are not part of the repository; they are eight
+lines, quoted here so the commands can be re-run:
+
+```js
+// five.mjs
+export function five(a, b, c, d, e) {
+  return [a, b, c, d, e];
+}
+```
+
+```json
+// five.eygffi.json - arity 5, type a five-argument arrow chain returning Integer
+[{"name": "five", "export": "five", "arity": 5, "kind": "pure", "callbacks": "all",
+  "type": {"t":"fun","arg":{"t":"integer"},"effect":{"t":"empty"},
+    "ret":{"t":"fun","arg":{"t":"integer"},"effect":{"t":"empty"},
+      "ret":{"t":"fun","arg":{"t":"integer"},"effect":{"t":"empty"},
+        "ret":{"t":"fun","arg":{"t":"integer"},"effect":{"t":"empty"},
+          "ret":{"t":"fun","arg":{"t":"integer"},"effect":{"t":"empty"},
+            "ret":{"t":"integer"}}}}}}}]
+```
+
+Run from the directory holding the two files:
 
 ```
 $ bun packages/gleam_cli/bin/eyg-dev.mjs --ffi five.mjs --certificate five.eygffi.json check -c '!five(1, 2, 3, 4, 5)'
@@ -146,7 +167,7 @@ The change is one type, thirty implementations, and one function in `ffi.gleam`:
 - `state.Builtin(m)` becomes a curried CPS chain, or a single function taking the gathered argument
   list plus the declared arity read from the contract;
 - the 30 `state.ArityN(do_x)` sites become plain references;
-- `ffi.gleam:212-225` loses its `1..4` ladder, and with it the silent truncation;
+- `ffi.gleam:212-233` loses its `1..4` ladder, and with it the silent truncation;
 - the parity test that reads arity off the constructors
   (`builtin_contract_test.gleam:76-90`, "What the language itself accepts, read off the arity
   constructors") becomes a comparison against `builtins.json` alone - which is what it should have
