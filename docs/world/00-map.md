@@ -40,6 +40,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 | invariant.cli.test-suite | `eyg script entry.eyg` from the repository root runs every suite in `eyg_packages/`. | human | 2026-12-07 |
 | invariant.cli.effect-surface | Everything an EYG program can do to the outside world is one of the constructors of ... | human | 2026-12-07 |
 | invariant.world-model.project-local | The world model package is declared project-locally in `.pi/settings.json`, so a session opened in this repository ... | human | 2026-12-07 |
+| invariant.manifest-outside-the-term | The performance manifest is not part of the document. | human | 2026-12-07 |
 | ADR-000-world-model | ## Context Sessions start in this repository with no memory of the last one. | human | 2026-12-07 |
 | ADR-001-ir-as-the-stable-interface | ## Context EYG has no surface syntax. | human | 2026-12-07 |
 | ADR-002-ffi-two-axes | ## Context [ffi-layer](../proposed/ffi-layer.md) decided that the builtin set is data in `spec/builtins.json` and that ... | delegate | 2026-12-07 |
@@ -68,7 +69,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 
 ## Where to look for a claim
 
-- entities: 13 · invariants: 3 · decisions: 23 · runbooks: 2 · traps: 8
+- entities: 13 · invariants: 4 · decisions: 23 · runbooks: 2 · traps: 8
 - suspect right now: none
 - re-check everything: `npm run world` · checks: `npm run world:lint` · regenerate this index: `npm run world:map`
 <!-- END GENERATED -->

@@ -57,3 +57,33 @@ The world model package is declared project-locally in `.pi/settings.json`, so a
 opened in this repository loads the `world_model` tool and injects `docs/world/00-map.md`
 into its system prompt. The gate is `pi --world-model-check`, which lints, checks the
 index and verifies every claim.
+
+---
+id: invariant.manifest-outside-the-term
+type: invariant
+owner: human
+status: current
+verified_at: 2026-12-07
+verify: "grep -q 'Builtin(identifier: String)' packages/gleam_ir/src/eyg/ir/tree.gleam && ! grep -qE '(Rewrite|Substitution|Manifest|Foreign|Guard)\(' packages/gleam_ir/src/eyg/ir/tree.gleam"
+confidence: high
+sources: [packages/gleam_ir/src/eyg/ir/tree.gleam, packages/gleam_ir/src/eyg/ir/cid.gleam, packages/gleam_ir/src/eyg/ir/car.gleam, docs/world/decisions/ADR-004-performance-ffi.md, notes/ffi-backlog.md]
+supersedes: null
+superseded_by: null
+---
+
+The performance manifest is not part of the document. A fast body may replace a definition only
+through a record held beside the module's CID; no rewrite, substitution or foreign call may appear
+in the IR term, because the term is the address.
+
+The verify command checks two things at once: `Expression(m)` still has a builtin node carrying only
+a label (`packages/gleam_ir/src/eyg/ir/tree.gleam:42`), and no rewrite-shaped constructor - `Rewrite`,
+`Substitution`, `Manifest`, `Foreign`, `Guard` - has been added to it. `cid.from_tree` hashes the term
+block and nothing else (`packages/gleam_ir/src/eyg/ir/cid.gleam:8-22`), so a rewrite inside the term
+would change the address of every program that uses it.
+
+What the claim does **not** say: that a manifest exists as data. Today the only host bodies are string
+literals in `packages/gleam_compiler/src/eyg/compiler/js.gleam`, and the CAR header has no field for
+one - it is `Header(version: Int, roots: List(v1.Cid))` (`packages/gleam_ir/src/eyg/ir/car.gleam:15-21`),
+which is the whole CARv1 header. The invariant is a fence on the IR, and it is checkable now because
+the grant it would attach to (`cli.ffi-declaration`) exists. Where the manifest itself lives is still
+open: `notes/ffi-decision-manifest-container.md`.
