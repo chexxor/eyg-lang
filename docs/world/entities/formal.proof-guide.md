@@ -2,7 +2,7 @@
 id: formal.proof-guide
 type: entity
 owner: delegate
-status: suspect
+status: current
 verified_at: 2026-12-07
 verify: 'T=$(grep -c "^theorem " formal/lean/Theorems.lean); L=$(wc -l < formal/lean/Theorems.lean); C=$(grep -c "Mirrors " formal/lean/Theorems.lean); R=$(grep -c "Rules notes/metatheory-class-dictionaries.md:" formal/lean/Theorems.lean); J=$(grep -cE "^inductive (WellFormed|Pin|Index|Select|Fits|Elab) :" formal/lean/Theorems.lean); A=$(grep -oE "^#print axioms [A-Za-z0-9_]+" formal/lean/Theorems.lean | sed "s/^#print axioms //" | sort); [ "$(printf "%s\n" "$A" | wc -l)" = "$T" ] && [ -z "$(printf "%s\n" "$A" | while read -r n; do grep -qE "^theorem $n " formal/lean/Theorems.lean || echo no theorem named $n; done)" ] && [ "$J" = 6 ] && [ "$R" = 6 ] && grep -q "OK formal/lean: $T theorems, $T #print axioms lines, $C citation lines" guides/understanding_the_formal_proof.md && grep -q "OK formal/lean: $T theorems, $T #print axioms lines, $C citation lines" formal/README.md && grep -q "the $T theorems" guides/understanding_the_formal_proof.md && grep -q "$T theorems" formal/README.md && grep -q "$L" guides/understanding_the_formal_proof.md && grep -q "$L lines" formal/README.md && grep -q understanding_the_formal_proof README.md && for f in guides/class_dictionaries.md notes/formal-proof-plan.md notes/metatheory-class-dictionaries.md; do grep -q understanding_the_formal_proof "$f" || exit 1; done && N=$(grep -oE "metatheory-class-dictionaries\.md:[0-9]+" guides/understanding_the_formal_proof.md | cut -d: -f2 | sort -u | tr "\n" " ") && M=$( ( grep -n "^## [1-7]\. " notes/metatheory-class-dictionaries.md | cut -d: -f1; grep -n "The base system.s own progress and preservation" notes/metatheory-class-dictionaries.md | cut -d: -f1; grep -n "the row constrains the shape" notes/metatheory-class-dictionaries.md | cut -d: -f1; grep -nE " {2,}\((WellFormed|Pin|Index|Specificity|Select|Fits|Elab)\b" notes/metatheory-class-dictionaries.md | cut -d: -f1; grep -n "NotARecordRow, UnusedParameter" notes/metatheory-class-dictionaries.md | cut -d: -f1; grep -n "is the rule .candidates. adopted" notes/metatheory-class-dictionaries.md | cut -d: -f1 ) | sort -u | tr "\n" " " ) && [ "$N" = "$M" ] && sh formal/lean/check_citations.sh'
 confidence: high
@@ -18,6 +18,13 @@ superseded_by: null
 memory. This claim is the freshness gate on that route: the counts printed in the two docs are
 the counts `formal/lean/Theorems.lean` currently holds, and the guide is reachable from the
 front door.
+
+Re-promoted from `suspect` to `current` by the page owner (the delegate) on 2026-12-07 at HEAD
+`5d3b5c4`: `check_citations.sh` had gone red on the coverage census (9 files, 3018 lines in
+`packages/gleam_analysis` after `precondition.gleam` landed), which set the status `suspect`; the
+two docs now quote the census verbatim and the claim's `verify` exits 0, so the status is `current`
+again. A failing verify writes `suspect`; promotion is the owner's action, and this sentence is
+that action's record.
 
 Promoted from `suspect` to `current` by the page owner (the delegate) on 2026-11-30 at HEAD
 `051c446`: the status was set `suspect` while the guide's line citations into
