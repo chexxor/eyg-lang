@@ -74,6 +74,6 @@ the command that re-checks each one. Task state and session narrative do not bel
 ## Where to look for a claim
 
 - entities: 15 · invariants: 4 · decisions: 25 · runbooks: 2 · traps: 9
-- suspect right now: guide.ffi-overview
+- suspect right now: none
 - re-check everything: `npm run world` · checks: `npm run world:lint` · regenerate this index: `npm run world:map`
 <!-- END GENERATED -->

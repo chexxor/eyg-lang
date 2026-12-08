@@ -2,7 +2,7 @@
 id: guide.ffi-overview
 type: entity
 owner: delegate
-status: suspect
+status: current
 verified_at: 2026-12-08
 verify: "test -f guides/ffi_overview.md && grep -q 'Why this guide exists' guides/ffi_overview.md && grep -q 'host grant is the outer bound' guides/ffi_overview.md && grep -q 'ADR-005' guides/ffi_overview.md && grep -q 'ADR-006' guides/ffi_overview.md && grep -q 'not built yet' guides/ffi_overview.md && grep -q '120 evaluation fixtures' guides/ffi_overview.md && grep -q 'A function the host declares' guides/ffi_overview.md && grep -q 'lists every miss' guides/ffi_overview.md && grep -q 'The arity is bounded at the point the declaration is read' guides/ffi_overview.md && grep -q '2 declarations name an export the module does not export' guides/ffi_overview.md && grep -q '!five declares arity 5' guides/ffi_overview.md && grep -q 'pub const max_host_arity = 4' packages/gleam_cli/src/eyg/cli/internal/contract.gleam && grep -q 'a_declaration_above_the_arity_limit_is_refused_before_the_run_test' packages/gleam_cli/test/eyg/cli/ffi_test.gleam && eyg check -c 'perform StandardOut(\"x\")' >/dev/null && ! eyg check -c 'perform Log(\"x\")' >/dev/null && grep -q 'Number.isSafeInteger(result)' packages/gleam_compiler/src/eyg/compiler/js.gleam && grep -q 'precondition.discharged_call' packages/gleam_compiler/src/eyg/compiler/js.gleam && grep -q 'analysis/precondition.gleam' guides/ffi_overview.md && grep -q 'process.stdout.write(x)' packages/gleam_compiler/src/eyg/compiler/js.gleam && grep -q 'UnhandledEffect: {label, value}' packages/gleam_compiler/src/eyg/compiler/js.gleam && grep -q 'The divergence is closed' guides/ffi_overview.md && grep -q 'ffi_suite.json' guides/ffi_overview.md && test -f examples/ffi_composition/demo.eyg"
 confidence: high
