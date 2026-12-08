@@ -539,18 +539,25 @@ fn missing_export_error(
       <> string.join(many, ", ")
   }
 
-  let plural = case list.length(missing) {
+  let count = list.length(missing)
+  let plural = case count {
     1 -> ""
     _ -> "s"
+  }
+  let verb = case count {
+    1 -> "names"
+    _ -> "name"
   }
 
   "error: --ffi "
   <> host.module
   <> ": "
-  <> int.to_string(list.length(missing))
+  <> int.to_string(count)
   <> " declaration"
   <> plural
-  <> " name an export the module does not export"
+  <> " "
+  <> verb
+  <> " an export the module does not export"
   <> "\nhint: "
   <> host.module
   <> " "

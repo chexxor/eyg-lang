@@ -4,7 +4,7 @@ type: adr
 owner: delegate
 status: accepted
 verified_at: 2026-12-08
-verify: "grep -q 'pub const max_host_arity = 4' packages/gleam_cli/src/eyg/cli/internal/contract.gleam && grep -q 'entry.arity < 1 || entry.arity > max_host_arity' packages/gleam_cli/src/eyg/cli/internal/contract.gleam && grep -q 'name an export the module does not export' packages/gleam_cli/src/eyg/cli/internal/contract.gleam && grep -q 'a_declaration_above_the_arity_limit_is_refused_before_the_run_test' packages/gleam_cli/test/eyg/cli/ffi_test.gleam && grep -q 'the_grant_audit_lists_every_missing_export_test' packages/gleam_cli/test/eyg/cli/ffi_test.gleam && grep -q 'This decision does not decide item 6' docs/world/decisions/ADR-006-host-binding-audit.md"
+verify: "grep -q 'pub const max_host_arity = 4' packages/gleam_cli/src/eyg/cli/internal/contract.gleam && grep -q 'entry.arity < 1 || entry.arity > max_host_arity' packages/gleam_cli/src/eyg/cli/internal/contract.gleam && grep -q 'an export the module does not export' packages/gleam_cli/src/eyg/cli/internal/contract.gleam && grep -q 'a_declaration_above_the_arity_limit_is_refused_before_the_run_test' packages/gleam_cli/test/eyg/cli/ffi_test.gleam && grep -q 'the_grant_audit_lists_every_missing_export_test' packages/gleam_cli/test/eyg/cli/ffi_test.gleam && grep -q 'This decision does not decide item 6' docs/world/decisions/ADR-006-host-binding-audit.md"
 confidence: high
 sources: [packages/gleam_cli/src/eyg/cli/internal/contract.gleam, packages/gleam_interpreter/src/eyg/interpreter/ffi.gleam, packages/gleam_cli/test/eyg/cli/ffi_test.gleam, packages/gleam_cli/test/fixtures/ffi/ladder.eygffi.json, notes/ffi-research-host-bindings.md, notes/ffi-presentation-host-ffi-dependency.md, notes/ffi-backlog.md, notes/ffi-plan.md, docs/world/entities/cli.ffi-declaration.md, docs/world/decisions/ADR-005-grant-precedence.md, guides/ffi_overview.md]
 supersedes: null
@@ -48,7 +48,7 @@ exports. A caller fixes the certificate in one pass.
 
 **3. A declared arity must be one the runtime can build: 1 through 4.** The bound is checked where
 the declaration is decoded (`max_host_arity`, `contract.gleam:68`, applied in `decode_entries` at
-`:585-588`), so it holds for all three declaration sources. An arity-5 certificate never reaches the
+`:592-595`), so it holds for all three declaration sources. An arity-5 certificate never reaches the
 interpreter. Zero and negative arities are refused by the same rule.
 
 **4. What a consumer may assume about a published module.** A published CID is a term. Nothing beside

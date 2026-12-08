@@ -492,7 +492,7 @@ error: function expected got: [1, {}, {}, {}, {}]
 ```
 
 - **What the bound changed, and what it did not.** `max_host_arity` (`contract.gleam:68`) is checked in
-  `decode_entries` (`:585-588`), and every declaration path - `--certificate`, the sibling
+  `decode_entries` (`:592-595`), and every declaration path - `--certificate`, the sibling
   `<stem>.eygffi.json`, the module's own `__eygFfi` - passes through it, so a certificate the runtime
   cannot honour is refused where it is read, before the program runs. The `Arity1..Arity4` ladder and
   its fallback arm are still in the interpreter: unreachable now, not removed. Name, type and export
@@ -528,7 +528,7 @@ error: function expected got: [1, {}, {}, {}, {}]
   grant is accepted, not at the point the function is called. ADR-006 is that decision.
 - **Built:** every declaration whose export is absent is named in one message, with the file the
   declaration came from and the module's export list (`contract.gleam:455`, `missing_export_error` at
-  `:515-562`), pinned by `packages/gleam_cli/test/eyg/cli/ffi_test.gleam:199`; arity is bounded to 1..4
+  `:515-569`), pinned by `packages/gleam_cli/test/eyg/cli/ffi_test.gleam:199`; arity is bounded to 1..4
   where the declaration is read.
 - **Not built:** a record beside a CID of the bindings its term needs. That needs the container decision
   (backlog item 8) and the term walk (item 12).

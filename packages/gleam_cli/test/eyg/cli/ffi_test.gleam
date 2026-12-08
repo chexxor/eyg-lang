@@ -144,7 +144,7 @@ pub fn a_certificate_naming_a_missing_export_is_an_error_test() {
   let #(output, _sandbox) =
     checked(with_certificate([missing_export]), "!mumble(\"x\")")
   assert refused(output, "does not export")
-  assert refused(output, "1 declaration name an export")
+  assert refused(output, "1 declaration names an export")
   assert refused(output, "error:")
   assert refused(output, "hint:")
 }

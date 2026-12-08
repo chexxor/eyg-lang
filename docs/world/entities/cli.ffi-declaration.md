@@ -22,8 +22,8 @@ Three surfaces read the same declaration, and that is the whole mechanism:
 - `packages/gleam_cli/src/eyg/cli/internal/contract.gleam` builds the grant the checker infers
   against, rejects a clash with a builtin, and audits every declared export against the module's
   real export list before the grant is accepted - all the misses in one message, naming the file the
-  declaration came from and what the module does export (`missing_export_error`, `:515-562`);
-  `max_host_arity` (`:68`) bounds a declared `arity` to 1..4, checked in `decode_entries` (`:585-588`),
+  declaration came from and what the module does export (`missing_export_error`, `:515-569`);
+  `max_host_arity` (`:68`) bounds a declared `arity` to 1..4, checked in `decode_entries` (`:592-595`),
   which is where every declaration source meets (ADR-006);
 - `packages/gleam_interpreter/src/eyg/interpreter/ffi.gleam` registers the module so the name is
   callable in the reference runtime;

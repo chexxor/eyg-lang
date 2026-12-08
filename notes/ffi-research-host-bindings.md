@@ -145,7 +145,7 @@ The pieces exist, in three places, at three different times:
 
 - **At grant time** the CLI already audits a `--ffi` module against its own certificate before anything
   runs: it reads the module's export list and refuses the grant if a declared `export` is not there
-  (`packages/gleam_cli/src/eyg/cli/internal/contract.gleam:410-427`). At HEAD `864e68d` it reported only
+  (`packages/gleam_cli/src/eyg/cli/internal/contract.gleam:420-456`). At HEAD `864e68d` it reported only
   the *first* such name - `[missing, ..]` - not the whole list. Commit `5329630` on 2026-12-07 changed
   that: every declaration whose export is absent is named, with the file the declaration came from and
   the module's export list, and a declared arity outside 1..4 is refused where it is read. The policy is

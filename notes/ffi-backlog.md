@@ -403,7 +403,7 @@ host does not define them), Erlang is the friendliest (every NIF must have an Er
 is refused before it starts when a declaration names a binding the host cannot supply; the failure names
 every missing declaration, the file the declaration came from, and what the module exports; a declared
 arity has to be 1..4. The audit reports every miss now, not the first
-(`packages/gleam_cli/src/eyg/cli/internal/contract.gleam:455`, `missing_export_error` at `:515-562`),
+(`packages/gleam_cli/src/eyg/cli/internal/contract.gleam:455`, `missing_export_error` at `:515-569`),
 pinned by `packages/gleam_cli/test/eyg/cli/ffi_test.gleam:199`.
 
 **What is not built.** The audit sees the declarations the invocation names. A published CID carries no
