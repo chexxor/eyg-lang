@@ -72,12 +72,13 @@ Three things follow from that declaration, and none of them is inferred from the
   checked before the program runs, and both are reported in full rather than one at a time.
 
 **The export audit lists every miss.** A certificate with two declarations naming exports the module
-does not have (measured 2026-12-07 on HEAD `5329630`, repository root):
+does not have (run from `packages/gleam_cli`, measured 2026-12-07 on the commit that landed it,
+`5329630`):
 
 ```
-$ bun packages/gleam_cli/bin/eyg-dev.mjs --certificate packages/gleam_cli/test/fixtures/ffi/missing_exports.json check -c '1'
-error: --ffi packages/gleam_cli/test/fixtures/ffi/ladder.mjs: 2 declarations name an export the module does not export
-hint: packages/gleam_cli/test/fixtures/ffi/ladder.mjs exports 4 names: four, one, three, two; the declaration is in packages/gleam_cli/test/fixtures/ffi/missing_exports.json
+$ bun bin/eyg-dev.mjs --certificate test/fixtures/ffi/two_missing.json check -c '1'
+error: --ffi test/fixtures/ffi/ladder.mjs: 2 declarations name an export the module does not export
+hint: test/fixtures/ffi/ladder.mjs exports 4 names: four, one, three, two; the declaration is in test/fixtures/ffi/two_missing.json
   !alpha expects export alpha
   !beta expects export beta
 ```
@@ -88,9 +89,9 @@ module actually exports. Before this, the audit reported one miss per run.
 **The arity is bounded at the point the declaration is read.** `packages/gleam_interpreter/src/eyg/interpreter/ffi.gleam:211-234` marshals a host call through cases for 1, 2, 3 and 4 arguments; anything else was accepted by the checker and silently truncated by the machine. Now `max_host_arity` (`packages/gleam_cli/src/eyg/cli/internal/contract.gleam:68`) refuses what the runtime cannot build:
 
 ```
-$ bun packages/gleam_cli/bin/eyg-dev.mjs --certificate packages/gleam_cli/test/fixtures/ffi/arity_too_high.json run -c '!five(1, 2, 3, 4, 5)'
+$ bun bin/eyg-dev.mjs --certificate test/fixtures/ffi/arity_too_high.json run -c '!five(1, 2, 3, 4, 5)'
 error: !five declares arity 5; a host function declares between 1 and 4 arguments
-hint: the reference runtime builds a marshalling ladder for 1..4, so a declaration outside it is checked against one type and called with another; fix the declaration in packages/gleam_cli/test/fixtures/ffi/arity_too_high.json
+hint: the reference runtime builds a marshalling ladder for 1..4, so a declaration outside it is checked against one type and called with another; fix the declaration in test/fixtures/ffi/arity_too_high.json
 ```
 
 Arity 1, 2, 3 and 4 run; 5, 0 and -1 are refused, with every out-of-range entry named in the same

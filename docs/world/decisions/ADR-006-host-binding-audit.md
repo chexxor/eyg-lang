@@ -87,17 +87,16 @@ Erlang's rule (every native binding needs a pure fallback) is **not** adopted. E
 granted set, not per-module native code, so a per-binding fallback is a different mechanism. The
 transferable part is the timing: refuse the grant, not the call.
 
-## Reproduced, on HEAD `5329630`, 2026-12-07, repository root
+## Reproduced, on HEAD `5329630`, 2026-12-07, from `packages/gleam_cli`
 
 ```
-$ bun packages/gleam_cli/bin/eyg-dev.mjs --certificate packages/gleam_cli/test/fixtures/ffi/arity_too_high.json run -c '!five(1, 2, 3, 4, 5)'
+$ bun bin/eyg-dev.mjs --certificate test/fixtures/ffi/arity_too_high.json run -c '!five(1, 2, 3, 4, 5)'
 error: !five declares arity 5; a host function declares between 1 and 4 arguments
-hint: the reference runtime builds a marshalling ladder for 1..4, so a declaration outside it is checked against one type and called with another; fix the declaration in packages/gleam_cli/test/fixtures/ffi/arity_too_high.json
-exit 1
+hint: the reference runtime builds a marshalling ladder for 1..4, so a declaration outside it is checked against one type and called with another; fix the declaration in test/fixtures/ffi/arity_too_high.json
 ```
 
-The same certificate before the bound existed reached the machine and mis-executed
-(`notes/ffi-plan.md` milestone 14, and commit `864e68d`'s quoted transcript):
+Exit 1, and the run never started. The same certificate before the bound existed reached the machine
+and mis-executed (`notes/ffi-plan.md` milestone 14, and commit `864e68d`'s quoted transcript):
 
 ```
 $ bun packages/gleam_cli/bin/eyg-dev.mjs --ffi five.mjs --certificate five.eygffi.json eval -c '!five(1, 2, 3, 4, 5)'
@@ -107,9 +106,9 @@ error: function expected got: [1, {}, {}, {}, {}]
 Two declarations naming exports the module does not have, in one message:
 
 ```
-$ bun packages/gleam_cli/bin/eyg-dev.mjs --certificate packages/gleam_cli/test/fixtures/ffi/missing_exports.json check -c '1'
-error: --ffi packages/gleam_cli/test/fixtures/ffi/ladder.mjs: 2 declarations name an export the module does not export
-hint: packages/gleam_cli/test/fixtures/ffi/ladder.mjs exports 4 names: four, one, three, two; the declaration is in packages/gleam_cli/test/fixtures/ffi/missing_exports.json
+$ bun bin/eyg-dev.mjs --certificate test/fixtures/ffi/two_missing.json check -c '1'
+error: --ffi test/fixtures/ffi/ladder.mjs: 2 declarations name an export the module does not export
+hint: test/fixtures/ffi/ladder.mjs exports 4 names: four, one, three, two; the declaration is in test/fixtures/ffi/two_missing.json
   !alpha expects export alpha
   !beta expects export beta
 ```
