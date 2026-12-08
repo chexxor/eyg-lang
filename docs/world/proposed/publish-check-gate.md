@@ -3,7 +3,7 @@ id: publish-check-gate
 type: adr
 owner: delegate
 status: proposed
-verified_at: 2026-12-07
+verified_at: 2026-12-08
 verify: "grep -q 'share.upload(source.File(file), config)' packages/gleam_cli/src/eyg/cli/publish.gleam && ! grep -q 'check' packages/gleam_cli/src/eyg/cli/publish.gleam && ! eyg check -c 'todo' >/dev/null 2>&1 && grep -q 'infer.all_errors(analysis)' packages/hub/src/hub/modules/controller.gleam && grep -q 'infer.pure()' packages/hub/src/hub/modules/controller.gleam && ! grep -q 'opt_in' packages/gleam_cli/src/eyg/cli/share.gleam"
 confidence: high
 sources: [packages/gleam_cli/src/eyg/cli/publish.gleam, packages/gleam_cli/src/eyg/cli/share.gleam, packages/gleam_cli/src/eyg/cli/check.gleam, packages/gleam_cli/src/eyg/cli/internal/opt_in.gleam, packages/gleam_hub/src/eyg/hub/client.gleam, packages/gleam_hub/src/eyg/hub/publisher.gleam, packages/hub/src/hub/modules/controller.gleam, packages/hub/test/hub/modules/controller_test.gleam, packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam, spec/README.md]

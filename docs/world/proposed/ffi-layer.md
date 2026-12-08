@@ -3,7 +3,7 @@ id: ffi-layer
 type: adr
 owner: delegate
 status: superseded
-verified_at: 2026-12-07
+verified_at: 2026-12-08
 verify: "test -f spec/builtins.json && grep -q 'Builtin(identifier: String)' packages/gleam_ir/src/eyg/ir/tree.gleam && node -e 'const fs=require("fs");const d=JSON.parse(fs.readFileSync("spec/builtins.json","utf8")).builtins.map(b=>b.name).sort();const a=fs.readFileSync("packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam","utf8").match(/^    #\("[a-z_]+",/gm).map(m=>m.trim().slice(3,-2)).sort();if(JSON.stringify(a)!==JSON.stringify(d)){console.log("contract and checker differ");process.exit(1)}' && grep -q '"never" ->' packages/gleam_compiler/src/eyg/compiler/js.gleam && ! grep -q '"fixed" ->' packages/gleam_compiler/src/eyg/compiler/js.gleam && grep -q 'readStdin' packages/loam/src/loam/system.gleam"
 confidence: high
 sources: [packages/gleam_ir/src/eyg/ir/tree.gleam, spec/builtins.json, packages/gleam_compiler/test/eyg/compile/builtin_contract_test.gleam, packages/gleam_interpreter/test/eyg/builtin_contract_test.gleam, packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam, packages/gleam_interpreter/src/eyg/interpreter/state.gleam, packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam, packages/gleam_compiler/src/eyg/compiler/js.gleam, packages/touch_grass/src/touch_grass/interface.gleam, packages/loam/src/loam/platform/computer.gleam, packages/loam/src/loam/system.gleam, spec/README.md, spec/evaluation/builtins_suite.json, notes/ffi-research.md, docs/world/proposed/capability-records.md, docs/world/proposed/release-attestation.md]

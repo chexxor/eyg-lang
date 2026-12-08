@@ -3,7 +3,7 @@ id: guide.ir-interpreter
 type: entity
 owner: delegate
 status: current
-verified_at: 2026-12-07
+verified_at: 2026-12-08
 verify: "test -f guides/ir_interpreter.md && grep -c '^```mermaid' guides/ir_interpreter.md | grep -qx 4 && grep -c 'dict.insert' packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam | grep -qx 30 && grep -q 'pub fn deep(label, handle, exec, meta, env, k)' packages/gleam_interpreter/src/eyg/interpreter/state.gleam && grep -q 'UnhandledEffect' packages/gleam_interpreter/src/eyg/interpreter/break.gleam"
 confidence: high
 sources: [guides/ir_interpreter.md, packages/gleam_interpreter/src/eyg/interpreter/state.gleam, packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam, packages/gleam_interpreter/src/eyg/interpreter/break.gleam, packages/loam/src/loam/execute.gleam]

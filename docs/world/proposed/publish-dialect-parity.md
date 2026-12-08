@@ -3,7 +3,7 @@ id: publish-dialect-parity
 type: adr
 owner: delegate
 status: proposed
-verified_at: 2026-12-07
+verified_at: 2026-12-08
 verify: "grep -q 'opt_in.classes != None' packages/gleam_cli/src/eyg/cli/internal/opt_in.gleam && grep -q 'Publish(package: String, file: String)' packages/gleam_cli/src/eyg/cli/args.gleam && grep -q 'rewrites the IR using only nodes that already exist' packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam && grep -q 'same IR node as an ordinary string' packages/gleam_parser/src/eyg/parser/parser.gleam && grep -q 'idempotence' formal/lean/check_corpus.sh && grep -q 'string with line breaks' spec/ir_suite.json && grep -q 'source.parse_input(code, input)' packages/gleam_cli/src/eyg/cli/share.gleam"
 confidence: high
 sources: [packages/gleam_cli/src/eyg/cli/args.gleam, packages/gleam_cli/src/eyg/cli/internal/opt_in.gleam, packages/loam/src/loam/source.gleam, packages/gleam_cli/src/eyg/cli/share.gleam, packages/gleam_parser/src/eyg/parser/parser.gleam, packages/gleam_parser/src/eyg/parser/lexer.gleam, packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam, packages/gleam_ir/src/eyg/ir/tree.gleam, spec/ir_suite.json, guides/syntax.md, guides/class_dictionaries.md, formal/lean/check_corpus.sh, docs/world/proposed/multiline-strings.md, docs/world/decisions/ADR-001-ir-as-the-stable-interface.md]

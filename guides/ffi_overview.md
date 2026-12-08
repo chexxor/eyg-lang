@@ -68,8 +68,38 @@ Three things follow from that declaration, and none of them is inferred from the
 - `!word_count` type checks. `!word_count({})` is a check error, not a run-time break.
 - A name the host never declared is refused statically: `error: missing builtin '!slug'`, with a
   hint naming the contract.
-- The export must exist. A certificate naming `mumble` when the module exports no `mumble` is a
-  declaration error found before the program runs.
+- The export must exist, and the declared arity has to be one the runtime can build. Both are
+  checked before the program runs, and both are reported in full rather than one at a time.
+
+**The export audit lists every miss.** A certificate with two declarations naming exports the module
+does not have (measured 2026-12-07 on HEAD `5329630`, repository root):
+
+```
+$ bun packages/gleam_cli/bin/eyg-dev.mjs --certificate packages/gleam_cli/test/fixtures/ffi/missing_exports.json check -c '1'
+error: --ffi packages/gleam_cli/test/fixtures/ffi/ladder.mjs: 2 declarations name an export the module does not export
+hint: packages/gleam_cli/test/fixtures/ffi/ladder.mjs exports 4 names: four, one, three, two; the declaration is in packages/gleam_cli/test/fixtures/ffi/missing_exports.json
+  !alpha expects export alpha
+  !beta expects export beta
+```
+
+Two names, not the first one, and the message says which file the declaration came from and what the
+module actually exports. Before this, the audit reported one miss per run.
+
+**The arity is bounded at the point the declaration is read.** `packages/gleam_interpreter/src/eyg/interpreter/ffi.gleam:211-234` marshals a host call through cases for 1, 2, 3 and 4 arguments; anything else was accepted by the checker and silently truncated by the machine. Now `max_host_arity` (`packages/gleam_cli/src/eyg/cli/internal/contract.gleam:68`) refuses what the runtime cannot build:
+
+```
+$ bun packages/gleam_cli/bin/eyg-dev.mjs --certificate packages/gleam_cli/test/fixtures/ffi/arity_too_high.json run -c '!five(1, 2, 3, 4, 5)'
+error: !five declares arity 5; a host function declares between 1 and 4 arguments
+hint: the reference runtime builds a marshalling ladder for 1..4, so a declaration outside it is checked against one type and called with another; fix the declaration in packages/gleam_cli/test/fixtures/ffi/arity_too_high.json
+```
+
+Arity 1, 2, 3 and 4 run; 5, 0 and -1 are refused, with every out-of-range entry named in the same
+message (`packages/gleam_cli/test/eyg/cli/ffi_test.gleam:163-196`). The bound applies to every
+declaration source - `--certificate`, the sibling file, the module's own `__eygFfi` - because they all
+pass through the same decoder. Nothing in `spec/builtins.json` is affected: its entries declare 1, 2
+or 3 arguments. Removing the `Arity1..Arity4` ladder entirely is a different, unauthorised piece of
+work (milestone 14 in `notes/ffi-plan.md`); this is the fence around it. The policy behind both is
+[ADR-006](../docs/world/decisions/ADR-006-host-binding-audit.md).
 
 The declaration does not have to live in the module. For each `--ffi` the CLI looks for, in order: a
 file given with `--certificate`, a sibling `<stem>.eygffi.json`, then the module's own `__eygFfi`
@@ -275,6 +305,10 @@ repository currently claims a `proved` replacement.
 
 Labelled plainly, so it is not mistaken for behaviour:
 
+- the host-binding audit covers the declarations the invocation names - `--ffi` modules and their
+  certificates. A published CID carries no record of the bindings its term needs, so a module fetched
+  from the hub still finds out one name at a time at the first call site the checker reaches;
+
 - there is no `--grant` flag that narrows the effect surface; `--ffi` grants primitives, not effects;
 - `run`, `eval` and `compile` apply the same grant as `check`, but `publish` still uploads the parsed
   IR without running any analysis;
@@ -293,5 +327,6 @@ Those are tracked in `notes/ffi-backlog.md` and sequenced in `notes/ffi-plan.md`
 | how is a capability declared and checked? | `docs/world/decisions/ADR-003-capability-ffi.md` |
 | when may a fast body replace a definition, and on what evidence? | `docs/world/decisions/ADR-004-performance-ffi.md` |
 | who wins when the program and the host disagree? | `docs/world/decisions/ADR-005-grant-precedence.md` |
+| when is a host binding checked, and what if it is not there? | `docs/world/decisions/ADR-006-host-binding-audit.md` |
 | what is the ordered plan? | `notes/ffi-plan.md` |
 | what is still unresolved? | `notes/ffi-backlog.md` |

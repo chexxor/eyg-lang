@@ -3,7 +3,7 @@ id: compiler.guard-discharge
 type: entity
 owner: delegate
 status: current
-verified_at: 2026-12-07
+verified_at: 2026-12-08
 verify: "grep -q 'pub fn discharged_call' packages/gleam_analysis/src/eyg/analysis/precondition.gleam && grep -q 'precondition.discharged_call' packages/gleam_compiler/src/eyg/compiler/js.gleam && grep -q 'check_shape' packages/gleam_compiler/test/eyg/compile/spec_test.gleam && grep -c '\"emitted\"' spec/evaluation/builtins_suite.json | grep -qx 4 && (cd packages/gleam_analysis && gleam test --target javascript 2>&1 | tail -1 | grep -q 'no failures')"
 confidence: high
 sources: [packages/gleam_analysis/src/eyg/analysis/precondition.gleam, packages/gleam_compiler/src/eyg/compiler/js.gleam, packages/gleam_analysis/test/eyg/analysis/precondition_test.gleam, packages/gleam_compiler/test/eyg/compile/spec_test.gleam, spec/evaluation/builtins_suite.json, notes/ffi-backlog.md, guides/builtins_reference.md]

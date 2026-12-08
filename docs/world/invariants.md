@@ -7,7 +7,7 @@ id: invariant.cli.test-suite
 type: invariant
 owner: human
 status: current
-verified_at: 2026-12-07
+verified_at: 2026-12-08
 verify: "for p in aok standard eyg overlay json fs edit option http; do grep -q eyg_packages/$p/ entry.eyg || exit 1; done && grep -q 'eyg script entry.eyg' .github/workflows/test.yml"
 confidence: high
 sources: [entry.eyg, .github/workflows/test.yml]
@@ -28,7 +28,7 @@ id: invariant.cli.effect-surface
 type: invariant
 owner: human
 status: current
-verified_at: 2026-12-07
+verified_at: 2026-12-08
 verify: "grep -q 'pub type Effect' packages/touch_grass/src/touch_grass/harness/computer.gleam"
 confidence: high
 sources: [packages/touch_grass/src/touch_grass/harness/computer.gleam, packages/loam/src/loam/platform/computer.gleam]
@@ -45,7 +45,7 @@ id: invariant.world-model.project-local
 type: invariant
 owner: human
 status: current
-verified_at: 2026-12-07
+verified_at: 2026-12-08
 verify: "grep -q 'pi-simple-world-model' .pi/settings.json && test -f docs/world/00-map.md"
 confidence: high
 sources: [.pi/settings.json, docs/world/00-map.md]
@@ -63,7 +63,7 @@ id: invariant.manifest-outside-the-term
 type: invariant
 owner: human
 status: current
-verified_at: 2026-12-07
+verified_at: 2026-12-08
 verify: "grep -q 'Builtin(identifier: String)' packages/gleam_ir/src/eyg/ir/tree.gleam && ! grep -qE '(Rewrite|Substitution|Manifest|Foreign|Guard)\(' packages/gleam_ir/src/eyg/ir/tree.gleam"
 confidence: high
 sources: [packages/gleam_ir/src/eyg/ir/tree.gleam, packages/gleam_ir/src/eyg/ir/cid.gleam, packages/gleam_ir/src/eyg/ir/car.gleam, docs/world/decisions/ADR-004-performance-ffi.md, notes/ffi-backlog.md]

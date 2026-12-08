@@ -3,7 +3,7 @@ id: repository-architecture
 type: adr
 owner: delegate
 status: proposed
-verified_at: 2026-12-07
+verified_at: 2026-12-08
 verify: "grep -q 'pub fn route' packages/hub/src/hub/router.gleam && grep -q 'ir.pin(source' packages/gleam_cli/src/eyg/cli/share.gleam && grep -q 'Release(package: String, version: Int, module: v1.Cid)' packages/gleam_hub/src/eyg/hub/publisher.gleam && grep -q 'previous: Option(v1.Cid)' packages/untethered/src/untethered/substrate.gleam && grep -q 'CREATE TABLE package_entries' packages/hub/priv/migrations/20260404073658-create_package_entries_table.sql && ! grep -qi 'search' packages/hub/src/hub/router.gleam"
 confidence: medium
 sources: [packages/hub/src/hub/router.gleam, packages/hub/src/hub/modules/bundle.gleam, packages/hub/src/hub/modules/data.gleam, packages/hub/priv/migrations/20260401191017-create_module_table.sql, packages/hub/priv/migrations/20260404073658-create_package_entries_table.sql, packages/untethered/src/untethered/substrate.gleam, packages/gleam_hub/src/eyg/hub/publisher.gleam, packages/gleam_cli/src/eyg/cli/share.gleam, packages/gleam_cli/src/eyg/cli/publish.gleam, guides/workspace_modules.md, docs/world/proposed/ir-version-attribute.md, docs/world/proposed/attestation-record.md, docs/world/proposed/publish-local-gate.md, docs/world/proposed/origin-resolution.md]

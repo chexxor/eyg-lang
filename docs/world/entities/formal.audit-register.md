@@ -3,7 +3,7 @@ id: formal.audit-register
 type: entity
 owner: delegate
 status: current
-verified_at: 2026-12-07
+verified_at: 2026-12-08
 verify: 'A=notes/mirror-seam-audit.md; C=formal/lean/audit/calibration; [ "$(grep -cE "^[^#]*#[0-9]+ \| [a-z-]+ \| [a-z]+ \| (not-an-issue|new obligation|fixed|open) \|" "$A")" = 9 ] && grep -qE "^Open findings: 0 of 9" "$A" && grep -q "@gate findings-open" formal/lean/check.sh && grep -q "audit findings (open / dispositioned)" guides/understanding_the_formal_proof.md && grep -q "audit findings (open / dispositioned)" formal/README.md && for f in mutation.diff calib-prompt-A.txt calib-prompt-B.txt calib-A.txt calib-B.txt; do test -f "$C/$f" || exit 1; done && for f in calib-A.txt calib-B.txt; do for n in 35 37; do grep -q "FINDING #${n} " "$C/$f" || exit 1; done; grep -q "^recall: *2 of 2" "$C/$f" || exit 1; done && [ "$(grep -cE "^[-+]  \| " "$C/mutation.diff")" = 4 ] && O=$(sh formal/lean/check_audit.sh) && N=$(grep -c "Mirrors " formal/lean/Theorems.lean) && [ "$(ls formal/lean/audit/transcripts | grep -cE "^(A|B)[0-9]+\.txt$")" = 26 ] && printf "%s\n" "$O" | grep -qx "OK audit: 26 packet transcripts, 61622 bytes, coverage 1-$N by both roles, 9 findings traced to a transcript, 0 untraced, 0 orphans" && [ "$N" = 89 ] && grep -q "^OK audit:" formal/README.md'
 confidence: high
 sources: [notes/mirror-seam-audit.md, formal/lean/check.sh, formal/lean/check_audit.sh, formal/lean/Theorems.lean, guides/understanding_the_formal_proof.md, formal/README.md, formal/lean/audit/README.md, formal/lean/audit/digest.tsv, formal/lean/audit/calibration/calib-A.txt, formal/lean/audit/calibration/calib-B.txt, formal/lean/audit/calibration/mutation.diff]

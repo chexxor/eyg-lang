@@ -3,7 +3,7 @@ id: ADR-004-performance-ffi
 type: adr
 owner: delegate
 status: current
-verified_at: 2026-12-07
+verified_at: 2026-12-08
 verify: "grep -q 'Header(version: Int, roots: List(v1.Cid))' packages/gleam_ir/src/eyg/ir/car.gleam && grep -q 'Number.isSafeInteger(result)' packages/gleam_compiler/src/eyg/compiler/js.gleam && grep -q 'integer.is_safe(return)' packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam && grep -q 'Unrepresentable' spec/evaluation/builtins_suite.json && ! eyg eval -c '!int_multiply(4503599627370496, 2)' >/dev/null"
 confidence: high
 sources: [packages/gleam_compiler/src/eyg/compiler/js.gleam, packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam, packages/gleam_ir/src/eyg/ir/integer.gleam, packages/gleam_ir/src/eyg/ir/car.gleam, packages/gleam_ir/src/eyg/ir/cid.gleam, packages/loam/src/loam/system.gleam, spec/builtins.json, notes/ffi-research.md, notes/ffi-plan.md, notes/integer-precision-on-javascript.md, docs/world/decisions/ADR-002-ffi-two-axes.md, docs/world/proposed/ir-outbox.md]

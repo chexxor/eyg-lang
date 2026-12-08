@@ -3,7 +3,7 @@ id: formal.corpus
 type: entity
 owner: delegate
 status: current
-verified_at: 2026-12-07
+verified_at: 2026-12-08
 verify: "test -f formal/lean/check_corpus.sh && grep -q 'check_corpus.sh' .github/workflows/test.yml && [ \"$(wc -l < formal/lean/corpus/ids.txt)\" = 17 ] && [ \"$(wc -l < formal/lean/corpus/unify/ids.txt)\" = 23 ] && [ \"$(ls formal/lean/corpus/unify/*.txt | grep -vc ids.txt)\" = 23 ]"
 confidence: high
 sources: [formal/lean/check_corpus.sh, formal/lean/Driver.lean, formal/lean/corpus/README.md, formal/lean/corpus/ids.txt, packages/gleam_analysis/test/eyg/analysis/class_/corpus_harness.gleam, packages/gleam_analysis/test/eyg/analysis/class_/corpus_harness_test.gleam, formal/lean/check.sh, guides/understanding_the_formal_proof.md, formal/README.md]

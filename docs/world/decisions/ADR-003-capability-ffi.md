@@ -3,7 +3,7 @@ id: ADR-003-capability-ffi
 type: adr
 owner: delegate
 status: accepted
-verified_at: 2026-12-07
+verified_at: 2026-12-08
 verify: "grep -q 'infer.with_builtins' packages/gleam_cli/src/eyg/cli/check.gleam && grep -q 'pub fn with_builtins' packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam && node -e 'const c=require(\"./spec/builtins.json\"); if (c.builtins.some(b => !b.kind || b.callbacks === undefined)) process.exit(1)' && grep -q 'UnallowedCallback' packages/gleam_analysis/src/eyg/analysis/type_/binding/error.gleam && grep -q 'callback_is_within_declaration' packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam"
 confidence: high
 sources: [packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam, packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam, packages/gleam_cli/src/eyg/cli/check.gleam, packages/gleam_cli/src/eyg/cli/internal/contract.gleam, packages/touch_grass/src/touch_grass/interface.gleam, spec/builtins.json, notes/ffi-research.md, notes/ffi-plan.md, notes/ffi-certificate-location.md, docs/world/decisions/ADR-002-ffi-two-axes.md, docs/world/proposed/capability-records.md]

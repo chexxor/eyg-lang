@@ -3,7 +3,7 @@ id: analysis.reentrancy-check
 type: entity
 owner: delegate
 status: current
-verified_at: 2026-12-07
+verified_at: 2026-12-08
 verify: "grep -q 'Why partial application is the mechanism' guides/ffi_overview.md && grep -q 'callback_is_within_declaration' guides/ffi_overview.md && [ \"$(grep -c '\\\"kind\\\": \\\"reentrant\\\"' spec/builtins.json)\" = 4 ] && [ \"$(grep -c '\\\"callbacks\\\": \\\"all\\\"' spec/builtins.json)\" = 4 ] && grep -q 'callback_is_within_declaration' packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam && grep -q 'UnallowedCallback' packages/gleam_analysis/src/eyg/analysis/type_/binding/error.gleam && grep -q 'Partial(v.Builtin(\"list_fold\")' packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam && test -f notes/reentrancy-rule.md && grep -qi 'milestone 14' notes/ffi-plan.md && bun packages/gleam_cli/bin/eyg-dev.mjs check -c '!list_fold([1, 2], 0, (x, acc) -> { !int_add(acc, x) })' >/dev/null"
 confidence: high
 sources: [guides/ffi_overview.md, spec/builtins.json, packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam, packages/gleam_analysis/src/eyg/analysis/type_/binding/error.gleam, packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam, packages/gleam_cli/src/eyg/cli/internal/contract.gleam, packages/touch_grass/src/touch_grass/harness/computer.gleam, notes/reentrancy-rule.md, notes/ffi-plan.md]

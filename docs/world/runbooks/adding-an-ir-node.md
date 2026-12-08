@@ -3,7 +3,7 @@ id: adding-an-ir-node
 type: runbook
 owner: human
 status: current
-verified_at: 2026-12-07
+verified_at: 2026-12-08
 verify: "for c in Variable Lambda Apply Let Binary Integer String Tail Cons Vacant Empty Extend Select Overwrite Tag Case NoCases Perform Handle Builtin Reference; do grep -q \"ir\.$c\" packages/gleam_ir/src/eyg/ir/dag_json.gleam || exit 1; done && grep -q 'ir_suite.json' packages/gleam_ir/test/eyg/ir/dag_json_test.gleam && grep -q 'effects_suite.json' packages/gleam_interpreter/test/eyg/interpreter_test.gleam"
 confidence: high
 sources: [packages/gleam_ir/src/eyg/ir/tree.gleam, packages/gleam_ir/src/eyg/ir/dag_json.gleam, spec/README.md, spec/ir_suite.json, guides/ir_backends.md]

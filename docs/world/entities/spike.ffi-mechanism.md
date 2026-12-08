@@ -3,7 +3,7 @@ id: spike.ffi-mechanism
 type: entity
 owner: delegate
 status: current
-verified_at: 2026-12-07
+verified_at: 2026-12-08
 verify: "test -f spike/ffi/PURPOSE && test -f spike/ffi/RESULTS.md && node spike/ffi/resolve.mjs | grep -q 'selected 3' && grep -q 'DIVERGENCE shipped=value 9007199254740992' spike/ffi/RESULTS.md && grep -q 'Milestone 11' notes/ffi-plan.md"
 confidence: high
 sources: [spike/ffi/PURPOSE, spike/ffi/RESULTS.md, spike/ffi/manifest.json, spike/ffi/resolve.mjs, spike/ffi/guard.mjs, spike/ffi/differential.mjs, notes/ffi-plan.md, docs/world/decisions/ADR-004-performance-ffi.md, packages/gleam_interpreter/test/eyg/interpreter_test.gleam, packages/gleam_compiler/test/eyg/compile/spec_test.gleam]

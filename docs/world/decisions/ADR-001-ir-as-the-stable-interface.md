@@ -3,7 +3,7 @@ id: ADR-001-ir-as-the-stable-interface
 type: adr
 owner: human
 status: accepted
-verified_at: 2026-12-07
+verified_at: 2026-12-08
 verify: "for c in Variable Lambda Apply Let Binary Integer String Tail Cons Vacant Empty Extend Select Overwrite Tag Case NoCases Perform Handle Builtin Reference; do grep -q \"^  $c\" packages/gleam_ir/src/eyg/ir/tree.gleam || exit 1; done && grep -q 'stable interface' spec/README.md && test -f spike/eyg2wasm/RESULTS.md && test -f spike/eyg2llvm/RESULTS.md && test -f guides/ir_backends.md && grep -q '24,810' spike/eyg2llvm/RESULTS.md"
 confidence: high
 sources: [spec/README.md, packages/gleam_ir/src/eyg/ir/tree.gleam, packages/gleam_ir/src/eyg/ir/dag_json.gleam, packages/gleam_compiler/src/eyg/compiler/ir.gleam, packages/gleam_interpreter/src/eyg/interpreter/state.gleam, spike/eyg2wasm/RESULTS.md, spike/eyg2llvm/RESULTS.md, guides/ir.md, guides/ir_backends.md, notes/ir-design-landscape.md]

@@ -3,7 +3,7 @@ id: ADR-002-ffi-two-axes
 type: adr
 owner: delegate
 status: accepted
-verified_at: 2026-12-07
+verified_at: 2026-12-08
 verify: "grep -q 'supersedes: ffi-layer' docs/world/decisions/ADR-002-ffi-two-axes.md && grep -q 'superseded_by: ADR-002-ffi-two-axes' docs/world/proposed/ffi-layer.md && grep -q 'Perform(label: String)' packages/gleam_ir/src/eyg/ir/tree.gleam && grep -q 'Builtin(identifier: String)' packages/gleam_ir/src/eyg/ir/tree.gleam && grep -q 'computer.cast(label, lift)' packages/loam/src/loam/execute.gleam && grep -q 'Empty -> Error(break.UnhandledEffect(label, arg))' packages/gleam_interpreter/src/eyg/interpreter/state.gleam && grep -q '\"total\"' spec/builtins.json"
 confidence: high
 sources: [packages/gleam_ir/src/eyg/ir/tree.gleam, packages/gleam_interpreter/src/eyg/interpreter/builtin.gleam, packages/gleam_interpreter/src/eyg/interpreter/state.gleam, packages/gleam_analysis/src/eyg/analysis/inference/levels_j/contextual.gleam, packages/gleam_analysis/src/eyg/analysis/type_/isomorphic.gleam, packages/touch_grass/src/touch_grass/interface.gleam, packages/loam/src/loam/execute.gleam, packages/loam/src/loam/platform/computer.gleam, spec/builtins.json, spec/README.md, notes/ffi-research.md, notes/ffi-plan.md, notes/integer-precision-on-javascript.md, docs/world/proposed/ffi-layer.md]

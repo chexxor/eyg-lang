@@ -3,7 +3,7 @@ id: attestation-record
 type: adr
 owner: delegate
 status: proposed
-verified_at: 2026-12-07
+verified_at: 2026-12-08
 verify: "grep -q 'inserted_at TIMESTAMPTZ' packages/hub/priv/migrations/20260401191017-create_module_table.sql && grep -q 'check_all(modules, empty(), context.db)' packages/hub/src/hub/modules/controller.gleam && ! grep -q 'checked_at' packages/hub/src/hub/modules/data.gleam && grep -q 'Invalid(state.Reason(meta))' packages/gleam_hub/src/eyg/hub/cache.gleam && ! grep -q 'NotEygCode' packages/gleam_hub/src/eyg/hub/cache.gleam"
 confidence: medium
 sources: [packages/hub/src/hub/modules/controller.gleam, packages/hub/src/hub/modules/data.gleam, packages/hub/priv/migrations/20260401191017-create_module_table.sql, packages/gleam_hub/src/eyg/hub/cache.gleam, packages/gleam_hub/src/eyg/hub/publisher.gleam, packages/gleam_ir/src/eyg/ir/cid.gleam, packages/untethered/src/untethered/ledger/schema.gleam, docs/world/proposed/release-attestation.md, docs/world/proposed/hole-vs-unreadable.md]
