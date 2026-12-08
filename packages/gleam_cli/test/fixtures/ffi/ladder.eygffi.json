@@ -1,0 +1,36 @@
+{
+  "functions": [
+    {
+      "name": "one",
+      "export": "one",
+      "arity": 1,
+      "kind": "pure",
+      "callbacks": "all",
+      "type": { "t": "fun", "arg": { "t": "integer" }, "effect": { "t": "empty" }, "ret": { "t": "integer" } }
+    },
+    {
+      "name": "two",
+      "export": "two",
+      "arity": 2,
+      "kind": "pure",
+      "callbacks": "all",
+      "type": { "t": "fun", "arg": { "t": "integer" }, "effect": { "t": "empty" }, "ret": { "t": "fun", "arg": { "t": "integer" }, "effect": { "t": "empty" }, "ret": { "t": "integer" } } }
+    },
+    {
+      "name": "three",
+      "export": "three",
+      "arity": 3,
+      "kind": "pure",
+      "callbacks": "all",
+      "type": { "t": "fun", "arg": { "t": "integer" }, "effect": { "t": "empty" }, "ret": { "t": "fun", "arg": { "t": "integer" }, "effect": { "t": "empty" }, "ret": { "t": "fun", "arg": { "t": "integer" }, "effect": { "t": "empty" }, "ret": { "t": "integer" } } } }
+    },
+    {
+      "name": "four",
+      "export": "four",
+      "arity": 4,
+      "kind": "pure",
+      "callbacks": "all",
+      "type": { "t": "fun", "arg": { "t": "integer" }, "effect": { "t": "empty" }, "ret": { "t": "fun", "arg": { "t": "integer" }, "effect": { "t": "empty" }, "ret": { "t": "fun", "arg": { "t": "integer" }, "effect": { "t": "empty" }, "ret": { "t": "fun", "arg": { "t": "integer" }, "effect": { "t": "empty" }, "ret": { "t": "integer" } } } } }
+    }
+  ]
+}

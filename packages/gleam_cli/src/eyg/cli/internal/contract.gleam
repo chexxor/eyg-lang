@@ -27,6 +27,7 @@ import eyg/cli/internal/config
 import eyg/interpreter/ffi
 import gleam/dict
 import gleam/dynamic/decode
+import gleam/int
 import gleam/json
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -55,6 +56,16 @@ pub type Contract {
 }
 
 pub const contract_file = "spec/builtins.json"
+
+/// The largest number of arguments a host declaration may promise.
+///
+/// The reference interpreter marshals a host call through `state.Arity1..Arity4`
+/// (`packages/gleam_interpreter/src/eyg/interpreter/ffi.gleam:211-234`); a
+/// declaration above that is accepted by the checker and truncated by the machine,
+/// while the emitted JavaScript gathers arguments to whatever the declaration says.
+/// One number, checked where the declaration is read, is what keeps the two runtimes
+/// agreeing. Changing the ceiling means changing the ladder, which is roadmap item 10.
+pub const max_host_arity = 4
 
 // `callbacks` is either the string "all" or a closed list of labels. A closed
 // list is kept as a list; "all" becomes the sentinel ["*"] which the analysis
@@ -416,16 +427,6 @@ fn collect(
                       !list.any(exports, fn(name) { name == function.export })
                     })
                   {
-                    [missing, ..] ->
-                      system.Done(Error(
-                        "--ffi "
-                        <> host.module
-                        <> ": "
-                        <> missing.name
-                        <> " is declared with export "
-                        <> missing.export
-                        <> ", which the module does not export",
-                      ))
                     [] -> {
                       ffi.register(
                         host.module,
@@ -449,6 +450,10 @@ fn collect(
                         list.append(foreign, declared),
                       )
                     }
+                    missing ->
+                      system.Done(
+                        Error(missing_export_error(host, missing, exports)),
+                      )
                   }
               }
             }
@@ -503,6 +508,59 @@ fn declarations(host: Host) -> Result(List(Foreign), String) {
   }
 }
 
+// Every declaration that names an export the module does not have, in one message:
+// the module, where the declaration came from, each name and the export it expects,
+// and what the module actually exports. Listing them all means a caller fixes the
+// certificate in one pass instead of one error per run.
+fn missing_export_error(
+  host: Host,
+  missing: List(Foreign),
+  exports: List(String),
+) -> String {
+  let declared_in = case host.where {
+    None -> "the module's own `__eygFfi` export"
+    Some(path) -> path
+  }
+
+  let each =
+    missing
+    |> list.map(fn(function) {
+      "  !" <> function.name <> " expects export " <> function.export
+    })
+    |> string.join("\n")
+
+  let found = case exports {
+    [] -> "exports nothing"
+    [name] -> "exports 1 name: " <> name
+    many ->
+      "exports "
+      <> int.to_string(list.length(many))
+      <> " names: "
+      <> string.join(many, ", ")
+  }
+
+  let plural = case list.length(missing) {
+    1 -> ""
+    _ -> "s"
+  }
+
+  "error: --ffi "
+  <> host.module
+  <> ": "
+  <> int.to_string(list.length(missing))
+  <> " declaration"
+  <> plural
+  <> " name an export the module does not export"
+  <> "\nhint: "
+  <> host.module
+  <> " "
+  <> found
+  <> "; the declaration is in "
+  <> declared_in
+  <> "\n"
+  <> each
+}
+
 // `<name>.mjs` beside the module, same stem, different extension.
 fn sibling_certificate(module: String) -> String {
   case string.split(module, ".") {
@@ -521,11 +579,47 @@ fn decode_entries(
 ) -> Result(List(Foreign), String) {
   case json.parse(text, certificate_body_decoder()) {
     Ok([]) -> Error(origin <> ": the certificate declares no function")
-    Ok(entries) ->
-      Ok(list.map(entries, fn(entry) { Foreign(..entry, module: module) }))
+    Ok(entries) -> {
+      let entries =
+        list.map(entries, fn(entry) { Foreign(..entry, module: module) })
+      case out_of_range(entries) {
+        [] -> Ok(entries)
+        bad -> Error(arity_error(bad, origin))
+      }
+    }
     Error(_) ->
       Error(origin <> ": the certificate is not shaped like a declaration list")
   }
+}
+
+// A declaration whose arity the runtime cannot build. Reported in certificate order,
+// so the first one named is the first one the reader sees in the file.
+fn out_of_range(entries: List(Foreign)) -> List(Foreign) {
+  list.filter(entries, fn(entry) {
+    entry.arity < 1 || entry.arity > max_host_arity
+  })
+}
+
+// Every bad entry at once. A caller fixing one declaration should not have to run the
+// command again to discover the second.
+fn arity_error(bad: List(Foreign), origin: String) -> String {
+  let named =
+    bad
+    |> list.map(fn(entry) {
+      "!" <> entry.name <> " declares arity " <> int.to_string(entry.arity)
+    })
+    |> string.join(" and ")
+
+  "error: "
+  <> named
+  <> "; a host function declares between 1 and "
+  <> int.to_string(max_host_arity)
+  <> " arguments"
+  <> "\nhint: the reference runtime builds a marshalling ladder for 1.."
+  <> int.to_string(max_host_arity)
+  <> ", so a declaration outside it is checked against one type and called with another; fix the "
+  <> "declaration in "
+  <> origin
 }
 
 // Either a bare list of declarations, or an object whose "functions" field holds them.

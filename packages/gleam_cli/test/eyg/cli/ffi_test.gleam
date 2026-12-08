@@ -31,6 +31,18 @@ const builtin_clash = "test/fixtures/ffi/builtin_clash.json"
 
 const empty_module = "test/fixtures/ffi/empty.mjs"
 
+// A host with one function at each arity the reference runtime can marshal: 1..4.
+const ladder = "test/fixtures/ffi/ladder.mjs"
+
+// A certificate declaring a five-argument host function.
+const arity_too_high = "test/fixtures/ffi/arity_too_high.json"
+
+// A certificate with two declarations outside the marshalling range.
+const arity_out_of_range = "test/fixtures/ffi/arity_out_of_range.json"
+
+// A certificate whose two declarations name exports the module does not have.
+const two_missing = "test/fixtures/ffi/two_missing.json"
+
 // The shipped contract with `list_fold` narrowed to callbacks ["Log"].
 const narrowed_contract = "test/fixtures/ffi/reentrant_contract.json"
 
@@ -132,6 +144,9 @@ pub fn a_certificate_naming_a_missing_export_is_an_error_test() {
   let #(output, _sandbox) =
     checked(with_certificate([missing_export]), "!mumble(\"x\")")
   assert refused(output, "does not export")
+  assert refused(output, "1 declaration name an export")
+  assert refused(output, "error:")
+  assert refused(output, "hint:")
 }
 
 /// A host cannot replace a builtin. The contract is the outer bound.
@@ -141,10 +156,60 @@ pub fn a_host_function_cannot_replace_a_builtin_test() {
   assert refused(output, "already a builtin")
 }
 
+/// A declaration promises how many arguments the runtime will hand the host. The
+/// reference interpreter marshals at most four, so a five-argument declaration checks
+/// and then mis-executes. The bound is read where the declaration is decoded, so the
+/// run never starts and the message names the entry, the arity and the limit.
+pub fn a_declaration_above_the_arity_limit_is_refused_before_the_run_test() {
+  let #(output, _sandbox) =
+    ran(with_certificate([arity_too_high]), "!five(1, 2, 3, 4, 5)")
+  assert refused(output, "!five declares arity 5")
+  assert refused(output, "between 1 and 4")
+  assert refused(output, arity_too_high)
+  assert refused(output, "error:")
+  assert refused(output, "hint:")
+}
+
+/// Every out-of-range declaration is named in the same message, so a caller fixes the
+/// certificate in one pass rather than one error per run.
+pub fn every_out_of_range_arity_is_named_at_once_test() {
+  let #(output, _sandbox) = checked(with_certificate([arity_out_of_range]), "1")
+  assert refused(output, "!zero declares arity 0")
+  assert refused(output, "!negative declares arity -1")
+}
+
+/// The four arities the ladder can build all work, and 4 is the ceiling - the bound
+/// admits it rather than rejecting it.
+pub fn every_arity_the_runtime_can_marshal_runs_test() {
+  let assert #(Ok(0), _sandbox) = ran(with_ffi([ladder]), "!one(1)")
+  let assert #(Ok(0), _sandbox) = ran(with_ffi([ladder]), "!two(1, 2)")
+  let assert #(Ok(0), _sandbox) = ran(with_ffi([ladder]), "!three(1, 2, 3)")
+  let assert #(Ok(0), _sandbox) = ran(with_ffi([ladder]), "!four(1, 2, 3, 4)")
+}
+
 /// An `--ffi` module that declares nothing is a mistake, not a no-op.
 pub fn a_module_declaring_nothing_is_an_error_test() {
   let #(output, _sandbox) = checked(with_ffi([empty_module]), "1")
   assert refused(output, "no declaration")
+}
+
+/// The audit lists every declaration whose export is absent, not the first one, and
+/// says what the module does export - the two things a reader needs to fix the
+/// certificate without guessing.
+pub fn the_grant_audit_lists_every_missing_export_test() {
+  let #(output, _sandbox) = checked(with_certificate([two_missing]), "1")
+  assert refused(
+    output,
+    "2 declarations name an export the module does not export",
+  )
+  assert refused(output, "!alpha expects export alpha")
+  assert refused(output, "!beta expects export beta")
+  assert refused(output, "exports 4 names:")
+  assert refused(output, "one")
+  assert refused(output, "two")
+  assert refused(output, "three")
+  assert refused(output, "four")
+  assert refused(output, two_missing)
 }
 
 // ----------------------------------------------------------- re-entrancy

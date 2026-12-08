@@ -1,0 +1,21 @@
+{
+  "module": "packages/gleam_cli/test/fixtures/ffi/ladder.mjs",
+  "functions": [
+    {
+      "name": "alpha",
+      "export": "alpha",
+      "arity": 1,
+      "kind": "pure",
+      "callbacks": "all",
+      "type": { "t": "fun", "arg": { "t": "string" }, "effect": { "t": "empty" }, "ret": { "t": "string" } }
+    },
+    {
+      "name": "beta",
+      "export": "beta",
+      "arity": 1,
+      "kind": "pure",
+      "callbacks": "all",
+      "type": { "t": "fun", "arg": { "t": "string" }, "effect": { "t": "empty" }, "ret": { "t": "string" } }
+    }
+  ]
+}
