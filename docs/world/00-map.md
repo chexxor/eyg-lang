@@ -26,7 +26,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 | --- | --- | --- | --- |
 | analysis.reentrancy-check | Four builtins re-enter the machine, the contract declares how far a callback may go, and the checker has a rule that ... | delegate | 2026-12-07 |
 | cli.effect-surface | The effects available to a program run by the CLI: filesystem, `Fetch`, `Env`, `Now`, `Random`, `Sleep`, `Exit`, the ... | human | 2026-12-07 |
-| cli.ffi-declaration | A foreign function is callable because the host wrote it down. | delegate | 2026-12-07 |
+| cli.ffi-declaration | A foreign function is callable because the host wrote it down. | delegate | 2026-12-08 |
 | compiler.guard-discharge | A guard is a run-time check of a precondition the checker could have proved statically. | delegate | 2026-12-07 |
 | formal.audit-register | Every finding from the mirror-seam audit of the 89 `Mirrors` citations lives in `notes/mirror-seam-audit.md` as one ... | delegate | 2026-12-07 |
 | formal.corpus | There is a differential corpus for the class-dictionary pass and for the unifier it calls: the real Gleam `elaborate` ... | delegate | 2026-12-07 |
@@ -36,7 +36,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 | formal.proof-guide | `guides/understanding_the_formal_proof.md` and `formal/README.md` are the reader's route into ... | delegate | 2026-12-07 |
 | guide.compilation-pipeline | `guides/compilation_pipeline.md` is the end-to-end map of how an EYG program reaches a result: argv → read source → ... | delegate | 2026-12-07 |
 | guide.fence-gate | Every `eyg` fence in `guides/class_dictionaries.md` is a complete program, and a test runs it. | delegate | 2026-12-07 |
-| guide.ffi-overview | `guides/ffi_overview.md` is the one-page, non-expert account of how an EYG program reaches the outside world. | delegate | 2026-12-07 |
+| guide.ffi-overview | `guides/ffi_overview.md` is the one-page, non-expert account of how an EYG program reaches the outside world. | delegate | 2026-12-08 |
 | guide.ir-interpreter | `guides/ir_interpreter.md` documents the reference runtime: an explicit CEK machine in ... | delegate | 2026-12-07 |
 | spike.ffi-mechanism | `spike/ffi/` is a throwaway that runs the mechanism ADR-004 decided, on real data, without changing any shipped code. | delegate | 2026-12-07 |
 | invariant.cli.test-suite | `eyg script entry.eyg` from the repository root runs every suite in `eyg_packages/`. | human | 2026-12-07 |
@@ -49,6 +49,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 | ADR-003-capability-ffi | ## Context [ADR-002](ADR-002-ffi-two-axes.md) split the foreign boundary into two axes and sent capability to the ... | delegate | 2026-12-07 |
 | ADR-004-performance-ffi | ## Context [ADR-002](ADR-002-ffi-two-axes.md) decided that a fast implementation of an existing definition is a ... | delegate | 2026-12-07 |
 | ADR-005-grant-precedence | ## Context [ADR-003](ADR-003-capability-ffi.md) decided that a builtin is a capability entry and that the checker ... | delegate | 2026-12-07 |
+| ADR-006-host-binding-audit | ## Context `notes/ffi-backlog.md` item 15 and `notes/ffi-plan.md` milestone 15 ask one question: an IR module can name ... | delegate | 2026-12-08 |
 | attestation-record | The concrete version of [release-attestation](release-attestation.md): three columns, one type split, one endpoint. | delegate | 2026-12-07 |
 | capability-records | Proposal under consideration: should an EYG program name the effects it needs as a *record value*, the way early ... | delegate | 2026-12-07 |
 | doc-why-convention | Proposal: every end-user document in `guides/` must state, in its first screen, **why the document exists**, not only ... | delegate | 2026-12-07 |
@@ -72,7 +73,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 
 ## Where to look for a claim
 
-- entities: 15 · invariants: 4 · decisions: 24 · runbooks: 2 · traps: 9
-- suspect right now: none
+- entities: 15 · invariants: 4 · decisions: 25 · runbooks: 2 · traps: 9
+- suspect right now: guide.ffi-overview
 - re-check everything: `npm run world` · checks: `npm run world:lint` · regenerate this index: `npm run world:map`
 <!-- END GENERATED -->

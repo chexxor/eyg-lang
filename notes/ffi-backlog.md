@@ -26,7 +26,9 @@ Status vocabulary:
 On 2026-12-05 the owner authorised items 1-9. Items 10 and 11 are not authorised; they stay on the
 list so the reasoning is not lost, but nobody is scheduled to do them. Item 12 was added on 2026-12-07
 for the same reason: it names a sharp edge the runtime has today, and it is not authorised either.
-Authorisation changes what may be started, not what is true.
+Items 14 and 15 were authorised and landed on 2026-12-07: 14's bound half is shipped, 15 is decided in
+`docs/world/decisions/ADR-006-host-binding-audit.md`. Authorisation changes what may be started, not
+what is true.
 
 For the three decisions (5, 6, 8) and the one proposal the owner has not authorised (10) there is a
 self-contained presentation in `notes/ffi-presentation-*.md`. Each names the options, quotes the
@@ -49,12 +51,12 @@ evidence inline, states the consequence of each, and recommends. A presentation 
 | 11 - differential mode in CI | READY (was BLOCKED 1, 4; both are done) | medium | 1, 4 | a CI lane that runs the runtime's implementation and the fast body over the suite corpus and diffs, with the bound stated in the record it produces |
 | 12 - term depth bounded or measured | NEW, unauthorised | medium; measure first, then bound or rewrite the walk | none | the deepest term the suite guarantees runs in both runtimes, and the depth where a host fails is written down with the command that fails |
 | 13 - IR provenance: the document knows its source | NEW, unauthorised | small for the local tool (D), medium for a record beside the CID (B), medium for hub endpoints (C) | 8 - the container decision | a run can name the source line of the node it is stopped at, and two modules from one source can be compared node by node |
-| 14 - bound the declared arity | NEW, unauthorised | small; a decoder check plus a fixture per arity | 3 - done, and 10 for the wrapper removal | a declaration of arity 5 is refused at check time, and arities 1..4 are pinned by fixtures |
-| 15 - host bindings the machine does not have | DECIDE | no code; one sentence and one error message | 6 - the contract boundary | a decision page says what a consumer may assume, and the CLI's missing-binding message matches it |
+| 14 - bound the declared arity | **bound: DONE (2026-12-07)**; wrapper removal: BLOCKED (6), unauthorised | small: one constant in the decoder and a fixture per arity; the removal is medium | 3 - done; the removal needs 6's callback narrowing | arity 5, 0 and -1 are refused before the run, each named with its arity and the limit; 1..4 are pinned by fixtures |
+| 15 - host bindings the machine does not have | **DECIDED (2026-12-07), implementation partial** | decided: no code. built: the audit reports every miss and names where it looked | 6 - still undecided; it decides where the audit lives, not whether it runs | a decision page states what a consumer may assume, and the CLI's missing-binding message matches it - it does for `--ffi` declarations; the CID side is not built |
 
-Ordering, now that six of the fifteen are closed: **4 is done**, so 11 is the next thing to build, and 5,
-6 and 8 are waiting on the owner's answer, not on code. 10, 12, 13 and 14 are on the list but unauthorised;
-15 is a decision the owner can make with no code at all.
+Ordering, now that seven of the fifteen are closed: **4 is done**, so 11 is the next thing to build, and
+5, 6 and 8 are waiting on the owner's answer, not on code. 10, 12 and 13 are on the list but unauthorised;
+14's bound and 15's decision are closed, and 14's wrapper removal is waiting on 6.
 
 ## 1. Benchmark baseline for the performance axis — DONE
 
@@ -312,26 +314,24 @@ changes how a callback is resumed without any rule saying whether that is allowe
 **Done when.** After the callback rule is narrowed and pinned, a change that keeps every arity 1..4
 call site behaving identically, pinned by the suite from item 2.
 
-**A defect found while writing the case.** `packages/gleam_interpreter/src/eyg/interpreter/ffi.gleam:211-234`
-builds a host builtin with cases for arity 1, 2, 3, 4 and a fallback arm at `:229-232` of `state.Arity1`, and nothing
-anywhere validates the declared arity (`packages/gleam_cli/src/eyg/cli/internal/contract.gleam:238` decodes it
-with no bound). An arity-5 declaration is therefore accepted by the checker and
-mis-executed by the runtime:
+**A defect found while writing the case, closed on 2026-12-07.** `packages/gleam_interpreter/src/eyg/interpreter/ffi.gleam:211-234`
+builds a host builtin with cases for arity 1, 2, 3, 4 and a fallback arm of `state.Arity1`, and nothing
+validated the declared arity (`packages/gleam_cli/src/eyg/cli/internal/contract.gleam:238` decoded it
+with no bound). An arity-5 declaration was therefore accepted by the checker and
+mis-executed by the runtime - measured at HEAD `864e68d`:
 
 ```
 $ bun packages/gleam_cli/bin/eyg-dev.mjs --ffi five.mjs --certificate five.eygffi.json eval -c '!five(1, 2, 3, 4, 5)'
 error: function expected got: [1, {}, {}, {}, {}]
 ```
 
-That is a bound check, not a redesign, and it is separable from the wrapper removal. The case for both
+That was a bound check, not a redesign, and it was separable from the wrapper removal. Item 14 shipped
+it; the removal stays blocked. The case for both
 is `notes/ffi-presentation-arity-removal.md`.
 
-**Mitigation status, stated plainly (2026-12-07).** The declared-FFI work does *not* fix this. What it
-changed is where the mismatch is visible: a host function now carries a declared `arity` and a declared
-type, so an arity-5 declaration is a certificate that says five while the marshalling ladder builds one.
-Undeclared names and mistyped arguments are already check-time errors; an out-of-range arity is not.
-That is the strongest available argument for migrating to the declared path: it makes the bound checkable
-in principle, and only the bound itself is missing. See milestone 14 in `notes/ffi-plan.md`.
+**Mitigation status, closed on one side (2026-12-07).** The bound landed: a declaration whose `arity` is
+outside 1..4 is refused where it is decoded, so the mis-execution cannot happen. The wrapper removal
+itself is still blocked - see item 14. See milestone 14 in `notes/ffi-plan.md`.
 
 ## 13. IR provenance: the document should know its source — NEW, unauthorised
 
@@ -353,11 +353,11 @@ Option C (hub-side source maps) needs the reverse-lookup endpoints proposed in
 common origin can be compared node by node. Design and recommendation:
 `docs/world/proposed/ir-source-bridge.md`. Milestone 13.
 
-## 14. Bound the declared arity — NEW, unauthorised
+## 14. Bound the declared arity — DONE for the bound, BLOCKED for the removal
 
-**Gap.** `packages/gleam_cli/src/eyg/cli/internal/contract.gleam:238` decodes `arity` with no bound;
+**Gap.** `packages/gleam_cli/src/eyg/cli/internal/contract.gleam:238` decoded `arity` with no bound;
 `packages/gleam_interpreter/src/eyg/interpreter/ffi.gleam:211-234` builds the marshalling ladder, and its
-fallback arm at `:229-232` silently maps anything above four to `Arity1`:
+fallback arm silently maps anything above four to `Arity1`:
 
 ```gleam
 fn builtin(declaration: Declaration) -> state.Builtin(m) {   // :211
@@ -374,10 +374,20 @@ fn builtin(declaration: Declaration) -> state.Builtin(m) {   // :211
 Item 10 is the redesign; this is the fence that stops the defect while the
 redesign is waiting.
 
-**Done when.** A certificate declaring arity 5 is refused at check time with a message naming the entry
-and the limit, and fixtures pin arity 1..4 behaviour. Small, and separable from item 10. Milestone 14.
+**Closed 2026-12-07 (commit `5329630`).** `pub const max_host_arity = 4` sits in the decoder, and every
+declaration source - `--certificate`, the sibling `<stem>.eygffi.json`, the module's own `__eygFfi` -
+passes through `decode_entries`, so all three are bounded. Four tests pin it
+(`packages/gleam_cli/test/eyg/cli/ffi_test.gleam:163-196`): arity 1, 2, 3 and 4 run; 5, 0 and -1 are
+refused before the run, with every out-of-range entry named in one message, and the message gives the
+entry, the declared arity, the limit and the file the declaration came from. The policy is
+`docs/world/decisions/ADR-006-host-binding-audit.md`.
 
-## 15. What the project guarantees about a missing host binding — DECIDE
+**Done when.** A certificate declaring arity 5 is refused at check time with a message naming the entry
+and the limit, and fixtures pin arity 1..4 behaviour. **That is now true.** The remaining half - removing
+`Arity1..Arity4` - is milestone 14's second half, still blocked on milestone 6's callback rule.
+Milestone 14.
+
+## 15. What the project guarantees about a missing host binding — DECIDED, implementation partial
 
 **Gap.** An IR module can name a host function the running machine does not provide: a browser-targeted
 package expecting `jQuery`, a module granted a binding the operator did not install. Nothing in the
@@ -387,8 +397,21 @@ repository says what happens, or what the message should say.
 component model is the closest fit to EYG's design (imports are declared, and instantiation fails if the
 host does not define them), Erlang is the friendliest (every NIF must have an Erlang fallback).
 
-**Done when.** A decision page states the guarantee and the CLI's error wording matches it. Options,
-the exact wording and a recommendation: `notes/ffi-presentation-host-ffi-dependency.md`. Milestone 15.
+**Done when.** A decision page states the guarantee and the CLI's error wording matches it.
+
+**Closed 2026-12-07, in part.** `docs/world/decisions/ADR-006-host-binding-audit.md` is the policy: a run
+is refused before it starts when a declaration names a binding the host cannot supply; the failure names
+every missing declaration, the file the declaration came from, and what the module exports; a declared
+arity has to be 1..4. The audit reports every miss now, not the first
+(`packages/gleam_cli/src/eyg/cli/internal/contract.gleam:455`, `missing_export_error` at `:515-562`),
+pinned by `packages/gleam_cli/test/eyg/cli/ffi_test.gleam:199`.
+
+**What is not built.** The audit sees the declarations the invocation names. A published CID carries no
+record of the bindings its term needs, so a module fetched from the hub still finds out one name at a
+time at the first call site the checker reaches. That needs the container decision (item 8) and the
+term walk (item 12). Item 6 is explicitly not decided by ADR-006: it changes where the audit lives, not
+whether it runs. Options and the original recommendation remain in
+`notes/ffi-presentation-host-ffi-dependency.md`. Milestone 15.
 
 ## 11. Differential mode as a CI job, not only a debug flag — READY
 
@@ -449,7 +472,7 @@ What is left, in order:
    "attested". A presentation exists for each.
 2. **11** - differential in CI. Item 4 is done, so there is something to differential: one term, emitted
    guarded and emitted discharged.
-3. **10** - arity. The bound-check defect above is small and separable; removing the wrappers is not,
-   until the callback rule is narrowed. Neither is authorised.
+3. **10** - arity. The bound-check defect above is closed (item 14); removing the wrappers is not, and
+   is not authorised, until the callback rule is narrowed.
 4. **12** - term depth. Measure first, then decide whether the bound is a checker rule or an iterative
    walk. Not authorised.

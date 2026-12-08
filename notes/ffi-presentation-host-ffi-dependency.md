@@ -10,6 +10,11 @@ date: 2026-12-07
 running machine does not provide, does the run fail before it starts, at the first call, or never because
 the document carried its own definition?
 
+**Status, 2026-12-07.** Decided by `docs/world/decisions/ADR-006-host-binding-audit.md`: the grant audit
+(option B) with option C's wording, and a declared arity bounded to 1..4 at the point the declaration is
+read. The implementation is partial - the audit sees the declarations the invocation names, not the names
+a published CID needs. Item 6 is not decided by it.
+
 **The ask.** One sentence of policy and one error message. No code has to exist for the decision to be
 made; the decision is what tells the code what to do when someone writes it.
 
@@ -20,7 +25,7 @@ Branch `modula`, HEAD `864e68d`, 2026-12-07, from the repository root.
 | situation | what actually happens | where |
 | --- | --- | --- |
 | a program names a builtin the contract does not grant | `check` reports `error: missing builtin '!nope'`, one name, with the offending line | `packages/gleam_analysis/src/eyg/analysis/type_/binding/debug.gleam:87` |
-| a `--ffi` module is given with a certificate naming an export the module does not have | the grant is refused before anything runs: `--ffi ./host.mjs: two is declared with export missing_export, which the module does not export` - only the **first** such name | `packages/gleam_cli/src/eyg/cli/internal/contract.gleam:409-427` |
+| a `--ffi` module is given with a certificate naming an export the module does not have | the grant is refused before anything runs, and every such declaration is named at once, with the file the declaration came from and what the module exports | `packages/gleam_cli/src/eyg/cli/internal/contract.gleam:409-427,515-562` |
 | a term reaches a builtin the runtime does not have | the reference machine breaks with `UndefinedBuiltin(identifier)` at the call | `packages/gleam_interpreter/src/eyg/interpreter/state.gleam:125`, `:225` |
 | the same term is compiled to JavaScript | `throw {eygBreak: {UndefinedBuiltin: exported}}` at the call | `packages/gleam_compiler/src/eyg/compiler/js.gleam:200`, `:316` |
 

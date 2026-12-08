@@ -11,6 +11,12 @@ over - in the contract, in a wrapper constructor, and in a pattern match - and t
 has a hard ceiling of four. Removing it makes one number authoritative and closes a live defect. No
 code is shipped here; item 10 is not authorised, and this page asks for a decision, not a merge.
 
+**Status, 2026-12-07.** The bound half was landed by the goal that authorised it: `max_host_arity` in
+`packages/gleam_cli/src/eyg/cli/internal/contract.gleam:68` refuses a declared arity outside 1..4 where
+the declaration is read, and the policy is `docs/world/decisions/ADR-006-host-binding-audit.md`. The
+wrapper removal described below is still unauthorised and still blocked on milestone 6's callback rule.
+Everything quoted here is from the state before that commit.
+
 ## 1. What the wrappers are
 
 `packages/gleam_interpreter/src/eyg/interpreter/state.gleam:49-54`:
@@ -92,10 +98,11 @@ fn builtin(declaration: Declaration) -> state.Builtin(m) {
 }
 ```
 
-Nothing anywhere validates the declared arity. `packages/gleam_cli/src/eyg/cli/internal/contract.gleam:238`
-decodes it as an int with a default of 1; there is no upper bound. So a declaration with arity 5 is
+Nothing anywhere validated the declared arity. `packages/gleam_cli/src/eyg/cli/internal/contract.gleam:238`
+decoded it as an int with a default of 1; there was no upper bound. So a declaration with arity 5 was
 accepted by the checker - the type is a five-argument arrow chain, and `check` infers the result - and
-then mis-executed by the runtime. The two fixture files are not part of the repository; they are eight
+then mis-executed by the runtime. That half is closed (see the status line above); what is left is the
+wrapper itself. The two fixture files are not part of the repository; they are eight
 lines, quoted here so the commands can be re-run:
 
 ```js

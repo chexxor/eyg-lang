@@ -50,8 +50,8 @@ in the repository proves it, not that the section below describes it well.
 | 11 - a guard must earn its cost | 1 | **half** | the measurement exists (`packages/gleam_cli/bin/bench.mjs`); the admission rule does not, and the discharged guard's gain is unmeasured |
 | 12 - term depth bounded or measured | 12 | not done | a 300-element literal list overflows node's stack in the term walk; no bound is stated and no fixture pins the deepest term the suite guarantees |
 | 13 - the IR knows where it came from | 13 | not started | nothing; `to_block` encodes the term only, so a published document has no positions |
-| 14 - arity: bound it, then remove the wrappers | 10 | not started (defect live) | an arity-5 declaration checks and mis-executes: `error: function expected got: [1, {}, {}, {}, {}]` |
-| 15 - a host binding that is not there | 14 | research done, undecided | `notes/ffi-research-host-bindings.md`; no policy in the code |
+| 14 - arity: bound it, then remove the wrappers | 10 | **bound: done (2026-12-07); wrappers: not started** | `max_host_arity` in the decoder, and tests that refuse arity 5, 0 and -1 while arity 1..4 run (`packages/gleam_cli/test/eyg/cli/ffi_test.gleam:163-196`) |
+| 15 - a host binding that is not there | 15 | **decided, implementation partial** | `docs/world/decisions/ADR-006-host-binding-audit.md`; the grant audit now lists every miss (`ffi_test.gleam:199`); the audit of a published CID's names is not built |
 
 
 ## Done (milestone 1) - the contract is data
@@ -465,7 +465,9 @@ mirror; an iterative walk is a property of one runtime. Either way the measureme
 ## Milestone 14 - arity: bound the declaration, then remove the wrappers
 
 - **Axis:** substrate.
-- **The defect, live on HEAD:** `packages/gleam_interpreter/src/eyg/interpreter/ffi.gleam:211-234`
+- **Status, 2026-12-07:** the bound is **done** (commit `5329630`); the wrapper removal is **not started
+  and not authorised**, blocked on milestone 6's callback rule being narrowed.
+- **The defect, as it stood on HEAD `418a1b1`:** `packages/gleam_interpreter/src/eyg/interpreter/ffi.gleam:211-234`
   builds a host builtin with cases for arity 1, 2, 3, 4 and a fallback arm at `:229-232` that returns
   `state.Arity1`; `packages/gleam_cli/src/eyg/cli/internal/contract.gleam:238` decodes `arity` with no
   bound. The function, quoted:
@@ -482,31 +484,35 @@ fn builtin(declaration: Declaration) -> state.Builtin(m) {   // :211
 }
 ```
 
-  An arity-5 declaration checks and mis-executes:
+  An arity-5 declaration checked and mis-executed:
 
 ```
 $ bun packages/gleam_cli/bin/eyg-dev.mjs --ffi five.mjs --certificate five.eygffi.json eval -c '!five(1, 2, 3, 4, 5)'
 error: function expected got: [1, {}, {}, {}, {}]
 ```
 
-- **What the current FFI work mitigates, and what it does not.** Mitigated: the name, the type and the
-  export are now declared, so an undeclared or mistyped host function is a check error rather than a
-  crash - the boundary knows the intended arity. Not mitigated: nothing validates that the declared
-  arity is one the marshalling ladder can build, so the declared arity is information the runtime
-  ignores above four. The new FFI makes the defect *visible* - it is now a declaration that says five
-  and an implementation that applies one - and does not fix it.
-- **Cost:** small for the bound (a decoder check plus a fixture per arity 1..4 and one rejecting 5);
-  medium for removing `Arity1..Arity4`, which touches `list_fold`'s `Partial` re-entry.
+- **What the bound changed, and what it did not.** `max_host_arity` (`contract.gleam:68`) is checked in
+  `decode_entries` (`:585-588`), and every declaration path - `--certificate`, the sibling
+  `<stem>.eygffi.json`, the module's own `__eygFfi` - passes through it, so a certificate the runtime
+  cannot honour is refused where it is read, before the program runs. The `Arity1..Arity4` ladder and
+  its fallback arm are still in the interpreter: unreachable now, not removed. Name, type and export
+  were already declared and checked; arity was the one field the runtime ignored above four.
+- **Cost:** small for the bound (one constant plus a fixture per arity 1..4 and one rejecting 5) - done.
+  Medium for removing `Arity1..Arity4`, which touches `list_fold`'s `Partial` re-entry - not done.
 - **Prerequisite:** milestone 6's callback rule narrowed. Removing the wrappers changes how a callback
   is resumed, and today no rule says whether that is allowed.
-- **Done when:** a declaration with arity above four is refused at check time with a message naming
-  the entry and the limit, and every arity 1..4 call site behaves identically after the wrappers go.
-- **Status:** the bound is a bound-check, separable from the redesign; neither is authorised.
-  Case: `notes/ffi-presentation-arity-removal.md`.
+- **Done when:** a declaration with arity outside 1..4 is refused before the run with a message naming
+  the entry, its arity and the limit, and every arity 1..4 call site behaves identically after the
+  wrappers go. The first half is true, the second is not.
+- **Status:** bound done, removal blocked and unauthorised. Policy:
+  `docs/world/decisions/ADR-006-host-binding-audit.md`. Case: `notes/ffi-presentation-arity-removal.md`.
 
 ## Milestone 15 - what happens when the host does not have the binding
 
 - **Axis:** capability, and the host grant.
+- **Status, 2026-12-07:** **decided** by `docs/world/decisions/ADR-006-host-binding-audit.md`, with the
+  implementation partial: the grant audit is complete for the declarations the invocation names, the
+  audit of a published CID's names is not built.
 - **The question:** an IR module can name a host function that the machine running it does not have -
   the EYG-IR package written for a browser that expects `jQuery`. How much does the language
   guarantee, and what does it say when the guarantee is not met?
@@ -516,15 +522,23 @@ error: function expected got: [1, {}, {}, {}, {}]
   time; the WASM component model checks every import before instantiation and offers an opt-in to
   stub them.
 - **Options and the recommended error wording:** in
-  `notes/ffi-presentation-host-ffi-dependency.md`. The recommendation is the WASM shape - a complete
+  `notes/ffi-presentation-host-ffi-dependency.md`. The recommendation was the WASM shape - a complete
   pre-run check, because it fails before any of the program runs - with Erlang's lesson attached:
   a declaration that names a binding the host cannot supply should be refused at the point the
-  grant is accepted, not at the point the function is called.
-- **Cost:** no code is needed to decide it; the wording and where the check lives are the whole cost.
-- **Prerequisite:** the contract-boundary decision (backlog item 6) - "is a host binding inside the
-  contract or below the language?" decides where the check belongs.
+  grant is accepted, not at the point the function is called. ADR-006 is that decision.
+- **Built:** every declaration whose export is absent is named in one message, with the file the
+  declaration came from and the module's export list (`contract.gleam:455`, `missing_export_error` at
+  `:515-562`), pinned by `packages/gleam_cli/test/eyg/cli/ffi_test.gleam:199`; arity is bounded to 1..4
+  where the declaration is read.
+- **Not built:** a record beside a CID of the bindings its term needs. That needs the container decision
+  (backlog item 8) and the term walk (item 12).
+- **Cost:** no code was needed to decide it; the wording and where the check lives are the whole cost.
+- **Prerequisite for moving the check:** the contract-boundary decision (backlog item 6) - "is a host
+  binding inside the contract or below the language?" decides where the audit lives, not whether it
+  runs. ADR-006 leaves it open.
 - **Done when:** one sentence in `docs/world/decisions/` states what a consumer may assume about host
-  bindings, and the CLI's failure message matches it.
+  bindings, and the CLI's failure message matches it. The sentence exists; the message matches it for
+  declarations the invocation names.
 
 ## The three anchors the spike named - all applied
 
