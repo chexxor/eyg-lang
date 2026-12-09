@@ -1,13 +1,12 @@
 import eyg/ir/tree as ir
 import eyg/parser/debug
+import eyg/parser/diagnostic
 import eyg/parser/lexer
 import eyg/parser/location
 import eyg/parser/parser
 import eyg/parser/token
-import gleam/list
 import gleam/option.{None, Some}
 import gleam/result
-import gleam/string
 
 pub fn from_string(src) {
   src
@@ -48,45 +47,38 @@ fn do_gather(exp, acc) {
   }
 }
 
-/// Format a parse error as a human-readable string, showing the relevant
-/// source line with a pointer to the error location.
+/// A parse failure in the shared shape: the stage's words and the bytes the
+/// reason carries.
+///
+/// The site carries no label. A parse failure is raised by the parser, which
+/// knows offsets and nothing about where the text came from; the label belongs
+/// to whoever read the file.
+pub fn from_reason(
+  reason: parser.Reason,
+  code: String,
+) -> diagnostic.Diagnostic {
+  let #(description, hint, span) = debug.report(reason)
+  diagnostic.Diagnostic(
+    stage: diagnostic.Parse,
+    message: description,
+    hint: Some(hint),
+    sites: [
+      diagnostic.Site(
+        role: diagnostic.Primary,
+        label: "",
+        code: code,
+        span: span,
+        mapping: case location.is_empty(span) {
+          True -> diagnostic.NoPosition
+          False -> diagnostic.Text
+        },
+        detail: None,
+      ),
+    ],
+  )
+}
+
+/// Format a parse error as the text a user sees.
 pub fn format_error(reason: parser.Reason, source: String) -> String {
-  let description = debug.describe(reason)
-  let hint = debug.hint(reason)
-  let lines = ["error: " <> description, "hint: " <> hint]
-  let context = case reason_span(reason) {
-    Some(span) -> ["", ..location.source_context(source, span)]
-    None -> []
-  }
-  string.join(list.append(lines, context), "\n")
-}
-
-pub fn render_error(description, hint, code, span) {
-  let lines = ["error: " <> description, "hint: " <> hint]
-  let context = case span {
-    #(0, 0) -> []
-    _ -> ["", ..location.source_context(code, span)]
-  }
-  string.join(list.append(lines, context), "\n")
-}
-
-fn reason_span(reason: parser.Reason) -> option.Option(parser.Span) {
-  case reason {
-    parser.UnexpectedToken(_, span) -> Some(span)
-    parser.UnexpectEnd -> None
-    parser.MissingEquals(span) -> Some(span)
-    parser.MissingArrow(span) -> Some(span)
-    parser.UnclosedFunctionBody(span) -> Some(span)
-    parser.ExpectedEffectName(_, span) -> Some(span)
-    parser.ExpectedBuiltinName(span) -> Some(span)
-    parser.InvalidCidReference(span) -> Some(span)
-    parser.InvalidReleaseVersion(span) -> Some(span)
-    parser.InvalidImportPath(span) -> Some(span)
-    parser.TrailingTokens(_, span) -> Some(span)
-    parser.InvalidCharacter(_, span) -> Some(span)
-    parser.UnterminatedStringLiteral(span) -> Some(span)
-    parser.InvalidEscapeSequence(_, span) -> Some(span)
-    parser.IntegerLiteralOutOfRange(_, span) -> Some(span)
-    parser.UnclosedBracket(_, _, span) -> Some(span)
-  }
+  diagnostic.render([from_reason(reason, source)])
 }

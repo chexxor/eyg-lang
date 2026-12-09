@@ -1,5 +1,6 @@
 import eyg/cli/check
 import eyg/cli/helpers
+import gleam/list
 import gleam/string
 import loam/sandbox
 import multiformats/cid/v1
@@ -49,6 +50,8 @@ pub fn check_pulls_absolute_deps_test() {
 }
 
 // TODO pull from CWD
+// The batch is one write: the checker's errors arrive in the order it found
+// them, each naming the file it came from.
 pub fn check_gathers_errors_test() {
   let files = [
     #(
@@ -66,9 +69,19 @@ y",
     check.execute(input, helpers.config)
     |> sandbox.run(sandbox)
   assert Error("") == output
-  let assert [e1, e2] = sandbox.stdout
-  assert string.contains(e1, "missing variable 'y'")
-  assert string.contains(e2, "missing variable 'z'")
+  let assert [block] = sandbox.stdout
+  let reports =
+    string.split(block, "error: ")
+    |> list.filter(fn(report) { report != "" })
+  assert list.length(reports) == 2
+  let assert Ok(first) = list.first(reports)
+  let assert Ok(last) = list.last(reports)
+  // Imported first: the dependency is checked on the way to the failure in the
+  // file that imported it.
+  assert string.starts_with(first, "missing variable 'z'")
+  assert string.contains(first, "→ in /lib/foo.eyg:1")
+  assert string.starts_with(last, "missing variable 'y'")
+  assert string.contains(last, "→ in /main.eyg:2")
 }
 
 pub fn check_pulls_relative_deps_test() {

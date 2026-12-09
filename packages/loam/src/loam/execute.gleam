@@ -9,8 +9,7 @@ import eyg/interpreter/simple_debug
 import eyg/interpreter/state
 import eyg/interpreter/value as v
 import eyg/ir/tree as ir
-import eyg/parser/location
-import gleam/int
+import eyg/parser/diagnostic
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -384,34 +383,42 @@ pub type Frame {
   Frame(location: source.Location, arg: Option(Value))
 }
 
-/// Render a runtime error as a stack trace.
+/// A runtime failure in the shared shape.
 ///
-/// Collects the failing expression's meta plus every `Trace` frame on
-/// the continuation stack and renders one line per frame innermost
-/// first. The deepest frame whose origin is a user-code origin (i.e.
-/// not `Content` or `Release`) is marked with `→` and shown with a
-/// source snippet + caret; other frames are summarised as
-/// `in <label>:<line> (<arg value>)`.
+/// The failing expression is first, then every `Trace` frame on the
+/// continuation stack - innermost first, so a failure inside a published module
+/// still lists the user's call that reached it in order. The deepest frame whose
+/// origin is a user-code origin (i.e. not `Content` or `Release`) is the primary
+/// site: the one the reader can act on. Frames the tool has no text for are
+/// marked as such by their mapping, not dropped.
+pub fn diagnose(
+  reason: Reason,
+  location: source.Location,
+  stack: Stack,
+  cwd: String,
+) -> diagnostic.Diagnostic {
+  let frames = [Frame(location, None), ..collect_traces(stack, [])]
+  let focus = find_focus(frames, 0)
+  diagnostic.Diagnostic(
+    stage: diagnostic.Run,
+    message: simple_debug.describe(reason),
+    hint: Some(simple_debug.hint(reason)),
+    sites: list.index_map(frames, fn(frame, index) {
+      frame_site(frame, focus == Some(index), cwd)
+    }),
+  )
+}
+
+/// A runtime failure as the text a user sees.
 pub fn render_error(
   reason: Reason,
   location: source.Location,
   stack: Stack,
   cwd: String,
 ) -> String {
-  let frames = [Frame(location, None), ..collect_traces(stack, [])]
-  let description = simple_debug.describe(reason)
-  let hint = simple_debug.hint(reason)
-  let header = ["error: " <> description, "hint: " <> hint]
-  let focus = find_focus(frames, 0)
-  // echo focus
-  // let frames = list.drop(frames, focus |> option.unwrap(0))
-  // let frames = list.take(frames, 3)
-  // echo "here"
-  let trace_lines = render_frames(frames, focus, 0, cwd, [])
-  case trace_lines {
-    [] -> string.join(header, "\n")
-    _ -> string.join(list.append(header, ["", ..trace_lines]), "\n")
-  }
+  diagnose(reason, location, stack, cwd)
+  |> list.wrap
+  |> diagnostic.render
 }
 
 fn collect_traces(stack: Stack, acc: List(Frame)) -> List(Frame) {
@@ -436,57 +443,36 @@ fn find_focus(frames: List(Frame), i: Int) -> Option(Int) {
   }
 }
 
-fn render_frames(
-  frames: List(Frame),
-  focus: Option(Int),
-  i: Int,
-  cwd: String,
-  acc: List(String),
-) -> List(String) {
-  case frames {
-    [] -> list.reverse(acc)
-    [frame, ..rest] -> {
-      let is_focus = focus == Some(i)
-      let lines = render_frame(frame, is_focus, cwd)
-      render_frames(
-        rest,
-        focus,
-        i + 1,
-        cwd,
-        list.fold(lines, acc, fn(acc, line) { [line, ..acc] }),
+fn frame_site(frame: Frame, is_focus: Bool, cwd: String) -> diagnostic.Site {
+  let Frame(source.Location(origin, content), arg) = frame
+  let role = case is_focus {
+    True -> diagnostic.Primary
+    False -> diagnostic.Frame
+  }
+  let detail = case arg {
+    Some(value) -> Some(simple_debug.inspect(value))
+    None -> None
+  }
+  case content {
+    source.Text(code:, span:) ->
+      diagnostic.Site(
+        role:,
+        label: source.origin_label(origin, cwd),
+        code:,
+        span:,
+        mapping: diagnostic.Text,
+        detail:,
       )
-    }
-  }
-}
-
-fn render_frame(frame: Frame, is_focus: Bool, cwd: String) -> List(String) {
-  let Frame(source.Location(origin, source), arg) = frame
-  let label = source.origin_label(origin, cwd)
-  let prefix = case is_focus {
-    True -> "→ in "
-    False -> "  in "
-  }
-  let suffix = case arg {
-    Some(value) -> " (" <> simple_debug.inspect(value) <> ")"
-    None -> ""
-  }
-  case source {
-    source.Text(code:, span:) -> {
-      let #(start, _) = span
-      let line_no = source.line_at(code, start)
-      let header = case line_no {
-        0 -> prefix <> label <> suffix
-        n -> prefix <> label <> ":" <> int.to_string(n) <> suffix
-      }
-      case is_focus {
-        True -> [header, ..location.source_context(code, span)]
-        False -> [header]
-      }
-    }
+    // A frame from published IR names a module; the tool has no text under its
+    // span to excerpt.
     source.Json ->
-      case is_focus {
-        True -> [prefix <> label <> " (no source)" <> suffix]
-        False -> [prefix <> label <> suffix]
-      }
+      diagnostic.Site(
+        role:,
+        label: source.origin_label(origin, cwd),
+        code: "",
+        span: #(0, 0),
+        mapping: diagnostic.NoText,
+        detail:,
+      )
   }
 }

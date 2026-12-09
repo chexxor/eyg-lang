@@ -20,6 +20,35 @@ pub fn is_empty(span: Span) -> Bool {
   span == #(0, 0)
 }
 
+/// 1-based line number for a byte offset into `source`. 0 when `source` is
+/// empty.
+///
+/// The offset is walked in bytes because spans are byte ranges, and a `\r\n`
+/// counts as one line ending of two bytes - the same walk `source_context` cuts
+/// this source into rows with, so a header naming this line and the excerpt
+/// printed under it cannot disagree.
+pub fn line_at(source: String, offset: Int) -> Int {
+  case source {
+    "" -> 0
+    _ -> count_lines(bit_array.from_string(source), offset, 1)
+  }
+}
+
+fn count_lines(bytes: BitArray, offset: Int, line: Int) -> Int {
+  case bytes {
+    _ if offset <= 0 -> line
+    <<>> -> line
+    <<"\r\n", rest:bits>> if offset >= 2 ->
+      count_lines(rest, offset - 2, line + 1)
+    <<"\r\n", rest:bits>> -> count_lines(rest, offset - 1, line)
+    <<"\r", rest:bits>> | <<"\n", rest:bits>> ->
+      count_lines(rest, offset - 1, line + 1)
+    <<_, rest:bits>> -> count_lines(rest, offset - 1, line)
+    // A partial byte is not a line ending, and code is always whole codepoints.
+    _ -> line
+  }
+}
+
 /// Render the source line(s) containing `span` with carets underneath.
 ///
 /// - A zero-width span (`#(p, p)`) renders a single `^` at column `p`.

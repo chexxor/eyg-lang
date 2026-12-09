@@ -7,6 +7,7 @@ stdout:
 error: missing row 'Log'
 hint: the record or union is missing 'Log'
 
+→ in /corpus/B4.eyg:1
  1 | perform Log("x")
      ^^^^^^^^^^^^^^^^
 stderr:

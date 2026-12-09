@@ -7,6 +7,7 @@ stdout:
 error: missing reference ./nope.eyg
 hint: the referenced module is not available
 
+→ in /corpus/B6.eyg:1
  1 | import "./nope.eyg"
      ^^^^^^^^^^^^^^^^^^^
 stderr:

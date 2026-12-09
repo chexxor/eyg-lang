@@ -2,10 +2,11 @@ import eyg/analysis/inference/levels_j/contextual as infer
 import eyg/analysis/type_/binding
 import eyg/analysis/type_/binding/debug
 import eyg/analysis/type_/binding/error
+import eyg/cli/diagnostics
 import eyg/cli/internal/config
 import eyg/hub/cache
 import eyg/ir/tree as ir
-import eyg/parser
+import eyg/parser/diagnostic
 import filepath
 import gleam/list
 import gleam/option.{Some}
@@ -39,12 +40,6 @@ pub fn execute(
     state,
   ))
 
-  use Nil <- system.then(
-    system.each(
-      list.map(errors, fn(error) { render_error(error) |> system.stdout() }),
-    ),
-  )
-
   case errors {
     [] -> {
       let type_ = debug.render_type(type_)
@@ -52,6 +47,12 @@ pub fn execute(
       system.Done(Ok(0))
     }
     _ -> {
+      // The whole batch through the one renderer, in one write.
+      use Nil <- system.then(system.stdout(
+        errors
+        |> diagnostics.from_analysis(cwd)
+        |> diagnostic.render,
+      ))
       Error("")
       |> system.Done
     }
@@ -85,16 +86,7 @@ pub fn check_from(
   check_loop(step, dependency_context, dir, state, [], [path])
 }
 
-pub fn render_error(error) {
-  let #(location, reason) = error
-  parser.render_error(
-    debug.render_reason(reason),
-    debug.hint(reason),
-    source.code(location),
-    source.span(location),
-  )
-}
-
+/// A diagnostic is the shape; the text is the renderer's. See `eyg/cli/diagnostics`.
 fn check_loop(
   step: infer.Step(infer.Analysis(source.Location)),
   context: infer.Context,

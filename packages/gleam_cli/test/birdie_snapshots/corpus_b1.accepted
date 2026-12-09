@@ -7,6 +7,7 @@ stdout:
 error: missing variable 'missing_thing'
 hint: check 'missing_thing' is defined
 
+→ in /corpus/B1.eyg:1
  1 | missing_thing
      ^^^^^^^^^^^^^
 stderr:
