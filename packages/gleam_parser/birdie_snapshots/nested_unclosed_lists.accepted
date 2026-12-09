@@ -1,0 +1,9 @@
+---
+version: 2.0.2
+title: nested unclosed lists
+---
+error: unclosed list — expected `]` to close the `[` opened at position 4; still open: the list opened at position 0
+hint: every `[` must be closed with a `]`
+
+ 1 | [1, [2
+         ^

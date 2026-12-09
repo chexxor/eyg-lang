@@ -14,6 +14,10 @@ import multiformats/cid/v1
 pub type Reason {
   UnexpectEnd
   UnexpectedToken(token: t.Token, span: Span)
+  // Raised where the grammar knew what it expected and found something else
+  // instead. `expected` names the missing token or construct in the reader's
+  // vocabulary; `found` is the token in its place; `span` points at `found`.
+  Expected(expected: String, found: t.Token, span: Span)
   // Raised when `=` is missing in a let binding: `let x 5`
   MissingEquals(span: Span)
   // Raised when `->` or the opening `{` is missing in a function: `(x) { x }`
@@ -43,10 +47,23 @@ pub type Reason {
   // Raised when a `[` or `{` is never closed. `span` is the opener, not the
   // point where input ran out, so the caret can show what was left open.
   UnclosedBracket(kind: String, opener: String, span: Span)
+  // Raised when the parse failed while constructs were still open. `open`
+  // lists every construct still open at the point of failure, in the order
+  // they were opened; `inside` is the failure itself, which names the
+  // innermost problem. The renderer says the inner failure first and names
+  // every open construct with its position.
+  InsideOpen(open: List(Open), inside: Reason)
 }
 
 pub type Span =
   #(Int, Int)
+
+/// A construct the parser has entered and not left. `kind` names it in the
+/// reader's vocabulary (`"list"`, `"record"`, ...), `opener` is the token that
+/// opened it, and `span` is the opener's span, so the report can point at it.
+pub type Open {
+  Open(kind: String, opener: String, span: Span)
+}
 
 pub type Match =
   #(#(String, Span), Option(#(Span, #(String, Span))))
@@ -67,7 +84,7 @@ fn do_destructure(tokens, acc) {
       case rest {
         [#(t.RightBrace, _), ..rest] -> Ok(#(acc, rest))
         [#(t.Comma, _), ..rest] -> do_destructure(rest, acc)
-        _ -> fail(rest)
+        _ -> fail(rest, "`,` or `}` after the field")
       }
     }
     [#(t.Name(field), span), ..rest] -> {
@@ -76,21 +93,24 @@ fn do_destructure(tokens, acc) {
       case rest {
         [#(t.RightBrace, _), ..rest] -> Ok(#(acc, rest))
         [#(t.Comma, _), ..rest] -> do_destructure(rest, acc)
-        _ -> fail(rest)
+        _ -> fail(rest, "`,` or `}` after the field")
       }
     }
-    _ -> fail(tokens)
+    _ -> fail(tokens, "a field name")
   }
 }
 
 fn one_pattern(tokens) {
   case tokens {
     [#(t.Name(label), _), ..rest] -> Ok(#(Assign(label), rest))
-    [#(t.LeftBrace, _), ..rest] -> {
-      use #(matches, rest) <- try(do_destructure(rest, []))
+    [#(t.LeftBrace, brace), ..rest] -> {
+      use #(matches, rest) <- try(open_child(
+        Open(kind: "destructuring pattern", opener: "{", span: brace),
+        do_destructure(rest, []),
+      ))
       Ok(#(Destructure(matches), rest))
     }
-    _ -> fail(tokens)
+    _ -> fail(tokens, "a name or `{` to destructure")
   }
 }
 
@@ -211,7 +231,10 @@ pub fn expression(tokens) {
         [#(_, at), ..] -> Error(MissingArrow(at))
         [] -> Error(UnexpectEnd)
       })
-      use #(body, rest) <- try(expression(rest))
+      use #(body, rest) <- try(open_child(
+        Open(kind: "function body", opener: "{", span: brace_at),
+        expression(rest),
+      ))
       use #(rest, close) <- try(case rest {
         [#(t.RightBrace, close), ..rest] -> Ok(#(rest, close))
         _ -> Error(UnclosedFunctionBody(brace_at))
@@ -253,19 +276,25 @@ pub fn expression(tokens) {
     t.Uppername(label) -> Ok(#(#(ir.Tag(label), span), rest))
     t.Match -> {
       case rest {
-        [#(t.LeftBrace, _), ..rest] -> {
-          use #(exp, _, rest) <- try(clauses(rest, span))
+        [#(t.LeftBrace, brace), ..rest] -> {
+          use #(exp, _, rest) <- try(open_child(
+            Open(kind: "match clauses", opener: "{", span: brace),
+            clauses(rest, span),
+          ))
           Ok(#(exp, rest))
         }
         _ -> {
           use #(subject, rest) <- try(expression(rest))
           case rest {
             [#(t.LeftBrace, inner), ..rest] -> {
-              use #(exp, end, rest) <- try(clauses(rest, inner))
+              use #(exp, end, rest) <- try(open_child(
+                Open(kind: "match clauses", opener: "{", span: inner),
+                clauses(rest, inner),
+              ))
               let span = #(span.0, end)
               Ok(#(#(ir.Apply(exp, subject), span), rest))
             }
-            _ -> fail(rest)
+            _ -> fail(rest, "`{` after the match subject")
           }
         }
       }
@@ -350,7 +379,7 @@ pub fn expression(tokens) {
             }
           }
         }
-        _ -> fail(rest)
+        _ -> fail(rest, "a package name after `@`")
       }
     t.Import ->
       case rest {
@@ -403,14 +432,35 @@ fn do_args(tokens: List(#(t.Token, Span)), acc) {
       use #(arg, rest) <- try(expression(rest))
       do_args(rest, [arg, ..acc])
     }
-    _ -> fail(tokens)
+    _ -> fail(tokens, "`,` or `)` after an argument")
   }
 }
 
-fn fail(tokens) {
+// The shared raise site: the grammar knows what it expected, so the reason
+// carries the expectation as data instead of blaming the token found there.
+fn fail(tokens, expected: String) {
   case tokens {
     [] -> Error(UnexpectEnd)
-    [#(tok, span), ..] -> Error(UnexpectedToken(tok, span))
+    [#(tok, span), ..] -> Error(Expected(expected, tok, span))
+  }
+}
+
+// Add `me` to the front of a failure's stack of open constructs: the stack is
+// in opening order, so the construct added last (the outermost) is named
+// first. A failure that already carries a stack is flattened into it rather
+// than nested.
+fn open_wrap(me: Open, reason: Reason) -> Reason {
+  case reason {
+    InsideOpen(open:, inside:) -> InsideOpen([me, ..open], inside)
+    _ -> InsideOpen([me], reason)
+  }
+}
+
+// Wrap a child parse's failure with the construct the child failed inside.
+fn open_child(me: Open, result: Result(a, Reason)) -> Result(a, Reason) {
+  case result {
+    Ok(value) -> Ok(value)
+    Error(reason) -> Error(open_wrap(me, reason))
   }
 }
 
@@ -435,6 +485,7 @@ fn in_range(value: Int, raw: String, span: Span) -> Result(Int, Reason) {
 
 // this supports trailing comma
 fn do_list(tokens: List(#(t.Token, Span)), opener: Span, from: Span, acc) {
+  let me = Open(kind: "list", opener: "[", span: opener)
   case tokens {
     [] -> Error(UnclosedBracket("list", "[", opener))
     [#(t.RightSquare, close), ..rest] -> {
@@ -442,22 +493,22 @@ fn do_list(tokens: List(#(t.Token, Span)), opener: Span, from: Span, acc) {
       Ok(#(build_list(acc, #(ir.Tail, span)), rest))
     }
     _ -> {
-      use #(item, rest) <- try(expression(tokens))
+      use #(item, rest) <- try(open_child(me, expression(tokens)))
       let acc = [#(from, item), ..acc]
       case rest {
         [#(t.Comma, _), #(t.DotDot, _), ..rest] -> {
-          use #(tail, rest) <- try(expression(rest))
-          use #(#(token, at), rest) <- try(pop(rest))
+          use #(tail, rest) <- try(open_child(me, expression(rest)))
+          use #(#(token, at), rest) <- try(open_child(me, pop(rest)))
           case token {
             t.RightSquare -> Ok(#(build_list(acc, tail), rest))
-            _ -> Error(UnexpectedToken(token, at))
+            _ -> Error(open_wrap(me, UnexpectedToken(token, at)))
           }
         }
         [#(t.Comma, comma), ..rest] -> do_list(rest, opener, comma, acc)
 
         [#(t.RightSquare, close), ..rest] ->
           Ok(#(build_list(acc, #(ir.Tail, close)), rest))
-        [#(tok, at), ..] -> Error(UnexpectedToken(tok, at))
+        [#(tok, at), ..] -> Error(open_wrap(me, UnexpectedToken(tok, at)))
         [] -> Error(UnclosedBracket("list", "[", opener))
       }
     }
@@ -482,6 +533,7 @@ pub fn build_list(reversed, acc) {
 // `opener` is the `{` that must be closed, `from` is the separator (`{` or `,`)
 // that introduced the field currently being read.
 fn do_record(tokens: List(#(t.Token, Span)), opener: Span, from: Span, acc) {
+  let me = Open(kind: "record", opener: "{", span: opener)
   case tokens {
     [] -> Error(UnclosedBracket("record", "{", opener))
     [#(token, at), ..rest] ->
@@ -499,7 +551,7 @@ fn do_record(tokens: List(#(t.Token, Span)), opener: Span, from: Span, acc) {
             [#(separator, sep), ..after] ->
               case separator {
                 t.Colon -> {
-                  use #(value, rest) <- try(expression(after))
+                  use #(value, rest) <- try(open_child(me, expression(after)))
                   let acc = [#(#(from.0, sep.1), label, value), ..acc]
 
                   case rest {
@@ -509,7 +561,8 @@ fn do_record(tokens: List(#(t.Token, Span)), opener: Span, from: Span, acc) {
                     [#(t.RightBrace, close), ..more] ->
                       Ok(#(build_record(acc, #(ir.Empty, close)), more))
                     [] -> Error(UnclosedBracket("record", "{", opener))
-                    [#(bad, bad_at), ..] -> Error(UnexpectedToken(bad, bad_at))
+                    [#(bad, bad_at), ..] ->
+                      Error(open_wrap(me, UnexpectedToken(bad, bad_at)))
                   }
                 }
                 t.Comma -> {
@@ -526,21 +579,21 @@ fn do_record(tokens: List(#(t.Token, Span)), opener: Span, from: Span, acc) {
                   ]
                   Ok(#(build_record(acc, #(ir.Empty, sep)), after))
                 }
-                _ -> Error(UnexpectedToken(separator, sep))
+                _ -> Error(open_wrap(me, UnexpectedToken(separator, sep)))
               }
           }
-        t.DotDot if acc == [] -> Error(UnexpectedToken(token, at))
+        t.DotDot if acc == [] -> Error(open_wrap(me, UnexpectedToken(token, at)))
         t.DotDot -> {
-          use #(value, rest) <- try(expression(rest))
-          use #(#(closer, close_at), rest) <- try(pop(rest))
+          use #(value, rest) <- try(open_child(me, expression(rest)))
+          use #(#(closer, close_at), rest) <- try(open_child(me, pop(rest)))
           use rest <- try(case closer {
             // could include right brace in the tail for editing
             t.RightBrace -> Ok(rest)
-            _ -> Error(UnexpectedToken(closer, close_at))
+            _ -> Error(open_wrap(me, UnexpectedToken(closer, close_at)))
           })
           Ok(#(build_overwrite(acc, value), rest))
         }
-        _ -> Error(UnexpectedToken(token, at))
+        _ -> Error(open_wrap(me, UnexpectedToken(token, at)))
       }
   }
 }
@@ -610,7 +663,7 @@ fn do_clauses(tokens: List(#(t.Token, Span)), from: Span, acc) {
       use #(#(otherwise, span), rest) <- try(expression(rest))
       case rest {
         [#(t.RightBrace, _), ..rest] -> Ok(#(acc, #(otherwise, span), rest))
-        _ -> fail(rest)
+        _ -> fail(rest, "`}` to close the match clauses")
       }
     }
     _ -> Error(UnexpectedToken(token, at))

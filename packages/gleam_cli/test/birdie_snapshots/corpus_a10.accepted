@@ -6,7 +6,7 @@ exit 1
 stdout:
 (empty)
 stderr:
-error: unexpected `"a"` at position 1
+error: unexpected `"a"` at position 1; still open: the record opened at position 0
 hint: view the syntax guide
 
 → in /corpus/A10.eyg:1

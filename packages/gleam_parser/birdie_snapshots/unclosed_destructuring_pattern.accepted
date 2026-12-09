@@ -1,0 +1,6 @@
+---
+version: 2.0.2
+title: unclosed destructuring pattern
+---
+error: unexpected end of input; still open: the destructuring pattern opened at position 4
+hint: program must end with valid expression

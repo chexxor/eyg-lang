@@ -1,0 +1,6 @@
+---
+version: 2.0.2
+title: unclosed match clauses
+---
+error: unexpected end of input; still open: the match clauses opened at position 8
+hint: program must end with valid expression

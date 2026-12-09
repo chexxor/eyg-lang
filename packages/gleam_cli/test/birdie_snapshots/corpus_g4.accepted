@@ -6,7 +6,7 @@ exit 1
 stdout:
 (empty)
 stderr:
-error: unexpected `let` at position 14
+error: unexpected `let` at position 14; still open: the list opened at position 8
 hint: view the syntax guide
 
 → in /corpus/G4.two_unclosed_brackets.eyg:2

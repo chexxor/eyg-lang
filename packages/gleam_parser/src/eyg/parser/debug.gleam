@@ -10,6 +10,7 @@ import eyg/parser/location
 import eyg/parser/parser
 import eyg/parser/token as t
 import gleam/int
+import gleam/list
 import gleam/string
 
 /// `#(description, hint, span)` - the words, the action, the bytes.
@@ -23,6 +24,16 @@ pub fn report(reason) -> Report {
     parser.UnexpectedToken(token:, span:) -> #(
       "unexpected `"
         <> t.to_string(token)
+        <> "` at position "
+        <> int.to_string(span.0),
+      "view the syntax guide",
+      span,
+    )
+    parser.Expected(expected:, found:, span:) -> #(
+      "expected "
+        <> expected
+        <> ", found `"
+        <> t.to_string(found)
         <> "` at position "
         <> int.to_string(span.0),
       "view the syntax guide",
@@ -126,6 +137,18 @@ pub fn report(reason) -> Report {
         <> "`",
       span,
     )
+    parser.InsideOpen(open:, inside:) -> {
+      let #(description, hint, span) = report(inside)
+      let still_open =
+        list.map(open, fn(entry) {
+          "the "
+          <> entry.kind
+          <> " opened at position "
+          <> int.to_string(entry.span.0)
+        })
+        |> string.join(", ")
+      #(description <> "; still open: " <> still_open, hint, span)
+    }
     parser.TrailingTokens(token:, span:) -> {
       let token_str = case token {
         t.UnexpectedGrapheme(raw) -> string.slice(raw, 0, 1)

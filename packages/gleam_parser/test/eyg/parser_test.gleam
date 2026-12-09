@@ -2,7 +2,8 @@ import eyg/ir/dag_json
 import eyg/ir/tree as ir
 import eyg/parser
 import eyg/parser/parser.{
-  InvalidCidReference, InvalidImportPath, InvalidReleaseVersion, UnexpectedToken,
+  Expected, InsideOpen, InvalidCidReference, InvalidImportPath,
+  InvalidReleaseVersion, Open, UnexpectedToken,
 } as _
 import eyg/parser/token
 import gleeunit/should
@@ -45,11 +46,15 @@ pub fn todo_test() {
 pub fn todo_is_reserved_test() {
   "let todo = 1 todo"
   |> parser.all_from_string()
-  |> should.equal(Error(UnexpectedToken(token.Todo, #(4, 8))))
+  |> should.equal(
+    Error(Expected("a name or `{` to destructure", token.Todo, #(4, 8))),
+  )
 
   "(todo) -> { todo }"
   |> parser.all_from_string()
-  |> should.equal(Error(UnexpectedToken(token.Todo, #(1, 5))))
+  |> should.equal(
+    Error(Expected("a name or `{` to destructure", token.Todo, #(1, 5))),
+  )
 }
 
 pub fn negative_integer_test() {
@@ -484,7 +489,12 @@ pub fn overwrite_test() -> Nil {
 pub fn overwrite_requires_a_field_test() -> Nil {
   "{..x}"
   |> parser.all_from_string()
-  |> should.equal(Error(UnexpectedToken(token.DotDot, #(1, 3))))
+  |> should.equal(
+    Error(InsideOpen(
+      open: [Open(kind: "record", opener: "{", span: #(0, 1))],
+      inside: UnexpectedToken(token.DotDot, #(1, 3)),
+    )),
+  )
 }
 
 pub fn overwrite_sugar_test() -> Nil {

@@ -104,12 +104,35 @@ Every reason the parser raises:
 **`UnexpectedToken`** - a token where the grammar expected something else.
 
 ```sh
-eyg eval -c '{5}'
+eyg eval -c ')'
 ```
 ```text
-error: unexpected `5` at position 1
+error: unexpected `)` at position 0
 hint: view the syntax guide
 ```
+
+**`Expected`** - a token where the grammar knew what it expected: the reason carries the expectation
+as data, and the message names both the missing construct and the token found in its place. The
+shared raise sites attach it - a pattern position wants a name, a destructuring field wants a comma
+or `}`, an argument list wants a comma or `)`, a match subject wants `{`, and so on. Reserved words
+make the case clearest: `todo` is a keyword, not a name, so `let todo = 1 todo` reports that the
+pattern position needed a name, with `todo` named as what was found.
+
+```sh
+eyg eval -c 'let f = () -> { 1 } f(1)'
+```
+```text
+error: expected a name or `{` to destructure, found `)` at position 9
+hint: view the syntax guide
+
+→ in <inline>:1
+ 1 | let f = () -> { 1 } f(1)
+              ^
+```
+
+An empty parameter list is the natural way to write a nullary function in some languages, but EYG
+lambdas bind at least one name - the syntax guide's *Zero-Argument Functions* section shows the
+form: discard the parameter with `_`, as in `(_) -> { body }`.
 
 **`UnexpectEnd`** - input ran out mid-expression. There is no position to point at, so there is no
 caret.
@@ -264,6 +287,26 @@ eyg eval -c '9007199254740993'
 error: integer literal `9007199254740993` is out of range at position 0
 hint: on the JavaScript target integers must be within the safe range (-(2^53-1) to 2^53-1)
 ```
+
+**`InsideOpen`** - the parse failed while constructs were still open. The reason carries both the
+failure itself and a stack of every construct open at the point of failure; the message says the
+inner failure first, then names each open construct with its position, in the order the constructs
+were opened. A stack can hold more than one entry - the innermost failure names the innermost
+construct, the rest join the clause:
+
+```sh
+eyg eval -c '[1, [2'
+```
+```text
+error: unclosed list — expected `]` to close the `[` opened at position 4; still open: the list opened at position 0
+hint: every `[` must be closed with a `]`
+```
+
+Any failure inside an open construct carries the stack, not only the unclosed ones: a `let` where a
+list element belongs is reported as `unexpected `let` at position 14; still open: the list opened at
+position 8`, so the message for the two-unclosed-brackets file (`G4` in the corpus) names the
+bracket that was open instead of staying silent about it. The file's second bracket was never
+reached by the parser; naming it needs a recovered parse, which EYG does not do yet.
 
 ## Check failures
 
