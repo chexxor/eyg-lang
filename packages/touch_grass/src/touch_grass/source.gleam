@@ -5,6 +5,7 @@ import eyg/ir/tree as ir
 import eyg/parser
 import eyg/parser/location
 import filepath
+import gleam/bit_array
 import gleam/int
 import gleam/json
 import gleam/list
@@ -151,9 +152,34 @@ pub fn span(location: Location) {
 
 /// 1-based line number for a byte offset into `code`. Returns 0 when
 /// `code` is empty.
+///
+/// A span is a byte range (`eyg/parser/location.Span`) while a line is a text
+/// idea, so the offset is walked in bytes and the line endings counted as text.
+/// Slicing the prefix by characters instead would disagree with the excerpt
+/// rendered under the frame header, which walks the same bytes.
 pub fn line_at(code: String, offset: Int) -> Int {
   case code {
     "" -> 0
-    _ -> string.slice(code, 0, offset) |> string.split("\n") |> list.length
+    _ -> count_lines(bit_array.from_string(code), offset, 1)
+  }
+}
+
+/// `line` is the line containing the bytes before `offset`: bytes are consumed
+/// one at a time and a line ending wholly inside that window moves down one
+/// line. A `\r\n` is one line ending of two bytes, matching the excerpt
+/// `location.source_context` renders from the same bytes; an offset landing
+/// between the two belongs to the line the pair ends.
+fn count_lines(bytes: BitArray, offset: Int, line: Int) -> Int {
+  case bytes {
+    _ if offset <= 0 -> line
+    <<>> -> line
+    <<"\r\n", rest:bits>> if offset >= 2 ->
+      count_lines(rest, offset - 2, line + 1)
+    <<"\r\n", rest:bits>> -> count_lines(rest, offset - 1, line)
+    <<"\r", rest:bits>> | <<"\n", rest:bits>> ->
+      count_lines(rest, offset - 1, line + 1)
+    <<_, rest:bits>> -> count_lines(rest, offset - 1, line)
+    // A partial byte is not a line ending, and code is always whole codepoints.
+    _ -> line
   }
 }

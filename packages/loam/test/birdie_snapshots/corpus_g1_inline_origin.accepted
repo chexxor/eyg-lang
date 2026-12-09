@@ -7,6 +7,6 @@ test_name: corpus_g1_inline_origin_test
 error: variable undefined: u
 hint: check the variable name or add a `let` binding before it is used
 
-→ in <inline>:4
+→ in <inline>:3
  3 | u
      ^
