@@ -10,6 +10,7 @@ gleam add eyg_compiler
 ```
 ```gleam
 import eyg/compiler
+import eyg/compiler/capability
 import eyg/compiler/js
 import eyg/ir/tree as ir
 import gleam/dict
@@ -17,7 +18,7 @@ import gleam/dict
 pub fn main() {
   let source = ir.let_("x", ir.integer(5), ir.variable("x"))
   let refs = dict.new()
-  compiler.to_js(source, refs, js.basic)
+  compiler.to_js(source, refs, js.basic())
   // let x$0 = 5;
   // x$0
 }
@@ -52,10 +53,36 @@ escaping rather than HTML entities.
 ### Host effects
 
 `compiler.to_js(program, refs, handler)` accepts a JavaScript expression for a
-synchronous `(label, value) => reply` callback. Use `js.basic` for the basic
-`Alert`, `Ask`, and `Log` handlers. The spec tests provide a callback that supplies
-replies and records effects. Language breaks are thrown as objects with an
-`eygBreak` field, for example `{eygBreak: {UndefinedVariable: "x"}}`.
+synchronous `(label, value) => reply` callback. `js.basic()` is the table for a
+program that runs on its own, with no EYG host under it: `js.effects` names the
+labels it performs - `Alert` and `Log` - and a label outside that table throws an
+`eygBreak` naming the label rather than failing as a JavaScript `TypeError`. The
+spec tests provide a callback that supplies replies and records effects.
+Language breaks are thrown as objects with an `eygBreak` field, for example
+`{eygBreak: {UndefinedVariable: "x"}}`.
+
+### What this compiler refuses
+
+`eyg/compiler/capability` says, before anything is emitted, what a program uses
+that this backend has no shape for: a `match` with no branch, fields added onto
+something that is not a record, and an effect label the emitted runtime does not
+perform.
+
+```gleam
+let refused = capability.unsupported(node)
+// #(meta, capability.Reason) for each construct, in program order
+```
+
+`unsupported` is generic in the node's annotation, so a caller that runs it on a
+parsed tree gets the positions back and can print a positioned diagnostic; the
+CLI does exactly that (`eyg/cli/diagnostics.from_capability`). `render_reason`
+and `hint` are the compiler's own words for a reason.
+
+It runs on the input tree because `compiler.to_js` erases the meta for codegen.
+A tree that skips the check still cannot make the compiler crash: every shape in
+`ir.Expression` is named, and the two constructs that used to `panic as
+"unsupported compilation expression"` and `panic as "improper record"` now emit
+an `eygBreak` (`UnsupportedExpression`, `ImproperRecord`).
 
 ## Notes
 

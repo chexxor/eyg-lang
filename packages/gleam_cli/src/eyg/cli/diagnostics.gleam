@@ -8,6 +8,7 @@
 
 import eyg/analysis/type_/binding/debug
 import eyg/analysis/type_/binding/error
+import eyg/compiler/capability
 import eyg/parser/diagnostic
 import gleam/list
 import gleam/option.{None, Some}
@@ -25,7 +26,7 @@ pub fn from_analysis(
       stage: diagnostic.Check,
       message: debug.render_reason(reason),
       hint: Some(debug.hint(reason)),
-      sites: [analysis_site(location, cwd)],
+      sites: [source_site(location, cwd)],
     )
   })
 }
@@ -51,7 +52,29 @@ pub fn from_reason(reason: error.Reason) -> diagnostic.Diagnostic {
   )
 }
 
-fn analysis_site(location: source.Location, cwd: String) -> diagnostic.Site {
+/// What the compiler refuses to compile, each pointing at the construct the
+/// reader has to change. The words are the compiler's own
+/// (`capability.render_reason`); only the shape is shared.
+///
+/// This runs on the parsed tree, before `compiler.to_js` erases the meta for
+/// codegen, which is the only way the position the reader typed survives into
+/// the report.
+pub fn from_capability(
+  findings: List(#(source.Location, capability.Reason)),
+  cwd: String,
+) -> List(diagnostic.Diagnostic) {
+  list.map(findings, fn(finding) {
+    let #(location, reason) = finding
+    diagnostic.Diagnostic(
+      stage: diagnostic.Compile,
+      message: capability.render_reason(reason),
+      hint: Some(capability.hint(reason)),
+      sites: [source_site(location, cwd)],
+    )
+  })
+}
+
+fn source_site(location: source.Location, cwd: String) -> diagnostic.Site {
   let source.Location(origin, content) = location
   let label = source.origin_label(origin, cwd)
   case content {

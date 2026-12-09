@@ -86,3 +86,25 @@ pub fn try_parse(
     }
   }
 }
+
+/// Findings a stage produced before the command made anything: an empty list
+/// carries on, anything else stops the command. The report goes on the channel
+/// and the exit says failure, and the command produces nothing on standard
+/// output - a tool that captured the emitted JavaScript gets an empty file and a
+/// diagnostic on stderr, not half a program.
+///
+/// Concrete in the command result type for the same reason as `try_parse`: the
+/// `Ok(1)` it returns is an exit status, not a value the caller chooses.
+pub fn halt_on(
+  failures: List(diagnostic.Diagnostic),
+  format: Format,
+  then: fn(Nil) -> system.Effect(Result(Int, String)),
+) -> system.Effect(Result(Int, String)) {
+  case failures {
+    [] -> then(Nil)
+    _ -> {
+      use Nil <- write(diagnostics(failures), format)
+      system.Done(Ok(1))
+    }
+  }
+}

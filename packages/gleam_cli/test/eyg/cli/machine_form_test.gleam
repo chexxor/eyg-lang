@@ -8,6 +8,7 @@
 //// have to recompute from the source.
 
 import eyg/cli/check
+import eyg/cli/compile
 import eyg/cli/eval
 import eyg/cli/helpers
 import eyg/cli/report
@@ -294,6 +295,22 @@ pub fn a_check_on_a_json_document_reports_a_position_test() {
   // The string node passed to `int_add`: bytes 117..139 of the document, which
   // sit on line 5 at character column 60.
   assert At("primary", "/program.eyg.json", 117, 139, "text", 5, 60) == site
+}
+
+/// A construct this runtime cannot compile is named by the stage that knows it,
+/// at the bytes the reader typed: the whole `match 5 {}`, so a tool can point an
+/// editor at the construct instead of reading a compiler crash (`E1`). And nothing
+/// was emitted - standard output stays empty, so a tool that captured the
+/// JavaScript gets an absent program rather than a half-built one.
+pub fn a_compile_failure_names_the_construct_and_its_stage_test() {
+  let #(return, stdout, _, form) =
+    compile.execute(source.Code("match 5 {}"), helpers.config, report.Json)
+    |> machine_form()
+  assert Ok(1) == return
+  assert stdout == []
+  let assert [Reported("compile", message, [site])] = form
+  assert message == "this match has no branch"
+  assert At("primary", "<inline>", 0, 10, "text", 1, 1) == site
 }
 
 /// A site whose text the tool does not hold says so: the position is a label,
