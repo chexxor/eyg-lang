@@ -27,11 +27,11 @@ through the file that imports it (`A11/main.eyg`, `C6/caller.eyg`), not on its o
 | A4 | `eval fixtures/A4.eyg` | 1 | unlocatable | snapshot (parser, CLI) |
 | A5 | `eval fixtures/A5.eyg` | 1 | clear | snapshot (parser, CLI) |
 | A6 | `eval fixtures/A6.eyg` | 1 | clear | snapshot (parser, CLI) |
-| A7 | `eval fixtures/A7.eyg` | 1 | misleading | snapshot (parser, CLI) |
+| A7 | `eval fixtures/A7.eyg` | 1 | clear | snapshot (parser, CLI) |
 | A8 | `eval fixtures/A8.eyg` | 1 | clear | snapshot (parser, CLI) |
-| A9 | `eval fixtures/A9.eyg` | 1 | misleading | snapshot (parser, CLI) |
-| A10 | `eval fixtures/A10.eyg` | 1 | misleading | snapshot (parser, CLI) |
-| A11 | `eval fixtures/A11/main.eyg` | 1 | misleading | snapshot (parser, CLI) |
+| A9 | `eval fixtures/A9.eyg` | 1 | clear | snapshot (parser, CLI) |
+| A10 | `eval fixtures/A10.eyg` | 1 | clear | snapshot (parser, CLI) |
+| A11 | `eval fixtures/A11/main.eyg` | 1 | clear | snapshot (parser, CLI) |
 | B1 | `check fixtures/B1.eyg` | 1 | clear | snapshot (CLI) |
 | B2 | `check fixtures/B2.eyg` | 1 | clear | snapshot (CLI) |
 | B3 | `check fixtures/B3.eyg` | 1 | clear, whole-call span | snapshot (CLI) |

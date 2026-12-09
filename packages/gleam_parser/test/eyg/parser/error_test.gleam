@@ -1,5 +1,6 @@
 import birdie
 import eyg/parser
+import eyg/parser/parser as reason
 
 fn snap_error(source: String) -> String {
   case parser.all_from_string(source) {
@@ -221,4 +222,71 @@ pub fn unclosed_destructuring_test() {
 pub fn unclosed_match_clauses_test() {
   snap_error("match x { Zero")
   |> birdie.snap(title: "unclosed match clauses")
+}
+
+pub fn mistyped_keyword_blames_the_name_test() {
+  case parser.all_from_string("perfom log") {
+    Error(reason.MistypedKeyword(
+      name: "perfom",
+      candidates: ["perform"],
+      span: #(0, 6),
+    )) -> Nil
+    Error(other) ->
+      panic as {
+        "expected MistypedKeyword blaming perfom, got: "
+        <> parser.format_error(other, "perfom log")
+      }
+    Ok(_) -> panic as "expected a parse error for perfom log"
+  }
+}
+
+pub fn mistyped_keyword_silent_below_the_bar_test() {
+  // `zzzz` is no edit from any keyword: the ordinary trailing-token error stands.
+  case parser.all_from_string("zzzz log") {
+    Error(reason.TrailingTokens(token: _, span: _)) -> Nil
+    _ -> panic as "expected TrailingTokens for zzzz log"
+  }
+}
+
+pub fn trailing_tokens_when_the_expression_is_not_a_bare_name_test() {
+  // The leading expression is `5`, not a name: no keyword story to tell.
+  case parser.all_from_string("5 perfom") {
+    Error(reason.TrailingTokens(token: _, span: _)) -> Nil
+    _ -> panic as "expected TrailingTokens for 5 perfom"
+  }
+}
+
+pub fn a_bare_name_alone_is_an_expression_test() {
+  // `perfom` on its own is a valid expression; the error needs the leftovers.
+  case parser.all_from_string("perfom") {
+    Ok(_) -> Nil
+    _ -> panic as "expected perfom alone to parse"
+  }
+}
+
+pub fn unbound_import_blames_the_import_test() {
+  case parser.all_from_string("import \"./lib.eyg\"  let x = 1") {
+    Error(reason.UnboundImport(path: "./lib.eyg", span: #(0, 18))) -> Nil
+    Error(other) ->
+      panic as {
+        "expected UnboundImport blaming the import, got: "
+        <> parser.format_error(other, "import \"./lib.eyg\"  let x = 1")
+      }
+    Ok(_) -> panic as "expected a parse error for the unbound import"
+  }
+}
+
+pub fn an_import_followed_by_a_non_let_is_trailing_tokens_test() {
+  // The trigger is narrow: only `let` tells the binding story.
+  case parser.all_from_string("import \"./lib.eyg\" 5") {
+    Error(reason.TrailingTokens(token: _, span: _)) -> Nil
+    _ -> panic as "expected TrailingTokens for the import followed by 5"
+  }
+}
+
+pub fn a_bare_import_alone_is_an_expression_test() {
+  case parser.all_from_string("import \"./lib.eyg\"") {
+    Ok(_) -> Nil
+    _ -> panic as "expected the bare import to parse"
+  }
 }

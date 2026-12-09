@@ -6,11 +6,11 @@ exit 1
 stdout:
 (empty)
 stderr:
-error: unexpected `log` at position 7 — the expression is complete but there are leftover tokens
-hint: EYG uses function calls for operations (e.g. !int_add(a, b)), not infix operators
+error: `perfom` at position 0 — did you mean `perform`?
+hint: keywords start a call, e.g. `perform Log("x")`; a bare name reads as an expression
 
 → in /corpus/A7.eyg:1
  1 | perfom log
-            ^^^
+     ^^^^^^
 returned:
 Ok(1)

@@ -36,6 +36,14 @@ pub type Reason {
   InvalidImportPath(span: Span)
   // Raised when tokens remain after a complete expression is parsed
   TrailingTokens(token: t.Token, span: Span)
+  // Raised when the whole input is one bare name that is one edit away from a
+  // keyword: the name is the mistake, the leftover tokens are noise. `span`
+  // is the name's, so the caret blames the leading token, not the leftover.
+  MistypedKeyword(name: String, candidates: List(String), span: Span)
+  // Raised when a bare `import` completes the block and `let` follows: the
+  // import was never bound, and the fix is the binding form, not the leftover.
+  // `span` is the import's, so the caret shows the expression to bind.
+  UnboundImport(path: String, span: Span)
   // Raised for characters the lexer does not recognise (e.g. `+`, `` ` ``)
   InvalidCharacter(char: String, span: Span)
   // Raised when a string literal is not closed before end of input
