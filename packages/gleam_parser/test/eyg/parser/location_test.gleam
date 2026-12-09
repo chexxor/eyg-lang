@@ -95,3 +95,28 @@ pub fn line_at_numbers_the_row_it_renders_test() {
   assert location.line_at(source, 29) == 3
   assert location.source_context(source, #(29, 30)) == [" 3 | u\n     ^"]
 }
+
+pub fn position_at_reports_the_line_and_the_caret_column_test() {
+  // Byte 6 is where a zero-width span sits in `let x 5`, and the caret printed
+  // for it is the 7th character of the row. The machine form reports this pair,
+  // so a tool points at the same place the text shows.
+  assert location.position_at("let x 5", 6) == #(1, 7)
+  assert location.column_at("let x 5", 6) == 7
+  // A 4-byte emoji costs one character: `u` is byte 21, character 1 of line 2.
+  let source = "let x = \"ééééé\"\nu"
+  assert location.position_at(source, 21) == #(2, 1)
+  // `e` + U+0301 is one grapheme of three bytes: byte 4 is character 5.
+  assert location.position_at("let e\u{0301} = 1", 4) == #(1, 5)
+  assert location.position_at("", 0) == #(0, 0)
+}
+
+pub fn position_at_and_the_excerpt_agree_on_a_line_ending_test() {
+  // `\r\n` is one ending of two bytes: the caret drawn for a span starting at
+  // the `\r` is under the `\r`'s own column on the line that ends, and the
+  // pair names the same column for both of its bytes.
+  let source = "a\r\nb"
+  assert location.position_at(source, 1) == #(1, 2)
+  assert location.position_at(source, 2) == #(1, 2)
+  assert location.position_at(source, 3) == #(2, 1)
+  assert location.source_context(source, #(1, 2)) == [" 1 | a\n      ^"]
+}

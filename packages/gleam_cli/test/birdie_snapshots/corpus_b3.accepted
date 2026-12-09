@@ -4,13 +4,13 @@ title: corpus B3
 ---
 exit 1
 stdout:
+(empty)
+stderr:
 error: type mismatch given: Integer expected: String
 hint: check the expression matches the expected type
 
 → in /corpus/B3.eyg:1
  1 | let n = 1 !int_add(n, "str")
                            ^^^^^
-stderr:
-(empty)
 returned:
-Error("")
+Ok(1)

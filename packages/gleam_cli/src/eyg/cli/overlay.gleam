@@ -14,6 +14,7 @@ import eyg/cli/check
 import eyg/cli/diagnostics
 import eyg/cli/internal/config
 import eyg/cli/internal/terminal
+import eyg/cli/report
 import eyg/hub/cache
 import eyg/interpreter/block
 import eyg/interpreter/break
@@ -26,6 +27,7 @@ import gleam/http/response
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/pair
+import gleam/result
 import gleam/string
 import gleam_community/ansi
 import loam/execute
@@ -73,6 +75,7 @@ pub type Session(eff) {
 pub fn execute(
   input: source.Input,
   config: config.Config,
+  format: report.Format,
 ) -> system.Effect(Result(Int, String)) {
   let state = execute.State(config.client.origin, cache.empty())
   use #(result, state) <- system.then(setup(
@@ -82,15 +85,38 @@ pub fn execute(
     rule_mapping,
     state,
   ))
-  use session <- system.try(result)
-  use Nil <- system.then(outer_loop(session, state, []))
-  Ok(0) |> system.Done
+  case result {
+    // The setup failures travel as the channel's shape: a list of diagnostics
+    // when the checker or the runtime named a position, words when a boundary
+    // could only describe itself. Nothing is joined on the way here.
+    Error(failure) -> {
+      use Nil <- report.write(failure, format)
+      system.Done(Ok(1))
+    }
+    Ok(session) -> {
+      use Nil <- system.then(outer_loop(session, state, []))
+      Ok(0) |> system.Done
+    }
+  }
 }
 
-fn try(result, state, then) {
+/// A boundary failure that can only be described in words.
+fn try_word(result: Result(a, String), state, then) {
   case result {
     Ok(value) -> then(value)
-    Error(reason) -> system.Done(#(Error(reason), state))
+    Error(reason) -> system.Done(#(Error(report.words(reason)), state))
+  }
+}
+
+/// Stage diagnostics, carried as the list rather than as rendered text.
+fn try_diagnostics(
+  result: Result(a, List(diagnostic.Diagnostic)),
+  state,
+  then,
+) {
+  case result {
+    Ok(value) -> then(value)
+    Error(errors) -> system.Done(#(Error(report.diagnostics(errors)), state))
   }
 }
 
@@ -106,14 +132,20 @@ pub fn setup(
   rule_mapping: List(#(String, policy.Rule)),
   state: execute.State,
 ) -> system.Effect(
-  #(Result(Session(harness_computer.Effect), String), execute.State),
+  #(Result(Session(harness_computer.Effect), report.Failure), execute.State),
 ) {
   use cwd <- system.then(system.cwd())
-  use cwd <- try(cwd, state)
-  use input <- try(source.normalize_input(cwd, input), state)
+  use cwd <- try_word(cwd, state)
+  use input <- try_word(source.normalize_input(cwd, input), state)
   use code <- system.then(source_io.read_input(input))
-  use code <- try(code, state)
-  use source <- try(source.parse_input(code, input), state)
+  use code <- try_word(code, state)
+  // A config that does not parse is a diagnostic naming the config file, the
+  // same shape a bad expression in the session gets.
+  use source <- try_diagnostics(
+    source.parse_diagnostic(code, input, cwd)
+      |> result.map_error(fn(failure) { [failure] }),
+    state,
+  )
 
   // The harness bound with the rules
   let agent_harness = policy.match_rules(harness, rule_mapping)
@@ -135,15 +167,10 @@ pub fn setup(
     context,
     state,
   ))
-  use Nil <- try(
+  use Nil <- try_diagnostics(
     case errors {
       [] -> Ok(Nil)
-      _ ->
-        Error(
-          errors
-          |> diagnostics.from_analysis(cwd)
-          |> diagnostic.render,
-        )
+      _ -> Error(diagnostics.from_analysis(errors, cwd))
     },
     state,
   )
@@ -182,19 +209,30 @@ pub fn setup(
         }
         Error(reason) ->
           #(
-            Error(execute.render_error(reason, source.1, state.Empty, cwd)),
+            Error(
+              report.diagnostics([
+                execute.diagnose(reason, source.1, state.Empty, cwd),
+              ]),
+            ),
             state,
           )
           |> system.Done
       }
     Ok(#(None, _)) ->
       #(
-        Error(execute.render_error(break.Vacant, source.1, state.Empty, cwd)),
+        Error(
+          report.diagnostics([
+            execute.diagnose(break.Vacant, source.1, state.Empty, cwd),
+          ]),
+        ),
         state,
       )
       |> system.Done
     Error(#(reason, location, _, k)) ->
-      #(Error(execute.render_error(reason, location, k, cwd)), state)
+      #(
+        Error(report.diagnostics([execute.diagnose(reason, location, k, cwd)])),
+        state,
+      )
       |> system.Done
   }
 }
@@ -217,8 +255,9 @@ fn outer_loop(
       use history <- system.then(case result {
         Ok(history) -> system.Done(history)
         Error(reason) -> {
-          // This output should be error and potentially show to the agent.
-          use Nil <- system.then(system.stdout(
+          // A failed completion is a diagnostic of the session, so it lands on
+          // standard error rather than in the transcript the agent reads.
+          use Nil <- system.then(system.write_stderr(
             terminal.style(session.styled, ansi.red, reason) <> "\n",
           ))
           system.Done(history)
@@ -424,7 +463,20 @@ pub fn check_and_execute(
           // "TODO capture logs with a pure middleware like apply policy",
           #(result, state, [])
         }
-        _errors -> system.Done(#(Error("type error"), eyg_state, []))
+        errors ->
+          // The agent gets the checker's own words, not a placeholder naming
+          // none of the errors.
+          system.Done(
+            #(
+              Error(
+                errors
+                |> diagnostics.from_analysis(session.cwd)
+                |> diagnostic.render,
+              ),
+              eyg_state,
+              [],
+            ),
+          )
       }
     }
     Error(reason) -> system.Done(#(Error(reason), eyg_state, []))

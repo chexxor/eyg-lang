@@ -6,10 +6,11 @@ exit 1
 stdout:
 (empty)
 stderr:
-(empty)
-returned:
-Error("error: unexpected `"a"` at position 1
+error: unexpected `"a"` at position 1
 hint: view the syntax guide
 
+→ in /corpus/A10.eyg:1
  1 | {"a": 1}
-      ^^^")
+      ^^^
+returned:
+Ok(1)

@@ -6,10 +6,11 @@ exit 1
 stdout:
 (empty)
 stderr:
-(empty)
-returned:
-Error("error: expected an uppercase effect name after `perform` at position 8
+error: expected an uppercase effect name after `perform` at position 8
 hint: effect names must start with an uppercase letter, e.g. `perform Log`
 
+→ in /corpus/A6.eyg:1
  1 | perform log
-             ^^^")
+             ^^^
+returned:
+Ok(1)

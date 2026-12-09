@@ -28,24 +28,49 @@ pub fn is_empty(span: Span) -> Bool {
 /// this source into rows with, so a header naming this line and the excerpt
 /// printed under it cannot disagree.
 pub fn line_at(source: String, offset: Int) -> Int {
+  position_at(source, offset).0
+}
+
+/// Where a byte offset sits in the text: 1-based line and 1-based character
+/// column. `#(0, 0)` when `source` is empty.
+///
+/// One walk answers both, because the row a header names and the column a caret
+/// sits at must be counted the same way: bytes to count line endings (a `\r\n`
+/// is one ending of two bytes), graphemes to count columns (an emoji or a
+/// combining mark counts once, which is what the reader sees).
+pub fn position_at(source: String, offset: Int) -> #(Int, Int) {
   case source {
-    "" -> 0
-    _ -> count_lines(bit_array.from_string(source), offset, 1)
+    "" -> #(0, 0)
+    _ -> walk_position(string.to_graphemes(source), offset, 1, 1)
   }
 }
 
-fn count_lines(bytes: BitArray, offset: Int, line: Int) -> Int {
-  case bytes {
-    _ if offset <= 0 -> line
-    <<>> -> line
-    <<"\r\n", rest:bits>> if offset >= 2 ->
-      count_lines(rest, offset - 2, line + 1)
-    <<"\r\n", rest:bits>> -> count_lines(rest, offset - 1, line)
-    <<"\r", rest:bits>> | <<"\n", rest:bits>> ->
-      count_lines(rest, offset - 1, line + 1)
-    <<_, rest:bits>> -> count_lines(rest, offset - 1, line)
-    // A partial byte is not a line ending, and code is always whole codepoints.
-    _ -> line
+/// 1-based character column of the byte at `offset`. 0 when `source` is empty.
+/// A machine reading a diagnostic gets the column the caret is drawn at.
+pub fn column_at(source: String, offset: Int) -> Int {
+  position_at(source, offset).1
+}
+
+fn walk_position(
+  graphemes: List(String),
+  remaining: Int,
+  line: Int,
+  column: Int,
+) -> #(Int, Int) {
+  case graphemes, remaining {
+    _, budget if budget <= 0 -> #(line, column)
+    ["\r\n", ..rest], budget ->
+      case budget {
+        _ if budget >= 2 -> walk_position(rest, budget - 2, line + 1, 1)
+        // An offset between the `\r` and the `\n` sits on the line the pair
+        // ends, in the free column after that line's last character.
+        _ -> walk_position(rest, budget - 1, line, column)
+      }
+    ["\r", ..rest], budget -> walk_position(rest, budget - 1, line + 1, 1)
+    ["\n", ..rest], budget -> walk_position(rest, budget - 1, line + 1, 1)
+    [grapheme, ..rest], budget ->
+      walk_position(rest, budget - string.byte_size(grapheme), line, column + 1)
+    [], _ -> #(line, column)
   }
 }
 

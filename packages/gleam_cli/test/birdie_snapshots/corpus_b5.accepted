@@ -4,6 +4,8 @@ title: corpus B5
 ---
 exit 1
 stdout:
+(empty)
+stderr:
 error: missing variable 'missing_x'
 hint: check 'missing_x' is defined
 
@@ -16,7 +18,5 @@ hint: check 'missing_y' is defined
 → in /corpus/B5.eyg:1
  1 | let a = missing_x  let b = missing_y  a
                                 ^^^^^^^^^
-stderr:
-(empty)
 returned:
-Error("")
+Ok(1)

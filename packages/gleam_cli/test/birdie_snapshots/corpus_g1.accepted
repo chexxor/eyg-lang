@@ -6,11 +6,11 @@ exit 1
 stdout:
 (empty)
 stderr:
-(empty)
-returned:
-Error("error: variable undefined: u
+error: variable undefined: u
 hint: check the variable name or add a `let` binding before it is used
 
 → in /corpus/G1.multiline_multibyte.eyg:3
  3 | u
-     ^")
+     ^
+returned:
+Ok(1)

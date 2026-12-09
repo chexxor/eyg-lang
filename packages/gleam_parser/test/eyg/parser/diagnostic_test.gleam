@@ -3,6 +3,7 @@
 // The corpus snapshots show these rules in real output; these assert them on
 // hand-built containers so a rule cannot change without a test naming it.
 import eyg/parser/diagnostic
+import gleam/json
 import gleam/list
 import gleam/option.{None, Some}
 import gleam/string
@@ -215,4 +216,103 @@ pub fn a_batch_joins_with_a_blank_line_test() {
   assert list.length(string.split(text, "\nerror: ")) == 2
   assert string.starts_with(text, "error: ")
   assert string.ends_with(text, "     ^^^^^^^^^^^^^")
+}
+
+/// The machine form of the container above, byte for byte.
+///
+/// The text and the machine form come from the same container, so the words a
+/// reader sees and the fields a tool reads cannot drift apart.
+pub fn machine_form_of_the_same_diagnostic_test() {
+  json.to_string(diagnostic.to_json([check_diagnostic()]))
+  == "[{\"stage\":\"check\",\"message\":\"missing variable 'missing_thing'\",\"hint\":\"check 'missing_thing' is defined\",\"sites\":[{\"role\":\"primary\",\"label\":\"main.eyg\",\"span\":[0,13],\"mapping\":\"text\",\"detail\":null,\"line\":1,\"column\":1}]}]"
+}
+
+pub fn machine_form_without_hint_is_null_test() {
+  let without = diagnostic.Diagnostic(..parse_diagnostic(), hint: None)
+  let encoded = json.to_string(diagnostic.to_json([without]))
+  assert string.contains(encoded, "\"hint\":null")
+  // The parser's site has no label: a parse failure knows offsets, not files.
+  assert string.contains(encoded, "\"label\":\"\"")
+}
+
+/// `span` is bytes, `line` and `column` are what the reader counts: one byte
+/// offset and one character column for the same place, given together so a tool
+/// does not recompute the geometry and get it wrong.
+pub fn machine_form_gives_bytes_and_characters_test() {
+  let site =
+    diagnostic.Site(
+      role: diagnostic.Primary,
+      label: "main.eyg",
+      code: "🏃 ✅ x",
+      span: #(9, 10),
+      mapping: diagnostic.Text,
+      detail: None,
+    )
+  let at =
+    diagnostic.Diagnostic(
+      stage: diagnostic.Check,
+      message: "missing variable 'x'",
+      hint: None,
+      sites: [site],
+    )
+  json.to_string(diagnostic.to_json([at]))
+  == "[{\"stage\":\"check\",\"message\":\"missing variable 'x'\",\"hint\":null,\"sites\":[{\"role\":\"primary\",\"label\":\"main.eyg\",\"span\":[9,10],\"mapping\":\"text\",\"detail\":null,\"line\":1,\"column\":5}]}]"
+}
+
+/// A site whose module the tool cannot show: the position is real, the text is
+/// not, and the machine form says which of the two is missing.
+pub fn machine_form_of_an_unmapped_site_test() {
+  let unmapped =
+    diagnostic.Diagnostic(
+      stage: diagnostic.Run,
+      message: "unhandled effect Log(\"x\")",
+      hint: None,
+      sites: [
+        diagnostic.Site(
+          role: diagnostic.Primary,
+          label: "@standard:3",
+          code: "",
+          span: #(0, 0),
+          mapping: diagnostic.NoText,
+          detail: None,
+        ),
+      ],
+    )
+  let encoded = json.to_string(diagnostic.to_json([unmapped]))
+  assert string.contains(encoded, "\"mapping\":\"no_text\"")
+  assert string.contains(encoded, "\"line\":0,\"column\":0")
+}
+
+/// A host failure has words and no position, and is encoded as one diagnostic
+/// rather than as a different kind of message.
+pub fn machine_form_of_a_host_failure_test() {
+  json.to_string(diagnostic.to_json([diagnostic.host("could not read a.eyg")]))
+  == "[{\"stage\":\"host\",\"message\":\"could not read a.eyg\",\"hint\":null,\"sites\":[]}]"
+}
+
+/// Whoever read the text names the file; the frame rows keep their own labels.
+pub fn with_label_names_the_primary_site_test() {
+  let labelled =
+    diagnostic.with_label(
+      diagnostic.Diagnostic(
+        stage: diagnostic.Parse,
+        message: "unexpected end of input",
+        hint: None,
+        sites: [
+          diagnostic.Site(
+            role: diagnostic.Primary,
+            label: "",
+            code: "[1, 2",
+            span: #(0, 0),
+            mapping: diagnostic.Text,
+            detail: None,
+          ),
+        ],
+      ),
+      "a.eyg",
+    )
+  let assert Some(site) = diagnostic.primary(labelled)
+  assert site.label == "a.eyg"
+  // The span and the code are untouched, only the name is added.
+  assert site.code == "[1, 2"
 }

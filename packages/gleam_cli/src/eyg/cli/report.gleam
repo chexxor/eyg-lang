@@ -1,0 +1,88 @@
+//// The CLI's one diagnostic channel.
+////
+//// Standard output carries what a command produces: an inferred type, a value,
+//// IR JSON, generated JavaScript, a CID. Standard error carries why it did not.
+//// One function writes a failure, so no command can choose a different stream
+//// and `2>/dev/null` silences every command the same way.
+////
+//// The channel has two encodings, chosen by `--format`. Text is what a reader
+//// sees; JSON is the same list of diagnostics for a tool. The stream does not
+//// change with the encoding: a machine reading stderr and a human reading
+//// stderr get the same report in different clothes.
+
+import eyg/parser/diagnostic
+import gleam/json
+import loam/system
+
+/// How the channel encodes a failure.
+pub type Format {
+  /// The default: `error:`, `hint:`, then the file, line and caret.
+  Text
+  /// The same diagnostics as a JSON array. See `diagnostic.to_json`.
+  Json
+}
+
+/// A failure the CLI reports, in the shape the channel can carry.
+pub type Failure {
+  /// Stage diagnostics: the parser's, the checker's or the runtime's. Each one
+  /// names a position the reader can go to.
+  Diagnostics(List(diagnostic.Diagnostic))
+  /// Words from a boundary that has no position to name: reading a file, a hub
+  /// call. That text already carries the boundary's own `error:` and `hint:`
+  /// rows, so it is written as it stands rather than through the renderer,
+  /// which would decorate it twice. Routing the platform pair through the
+  /// container itself is the cause-layer item in the gap analysis.
+  Words(String)
+}
+
+/// Stage diagnostics, each with a position.
+pub fn diagnostics(list: List(diagnostic.Diagnostic)) -> Failure {
+  Diagnostics(list)
+}
+
+/// A boundary failure that only has words.
+pub fn words(reason: String) -> Failure {
+  Words(reason)
+}
+
+/// Write the failure on standard error, then continue. The caller signals the
+/// failure by exiting non-zero: the text is already on the channel.
+pub fn write(
+  failure: Failure,
+  format: Format,
+  then: fn(Nil) -> system.Effect(a),
+) -> system.Effect(a) {
+  let text = case failure, format {
+    Diagnostics(diagnostics), Text -> diagnostic.render(diagnostics) <> "\n"
+    // The machine form has no words-only shape: a boundary failure becomes one
+    // host-stage diagnostic with no site, so a tool reads one kind of thing.
+    Diagnostics(diagnostics), Json ->
+      json.to_string(diagnostic.to_json(diagnostics)) <> "\n"
+    Words(reason), Text -> reason <> "\n"
+    Words(reason), Json ->
+      json.to_string(diagnostic.to_json([diagnostic.host(reason)])) <> "\n"
+  }
+  system.write_stderr(text)
+  |> system.then(then)
+}
+
+/// A parse failure is a diagnostic, so it goes on the channel and the command
+/// exits 1, rather than travelling up as text for someone else to print.
+///
+/// `share` and `publish` keep their parse step inside a bundle build whose
+/// failure is a value their caller turns into a hub request, so a parse failure
+/// there still travels as words on this channel; it is encoded as one host
+/// stage in the machine form.
+pub fn try_parse(
+  parsed: Result(a, diagnostic.Diagnostic),
+  format: Format,
+  then: fn(a) -> system.Effect(Result(Int, String)),
+) -> system.Effect(Result(Int, String)) {
+  case parsed {
+    Ok(source) -> then(source)
+    Error(failure) -> {
+      use Nil <- write(diagnostics([failure]), format)
+      system.Done(Ok(1))
+    }
+  }
+}

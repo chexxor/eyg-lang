@@ -6,10 +6,11 @@ exit 1
 stdout:
 (empty)
 stderr:
-(empty)
-returned:
-Error("error: unexpected `)` at position 9
+error: unexpected `)` at position 9
 hint: view the syntax guide
 
+→ in /corpus/A8.eyg:1
  1 | let f = () -> { 1 } f(1)
-              ^")
+              ^
+returned:
+Ok(1)

@@ -4,9 +4,9 @@ import eyg/analysis/type_/binding/debug
 import eyg/analysis/type_/binding/error
 import eyg/cli/diagnostics
 import eyg/cli/internal/config
+import eyg/cli/report
 import eyg/hub/cache
 import eyg/ir/tree as ir
-import eyg/parser/diagnostic
 import filepath
 import gleam/list
 import gleam/option.{Some}
@@ -21,13 +21,17 @@ import touch_grass/source
 pub fn execute(
   input: source.Input,
   config: config.Config,
+  format: report.Format,
 ) -> system.Effect(Result(Int, String)) {
   use cwd <- system.then(system.cwd())
   use cwd <- system.try(cwd)
   use input <- system.try(source.normalize_input(cwd, input))
   use code <- system.then(source_io.read_input(input))
   use code <- system.try(code)
-  use source <- system.try(source.parse_input(code, input))
+  use source <- report.try_parse(
+    source.parse_diagnostic(code, input, cwd),
+    format,
+  )
 
   let context =
     infer.pure() |> infer.with_effects(interface.types(computer.effects()))
@@ -47,14 +51,13 @@ pub fn execute(
       system.Done(Ok(0))
     }
     _ -> {
-      // The whole batch through the one renderer, in one write.
-      use Nil <- system.then(system.stdout(
-        errors
-        |> diagnostics.from_analysis(cwd)
-        |> diagnostic.render,
-      ))
-      Error("")
-      |> system.Done
+      // The whole batch through the one renderer, in one write, on the
+      // diagnostic channel. stdout keeps the type a successful check reports.
+      use Nil <- report.write(
+        report.diagnostics(diagnostics.from_analysis(errors, cwd)),
+        format,
+      )
+      system.Done(Ok(1))
     }
   }
 }

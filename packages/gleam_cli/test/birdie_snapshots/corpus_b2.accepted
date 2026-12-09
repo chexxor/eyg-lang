@@ -4,13 +4,13 @@ title: corpus B2
 ---
 exit 1
 stdout:
+(empty)
+stderr:
 error: code incomplete
 hint: this expression is not yet implemented
 
 → in /corpus/B2.eyg:1
  1 | todo
      ^^^^
-stderr:
-(empty)
 returned:
-Error("")
+Ok(1)

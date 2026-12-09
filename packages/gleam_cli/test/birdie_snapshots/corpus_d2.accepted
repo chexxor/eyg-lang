@@ -6,9 +6,9 @@ exit 1
 stdout:
 (empty)
 stderr:
-(empty)
-returned:
-Error("error: unhandled effect Log(Partial(Builtin(identifier: "int_add"), 1))
+error: unhandled effect Log(Partial(Builtin(identifier: "int_add"), 1))
 hint: handle this effect or run the program in a runtime that supports it
 
-→ in /corpus/D2.bad_builtin_arg.eyg.json (no source)")
+→ in /corpus/D2.bad_builtin_arg.eyg.json (no source)
+returned:
+Ok(1)

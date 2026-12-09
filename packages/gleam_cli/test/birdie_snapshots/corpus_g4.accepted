@@ -6,10 +6,11 @@ exit 1
 stdout:
 (empty)
 stderr:
-(empty)
-returned:
-Error("error: unexpected `let` at position 14
+error: unexpected `let` at position 14
 hint: view the syntax guide
 
+→ in /corpus/G4.two_unclosed_brackets.eyg:2
  2 | let b = {x: 1
-     ^^^")
+     ^^^
+returned:
+Ok(1)

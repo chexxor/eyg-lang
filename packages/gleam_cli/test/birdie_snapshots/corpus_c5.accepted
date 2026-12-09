@@ -6,11 +6,11 @@ exit 1
 stdout:
 (empty)
 stderr:
-(empty)
-returned:
-Error("error: integer out of range
+error: integer out of range
 hint: on the JavaScript target integers must be within the safe range (-(2^53-1) to 2^53-1)
 
 → in /corpus/C5.eyg:1
  1 | !int_multiply(4503599627370496, 2)
-     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^")
+     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+returned:
+Ok(1)

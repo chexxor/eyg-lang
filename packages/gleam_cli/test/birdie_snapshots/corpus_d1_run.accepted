@@ -6,9 +6,9 @@ exit 1
 stdout:
 (empty)
 stderr:
-(empty)
-returned:
-Error("error: unhandled effect Log("x")
+error: unhandled effect Log("x")
 hint: handle this effect or run the program in a runtime that supports it
 
-→ in /corpus/D1.bad_effect.eyg.json (no source)")
+→ in /corpus/D1.bad_effect.eyg.json (no source)
+returned:
+Ok(1)
