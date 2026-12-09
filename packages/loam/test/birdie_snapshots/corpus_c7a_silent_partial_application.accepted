@@ -1,0 +1,7 @@
+---
+version: 2.0.2
+title: corpus C7a silent partial application
+file: ./test/error_corpus_test.gleam
+test_name: corpus_c7a_silent_partial_test
+---
+3

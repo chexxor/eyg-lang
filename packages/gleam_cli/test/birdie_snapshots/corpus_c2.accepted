@@ -1,0 +1,16 @@
+---
+version: 2.0.2
+title: corpus C2
+---
+exit 1
+stdout:
+(empty)
+stderr:
+(empty)
+returned:
+Error("error: function expected got: 1
+hint: only functions, builtins, and partially applied operations can be called
+
+→ in /corpus/C2.eyg:1
+ 1 | 1(2)
+     ^^^^")

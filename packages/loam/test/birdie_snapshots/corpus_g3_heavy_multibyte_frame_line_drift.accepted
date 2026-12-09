@@ -1,0 +1,12 @@
+---
+version: 2.0.2
+title: corpus G3 heavy multibyte frame line drift
+file: ./test/error_corpus_test.gleam
+test_name: corpus_g3_frame_line_drift_test
+---
+error: variable undefined: unused_value
+hint: check the variable name or add a `let` binding before it is used
+
+→ in G3.heavy_multibyte.eyg:6
+ 5 | unused_value
+     ^^^^^^^^^^^^

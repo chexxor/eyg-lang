@@ -1,0 +1,12 @@
+---
+version: 2.0.2
+title: corpus C2 not a function
+file: ./test/error_corpus_test.gleam
+test_name: corpus_c2_not_a_function_test
+---
+error: function expected got: 1
+hint: only functions, builtins, and partially applied operations can be called
+
+→ in C2.eyg:1
+ 1 | 1(2)
+     ^^^^

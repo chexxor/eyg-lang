@@ -1,0 +1,12 @@
+---
+version: 2.0.2
+title: corpus C3 missing record field
+file: ./test/error_corpus_test.gleam
+test_name: corpus_c3_missing_record_field_test
+---
+error: missing record field: nope
+hint: check the record contains this field before selecting or overwriting it
+
+→ in C3.eyg:1
+ 1 | {}.nope
+     ^^^^^^^

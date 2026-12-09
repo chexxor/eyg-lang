@@ -1,0 +1,20 @@
+---
+version: 2.0.2
+title: corpus B5
+---
+exit 1
+stdout:
+error: missing variable 'missing_y'
+hint: check 'missing_y' is defined
+
+ 1 | let a = missing_x  let b = missing_y  a
+                                ^^^^^^^^^
+error: missing variable 'missing_x'
+hint: check 'missing_x' is defined
+
+ 1 | let a = missing_x  let b = missing_y  a
+             ^^^^^^^^^
+stderr:
+(empty)
+returned:
+Error("")
