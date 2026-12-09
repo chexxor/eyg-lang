@@ -1,0 +1,15 @@
+---
+version: 2.0.2
+title: corpus B3
+---
+exit 1
+stdout:
+error: type mismatch given: Integer expected: String
+hint: check the expression matches the expected type
+
+ 1 | let n = 1 !int_add(n, "str")
+               ^^^^^^^^^^^^^^^^^^
+stderr:
+(empty)
+returned:
+Error("")

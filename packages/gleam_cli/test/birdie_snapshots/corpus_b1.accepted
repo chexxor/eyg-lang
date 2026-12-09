@@ -1,0 +1,15 @@
+---
+version: 2.0.2
+title: corpus B1
+---
+exit 1
+stdout:
+error: missing variable 'missing_thing'
+hint: check 'missing_thing' is defined
+
+ 1 | missing_thing
+     ^^^^^^^^^^^^^
+stderr:
+(empty)
+returned:
+Error("")

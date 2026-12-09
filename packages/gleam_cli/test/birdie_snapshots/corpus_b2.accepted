@@ -1,0 +1,15 @@
+---
+version: 2.0.2
+title: corpus B2
+---
+exit 1
+stdout:
+error: code incomplete
+hint: this expression is not yet implemented
+
+ 1 | todo
+     ^^^^
+stderr:
+(empty)
+returned:
+Error("")

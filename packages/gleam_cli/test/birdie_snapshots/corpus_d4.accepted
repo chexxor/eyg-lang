@@ -1,0 +1,12 @@
+---
+version: 2.0.2
+title: corpus D4
+---
+exit 1
+stdout:
+error: missing row 'Log'
+hint: the record or union is missing 'Log'
+stderr:
+(empty)
+returned:
+Error("")

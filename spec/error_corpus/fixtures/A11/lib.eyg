@@ -1,0 +1,4 @@
+let bad = (x) -> {
+  match x {}
+}
+bad

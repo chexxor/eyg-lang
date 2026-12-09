@@ -1,0 +1,11 @@
+---
+version: 2.0.2
+title: corpus C7a
+---
+exit 0
+stdout:
+(empty)
+stderr:
+(empty)
+returned:
+Ok(0)
