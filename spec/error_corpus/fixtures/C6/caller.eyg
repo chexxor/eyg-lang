@@ -1,0 +1,5 @@
+let lib = import "./lib.eyg"
+let go = (x) -> {
+  lib(1)
+}
+go(1)

@@ -1,0 +1,15 @@
+---
+version: 2.0.2
+title: corpus A5
+---
+exit 1
+stdout:
+(empty)
+stderr:
+(empty)
+returned:
+Error("error: unterminated string literal at position 0
+hint: close the string with a double-quote `"`
+
+ 1 | "hello world
+     ^")

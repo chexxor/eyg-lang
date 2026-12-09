@@ -1,0 +1,15 @@
+---
+version: 2.0.2
+title: corpus A7
+---
+exit 1
+stdout:
+(empty)
+stderr:
+(empty)
+returned:
+Error("error: unexpected `log` at position 7 — the expression is complete but there are leftover tokens
+hint: EYG uses function calls for operations (e.g. !int_add(a, b)), not infix operators
+
+ 1 | perfom log
+            ^")

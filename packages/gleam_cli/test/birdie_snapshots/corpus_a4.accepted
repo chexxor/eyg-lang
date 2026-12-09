@@ -1,0 +1,12 @@
+---
+version: 2.0.2
+title: corpus A4
+---
+exit 1
+stdout:
+(empty)
+stderr:
+(empty)
+returned:
+Error("error: unexpected end of input
+hint: program must end with valid expression")
