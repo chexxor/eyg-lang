@@ -12,4 +12,4 @@ Error("error: unexpected `let` at position 19 — the expression is complete but
 hint: the previous expression already completed the block. If you meant the block to continue, bind that expression to `let _ = ...` first.
 
  2 | let go = (x) -> {
-     ^")
+     ^^^")

@@ -4,7 +4,11 @@ import gleam/list
 import gleam/result
 import gleam/string
 
-pub fn lex(raw: String) -> List(#(t.Token, Int)) {
+/// Each token carries the byte span it occupies in the source: `#(start, end)`
+/// where `end` is the offset just past the last byte of the token. Spans are
+/// half open so a zero width span is only ever produced for a position that has
+/// no token of its own (end of input).
+pub fn lex(raw: String) -> List(#(t.Token, #(Int, Int))) {
   let bits = bit_array.from_string(raw)
   loop(bits, 0, [])
 }
@@ -17,7 +21,7 @@ fn loop(raw, offset, acc) {
 }
 
 fn done(at start) {
-  fn(t, size, rest) { Ok(#(#(t, start), start + size, rest)) }
+  fn(t, size, rest) { Ok(#(#(t, #(start, start + size)), start + size, rest)) }
 }
 
 fn pop(raw, start) {

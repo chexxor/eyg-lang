@@ -27,7 +27,8 @@ pub fn literal_test() {
   "\"\\\"\""
   |> parser.all_from_string()
   |> should.be_ok()
-  |> should.equal(#(ir.String("\""), #(0, 3)))
+  // The span is the source width: the source `"\""` is 4 bytes.
+  |> should.equal(#(ir.String("\""), #(0, 4)))
   // "<<>>"
   // |> parser.all_from_string()
   // |> should.be_ok()
@@ -44,11 +45,11 @@ pub fn todo_test() {
 pub fn todo_is_reserved_test() {
   "let todo = 1 todo"
   |> parser.all_from_string()
-  |> should.equal(Error(UnexpectedToken(token.Todo, 4)))
+  |> should.equal(Error(UnexpectedToken(token.Todo, #(4, 8))))
 
   "(todo) -> { todo }"
   |> parser.all_from_string()
-  |> should.equal(Error(UnexpectedToken(token.Todo, 1)))
+  |> should.equal(Error(UnexpectedToken(token.Todo, #(1, 5))))
 }
 
 pub fn negative_integer_test() {
@@ -483,7 +484,7 @@ pub fn overwrite_test() -> Nil {
 pub fn overwrite_requires_a_field_test() -> Nil {
   "{..x}"
   |> parser.all_from_string()
-  |> should.equal(Error(UnexpectedToken(token.DotDot, 1)))
+  |> should.equal(Error(UnexpectedToken(token.DotDot, #(1, 3))))
 }
 
 pub fn overwrite_sugar_test() -> Nil {
@@ -647,7 +648,7 @@ pub fn invalid_reference_test() {
   { "#foobar" }
   |> parser.all_from_string()
   |> should.be_error()
-  |> should.equal(InvalidCidReference(1))
+  |> should.equal(InvalidCidReference(#(1, 7)))
 }
 
 pub fn named_reference_test() {
@@ -679,29 +680,29 @@ pub fn invalid_versioned_named_reference_test() {
   "@standard:"
   |> parser.all_from_string()
   |> should.be_error()
-  |> should.equal(InvalidReleaseVersion(10))
+  |> should.equal(InvalidReleaseVersion(#(10, 10)))
 
   "@standard:foo"
   |> parser.all_from_string()
   |> should.be_error()
-  |> should.equal(InvalidReleaseVersion(10))
+  |> should.equal(InvalidReleaseVersion(#(10, 10)))
 
   "@standard:0"
   |> parser.all_from_string()
   |> should.be_error()
-  |> should.equal(InvalidReleaseVersion(10))
+  |> should.equal(InvalidReleaseVersion(#(10, 11)))
 }
 
 pub fn invalid_pinned_named_reference_test() {
   "@standard:3:"
   |> parser.all_from_string()
   |> should.be_error()
-  |> should.equal(InvalidCidReference(12))
+  |> should.equal(InvalidCidReference(#(12, 12)))
 
   "@standard:3:nonsense"
   |> parser.all_from_string()
   |> should.be_error()
-  |> should.equal(InvalidCidReference(12))
+  |> should.equal(InvalidCidReference(#(12, 20)))
 }
 
 pub fn unpublished_import_test() {
@@ -715,7 +716,7 @@ pub fn invalid_unpublished_import_test() {
   { "import foobar" }
   |> parser.all_from_string()
   |> should.be_error()
-  |> should.equal(InvalidImportPath(7))
+  |> should.equal(InvalidImportPath(#(7, 13)))
 }
 
 pub fn comment_test() {

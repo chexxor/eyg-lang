@@ -8,5 +8,8 @@ stdout:
 stderr:
 (empty)
 returned:
-Error("error: unexpected end of input
-hint: program must end with valid expression")
+Error("error: unclosed list — expected `]` to close the `[` opened at position 0
+hint: every `[` must be closed with a `]`
+
+ 1 | [1, 2
+     ^")

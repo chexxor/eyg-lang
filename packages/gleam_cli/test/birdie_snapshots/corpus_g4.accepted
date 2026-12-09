@@ -12,4 +12,4 @@ Error("error: unexpected `let` at position 14
 hint: view the syntax guide
 
  2 | let b = {x: 1
-     ^")
+     ^^^")

@@ -54,8 +54,8 @@ pub fn format_error(reason: parser.Reason, source: String) -> String {
   let description = debug.describe(reason)
   let hint = debug.hint(reason)
   let lines = ["error: " <> description, "hint: " <> hint]
-  let context = case reason_position(reason) {
-    Some(start) -> ["", ..location.source_context(source, #(start, start))]
+  let context = case reason_span(reason) {
+    Some(span) -> ["", ..location.source_context(source, span)]
     None -> []
   }
   string.join(list.append(lines, context), "\n")
@@ -70,22 +70,23 @@ pub fn render_error(description, hint, code, span) {
   string.join(list.append(lines, context), "\n")
 }
 
-fn reason_position(reason: parser.Reason) -> option.Option(Int) {
+fn reason_span(reason: parser.Reason) -> option.Option(parser.Span) {
   case reason {
-    parser.UnexpectedToken(_, pos) -> Some(pos)
+    parser.UnexpectedToken(_, span) -> Some(span)
     parser.UnexpectEnd -> None
-    parser.MissingEquals(pos) -> Some(pos)
-    parser.MissingArrow(pos) -> Some(pos)
-    parser.UnclosedFunctionBody(open_at) -> Some(open_at)
-    parser.ExpectedEffectName(_, pos) -> Some(pos)
-    parser.ExpectedBuiltinName(pos) -> Some(pos)
-    parser.InvalidCidReference(pos) -> Some(pos)
-    parser.InvalidReleaseVersion(pos) -> Some(pos)
-    parser.InvalidImportPath(pos) -> Some(pos)
-    parser.TrailingTokens(_, pos) -> Some(pos)
-    parser.InvalidCharacter(_, pos) -> Some(pos)
-    parser.UnterminatedStringLiteral(pos) -> Some(pos)
-    parser.InvalidEscapeSequence(_, pos) -> Some(pos)
-    parser.IntegerLiteralOutOfRange(_, pos) -> Some(pos)
+    parser.MissingEquals(span) -> Some(span)
+    parser.MissingArrow(span) -> Some(span)
+    parser.UnclosedFunctionBody(span) -> Some(span)
+    parser.ExpectedEffectName(_, span) -> Some(span)
+    parser.ExpectedBuiltinName(span) -> Some(span)
+    parser.InvalidCidReference(span) -> Some(span)
+    parser.InvalidReleaseVersion(span) -> Some(span)
+    parser.InvalidImportPath(span) -> Some(span)
+    parser.TrailingTokens(_, span) -> Some(span)
+    parser.InvalidCharacter(_, span) -> Some(span)
+    parser.UnterminatedStringLiteral(span) -> Some(span)
+    parser.InvalidEscapeSequence(_, span) -> Some(span)
+    parser.IntegerLiteralOutOfRange(_, span) -> Some(span)
+    parser.UnclosedBracket(_, _, span) -> Some(span)
   }
 }

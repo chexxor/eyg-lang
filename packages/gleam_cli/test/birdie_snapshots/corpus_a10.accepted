@@ -8,8 +8,8 @@ stdout:
 stderr:
 (empty)
 returned:
-Error("error: unexpected `"a"` at position 0
+Error("error: unexpected `"a"` at position 1
 hint: view the syntax guide
 
  1 | {"a": 1}
-     ^")
+      ^^^")
