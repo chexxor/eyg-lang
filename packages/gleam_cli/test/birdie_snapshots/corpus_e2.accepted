@@ -1,0 +1,16 @@
+---
+version: 2.0.2
+title: corpus E2
+---
+exit 1
+stdout:
+(empty)
+stderr:
+error: NoSuchEffect is not an effect this runtime compiles
+hint: compiled code has no host: the effects it can perform are Alert, Log - run this program with `eyg run` to use the effects your runtime has
+
+→ in /corpus/E2.eyg:1
+ 1 | let boom = (x) -> { perform NoSuchEffect(x) } boom(1)
+                         ^^^^^^^^^^^^^^^^^^^^
+returned:
+Ok(1)

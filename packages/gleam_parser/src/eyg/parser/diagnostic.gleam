@@ -24,6 +24,9 @@ import gleam/string
 pub type Stage {
   Parse
   Check
+  /// The compiler refused the program: a construct it has no shape for, or an
+  /// effect the compiled runtime does not perform. See `eyg/compiler/capability`.
+  Compile
   Run
   /// A failure of the host the tool runs on: reading a file, a network error.
   Host
@@ -171,6 +174,7 @@ fn stage_json(stage: Stage) -> json.Json {
   json.string(case stage {
     Parse -> "parse"
     Check -> "check"
+    Compile -> "compile"
     Run -> "run"
     Host -> "host"
   })

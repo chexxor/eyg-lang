@@ -11,6 +11,7 @@
 // directory without an entry here, so the corpus cannot drift silently.
 import birdie
 import eyg/cli/check
+import eyg/cli/compile
 import eyg/cli/eval
 import eyg/cli/helpers
 import eyg/cli/report
@@ -28,6 +29,7 @@ type Command {
   Eval
   Check
   Run
+  Compile
 }
 
 type Entry {
@@ -93,6 +95,13 @@ fn ir_entries() -> List(Entry) {
   ]
 }
 
+/// `E1` and `E2` sit here now because the compile path no longer crashes: the
+/// failure is a diagnostic a snapshot can hold. `E3` is about the JavaScript the
+/// compiler emits, which this suite does not run, so it stays in reproduce.sh.
+fn compile_entries() -> List(Entry) {
+  [one("E1", Compile), one("E2", Compile)]
+}
+
 /// The five extra reproductions recorded in notes/error-message-bottlenecks.md: three
 /// multi-byte line-number cases and two unclosed brackets producing one message.
 fn reproduction_entries() -> List(Entry) {
@@ -118,6 +127,7 @@ fn entries() -> List(Entry) {
     analysis_entries(),
     runtime_entries(),
     ir_entries(),
+    compile_entries(),
     reproduction_entries(),
   ])
 }
@@ -198,6 +208,9 @@ fn snapshot_entry(id: String) -> Nil {
       check.execute(input, helpers.config, report.Text) |> sandbox.run(sandbox)
     Run ->
       run.execute(input, helpers.config, report.Text) |> sandbox.run(sandbox)
+    Compile ->
+      compile.execute(input, helpers.config, report.Text)
+      |> sandbox.run(sandbox)
   }
   snapshot_text(value, sandbox) |> birdie.snap(title: "corpus " <> id)
 }
@@ -330,6 +343,14 @@ pub fn corpus_g4_test() {
   snapshot_entry("G4")
 }
 
+pub fn corpus_e1_test() {
+  snapshot_entry("E1")
+}
+
+pub fn corpus_e2_test() {
+  snapshot_entry("E2")
+}
+
 /// Every fixture on disk must be pinned by an entry here, except the ones listed
 /// below, which are pinned by `spec/error_corpus/reproduce.sh` against a real CLI
 /// process. Adding a fixture without pinning it fails here.
@@ -364,14 +385,6 @@ fn pinned_elsewhere() -> List(#(String, String)) {
     #(
       "D5.eyg",
       "resolving a named release reaches the configured hub; a unit test must not depend on the network",
-    ),
-    #(
-      "E1.eyg",
-      "the compile path panics; a panicking test fails the suite instead of snapshotting",
-    ),
-    #(
-      "E2.eyg",
-      "the defect is in the emitted JavaScript, which this suite does not run",
     ),
     #(
       "E3.eyg",
