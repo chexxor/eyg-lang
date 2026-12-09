@@ -208,3 +208,83 @@ pub fn check_fails_unknown_ref_test() {
   let assert [message] = sandbox.stderr
   assert string.contains(message, "missing reference")
 }
+
+// A report names types by what owns them, never by the number inference gave
+// them. Each case is a type the reader could not have written down: an empty
+// list, a lambda, a call to something that is not a function.
+pub fn check_names_types_by_their_owner_test() {
+  let cases = [
+    #("!int_add(1, \"2\")", "type mismatch: Integer required, String supplied"),
+    #(
+      "let f = (x) -> { !int_add(x, 1) }\nf(\"s\")",
+      "type mismatch: Integer required, String supplied",
+    ),
+    #("[1, \"a\"]", "type mismatch: Integer required, String supplied"),
+    #("1(2)", "Integer is not a function, so it cannot be applied"),
+    #(
+      "let a = []\n!int_add(a, 1)",
+      "type mismatch: Integer required, List(?a.element) supplied",
+    ),
+    #(
+      "let h = (x) -> { x }\nlet k = (y) -> { !int_add(y, 1) }\nk(h)",
+      "type mismatch: Integer required, (?h.argument <?h.effect>) -> ?h.argument supplied",
+    ),
+  ]
+
+  list.each(cases, fn(entry) {
+    let #(code, expected) = entry
+    let assert #(sandbox.Returned(output), sandbox) =
+      check.execute(source.Code(code), helpers.config, report.Text)
+      |> sandbox.run(sandbox.sandbox())
+    assert Ok(1) == output
+    let assert [report] = sandbox.stderr
+    // The block names the line the caret is on, which has a digit in it; the
+    // message above it does not.
+    let assert Ok(message) = list.first(string.split(report, "\n"))
+    assert string.contains(message, expected)
+    // No digit appears in a type name, so a digit here is a leaked index.
+    assert False == has_digit(message)
+  })
+}
+
+/// An inference index is a number where a type belongs: `List(3)`, `..12`,
+/// `[Ok: 2]`. Type names in EYG are words, so a digit in a message means the
+/// renderer leaked its internals.
+fn has_digit(message: String) -> Bool {
+  message
+  |> string.split("")
+  |> list.any(fn(character) {
+    case character {
+      "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" -> True
+      _ -> False
+    }
+  })
+}
+
+// A mismatch also says where its requirement came from: a frame line under the
+// caret, at the construct that set the type the position needs.
+pub fn check_frames_the_origin_of_a_mismatch_test() {
+  let cases = [
+    // The callee's parameter set the requirement.
+    #("!int_add(1, \"2\")", "  in <inline>:1 (needs Integer)"),
+    // The body use that fixed the parameter set it; the caret is on line 2.
+    #(
+      "let f = (x) -> { !int_add(x, 1) }\nf(\"s\")",
+      "  in <inline>:1 (needs Integer)",
+    ),
+    // The first element of the list set the element type.
+    #("[1, \"a\"]", "  in <inline>:1 (needs Integer)"),
+    // An application needs a function; the frame names what it was given.
+    #("1(2)", "  in <inline>:1 (Integer)"),
+  ]
+
+  list.each(cases, fn(entry) {
+    let #(code, frame) = entry
+    let assert #(sandbox.Returned(output), sandbox) =
+      check.execute(source.Code(code), helpers.config, report.Text)
+      |> sandbox.run(sandbox.sandbox())
+    assert Ok(1) == output
+    let assert [report] = sandbox.stderr
+    assert string.contains(report, frame)
+  })
+}

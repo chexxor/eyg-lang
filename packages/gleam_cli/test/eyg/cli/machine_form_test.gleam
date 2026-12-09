@@ -100,6 +100,23 @@ pub fn a_check_failure_is_json_test() {
   assert string.contains(text, "\"hint\":\"check 'x' is defined\"")
 }
 
+/// A type mismatch carries its origin: a second site, a frame, at the construct
+/// that set the requirement. The caret stays on what the reader has to fix.
+pub fn a_type_mismatch_frames_its_requirement_test() {
+  let code = "let f = (x) -> { !int_add(x, 1) }  f(\"s\")"
+  let #(_, _, text, form) =
+    machine_form(check.execute(source.Code(code), helpers.config, report.Json))
+  let assert [Reported(_, _, sites)] = form
+  let assert [primary, frame] = sites
+  assert ["primary", "frame"] == [primary.role, frame.role]
+  // The caret is on the argument; the frame is on the body use that fixed the
+  // parameter's type.
+  assert [37, 40] == [primary.start, primary.end]
+  assert [17, 28] == [frame.start, frame.end]
+  // The frame names the type the position needs.
+  assert string.contains(text, "\"detail\":\"needs Integer\"")
+}
+
 /// A batch stays a batch: the machine form carries every error the checker
 /// found, in the order it found them.
 pub fn a_check_batch_is_an_array_test() {
@@ -290,11 +307,15 @@ pub fn a_check_on_a_json_document_reports_a_position_test() {
     |> sandbox.run(sandbox)
   assert Ok(1) == return
   let assert [text] = sandbox.stderr
-  let assert Ok([Reported("check", _, [site])]) =
+  let assert Ok([Reported("check", _, sites)]) =
     json.parse(text, decode.list(reported()))
+  let assert [site, frame] = sites
   // The string node passed to `int_add`: bytes 117..139 of the document, which
   // sit on line 5 at character column 60.
   assert At("primary", "/program.eyg.json", 117, 139, "text", 5, 60) == site
+  // The frame is the builtin whose parameter set the requirement, at the bytes
+  // its own span indexes.
+  assert At("frame", "/program.eyg.json", 82, 110, "text", 5, 25) == frame
 }
 
 /// A construct this runtime cannot compile is named by the stage that knows it,

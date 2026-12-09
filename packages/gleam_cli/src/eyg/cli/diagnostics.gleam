@@ -1,34 +1,59 @@
 //// The checker's errors in the shared diagnostic shape.
 ////
 //// The checker already blames a node - `contextual.blame` moves a type mismatch
-//// to the argument or the callee - and returns `#(Location, Reason)` pairs, so
-//// the position and the reason already travel together. This module is where
-//// that pair becomes the container the CLI carries, with the words the checker's
-//// own vocabulary supplies.
+//// to the argument or the callee - and reports it with the context of that node,
+//// so the position, the reason and what each unresolved type is called all
+//// travel together. This module is where that report becomes the container the
+//// CLI carries, with the words the checker's own vocabulary supplies.
 
+import eyg/analysis/inference/levels_j/contextual as infer
 import eyg/analysis/type_/binding/debug
 import eyg/analysis/type_/binding/error
 import eyg/compiler/capability
 import eyg/parser/diagnostic
 import gleam/list
-import gleam/option.{None, Some}
+import gleam/option.{type Option, None, Some}
 import touch_grass/source
 
 /// Every error of a checked program, each pointing at the node the checker
 /// blamed. `cwd` shapes the label the reader would type for that file.
 pub fn from_analysis(
-  errors: List(#(source.Location, error.Reason)),
+  reports: List(infer.Report(source.Location)),
   cwd: String,
 ) -> List(diagnostic.Diagnostic) {
-  list.map(errors, fn(error) {
-    let #(location, reason) = error
+  list.map(reports, fn(report) {
     diagnostic.Diagnostic(
       stage: diagnostic.Check,
-      message: debug.render_reason(reason),
-      hint: Some(debug.hint(reason)),
-      sites: [source_site(location, cwd)],
+      message: debug.render_reason_at(report.reason, report.context),
+      hint: Some(debug.hint_at(report.reason, report.context)),
+      sites: report_sites(report, cwd),
     )
   })
+}
+
+/// The caret's site, plus a frame when a mismatch says where its requirement
+/// came from. Only a type mismatch has an origin worth showing: every other
+/// reason is about one node, and a frame for it would point the reader at a
+/// construct they have not been told is involved.
+fn report_sites(
+  report: infer.Report(source.Location),
+  cwd: String,
+) -> List(diagnostic.Site) {
+  let primary = source_site(report.node, cwd)
+  case report.origin, report.reason {
+    Some(infer.Origin(node: location, by: _)),
+      error.TypeMismatch(supplied:, required:)
+    -> [
+      primary,
+      site_at(
+        diagnostic.Frame,
+        Some(debug.frame_detail(supplied, required, report.context)),
+        location,
+        cwd,
+      ),
+    ]
+    _, _ -> [primary]
+  }
 }
 
 /// A checker reason with no source position attached: the editor analyses a
@@ -75,27 +100,36 @@ pub fn from_capability(
 }
 
 fn source_site(location: source.Location, cwd: String) -> diagnostic.Site {
+  site_at(diagnostic.Primary, None, location, cwd)
+}
+
+fn site_at(
+  role: diagnostic.Role,
+  detail: Option(String),
+  location: source.Location,
+  cwd: String,
+) -> diagnostic.Site {
   let source.Location(origin, content) = location
   let label = source.origin_label(origin, cwd)
   case content {
     source.Text(code:, span:) ->
       diagnostic.Site(
-        role: diagnostic.Primary,
+        role:,
         label:,
         code:,
         span:,
         mapping: diagnostic.Text,
-        detail: None,
+        detail:,
       )
     // Read from IR JSON: the node has an origin but no text its span indexes.
     source.Json ->
       diagnostic.Site(
-        role: diagnostic.Primary,
+        role:,
         label:,
         code: "",
         span: #(0, 0),
         mapping: diagnostic.NoText,
-        detail: None,
+        detail:,
       )
   }
 }
