@@ -6,7 +6,8 @@ description: The eyg command line - what each stream carries, and the machine-re
 # The `eyg` command line
 
 `eyg help` lists every command and flag; this page is about the two rules that hold across all of
-them - which stream carries what, and how to ask for the report as data.
+them - which stream carries what, and how to ask for the report as data. What each message says once
+you have it is [reading error messages](reading_error_messages.md).
 
 ```sh
 eyg [--format text|json] [<command> [<args>]]
@@ -56,7 +57,9 @@ error it can, so a batch is several objects):
 [{"stage":"check","message":"type mismatch: Integer required, String supplied",
  "hint":"the value at the caret is not the type this position needs",
  "sites":[{"role":"primary","label":"spec/error_corpus/fixtures/B3.eyg",
-           "span":[22,27],"mapping":"text","detail":null,"line":1,"column":23}]}]
+           "span":[22,27],"mapping":"text","detail":null,"line":1,"column":23},
+          {"role":"frame","label":"spec/error_corpus/fixtures/B3.eyg",
+           "span":[10,18],"mapping":"text","detail":"needs Integer","line":1,"column":11}]}]
 ```
 
 | field | meaning |
