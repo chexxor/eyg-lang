@@ -287,7 +287,8 @@ pub fn render_reason(reason) {
 pub fn render_reason_at(reason, context: Context) -> String {
   case reason {
     error.Todo -> "code incomplete"
-    error.MissingVariable(label) -> "missing variable '" <> label <> "'"
+    error.MissingVariable(label:, candidates: _) ->
+      "missing variable '" <> label <> "'"
     error.MissingBuiltin(label) -> "missing variable '!" <> label <> "'"
     error.MissingReference(reference) ->
       "missing reference " <> render_reference(reference)
@@ -379,7 +380,14 @@ pub fn hint(reason) {
 pub fn hint_at(reason, context: Context) -> String {
   case reason {
     error.Todo -> "this expression is not yet implemented"
-    error.MissingVariable(label) -> "check '" <> label <> "' is defined"
+    error.MissingVariable(label:, candidates:) ->
+      case candidates {
+        // Nothing in scope is close enough to be worth a guess: stay silent
+        // about candidates rather than offer a wrong one.
+        [] -> "check '" <> label <> "' is defined"
+        [only] -> "did you mean '" <> only <> "'?"
+        many -> did_you_mean(many)
+      }
     error.MissingBuiltin(label) -> "check the builtin '!" <> label <> "' exists"
     error.MissingReference(_) -> "the referenced module is not available"
     error.MissingRow(label) ->
@@ -402,6 +410,24 @@ pub fn hint_at(reason, context: Context) -> String {
 fn base_hint(supplied, required, context: Context) -> String {
   "the value at the caret is not the type this position needs"
   <> gloss_names([supplied, required], context)
+}
+
+/// "did you mean 'a', 'b' or 'c'?" - candidates are already ranked nearest
+/// first and capped, so the last one reads as the least likely.
+fn did_you_mean(candidates: List(String)) -> String {
+  case list.reverse(candidates) {
+    [last, ..rest] ->
+      case list.reverse(rest) {
+        [] -> "did you mean '" <> last <> "'?"
+        rest ->
+          "did you mean "
+          <> string.join(list.map(rest, fn(name) { "'" <> name <> "'" }), ", ")
+          <> " or '"
+          <> last
+          <> "'?"
+      }
+    [] -> "did you mean?"
+  }
 }
 
 /// Explain each named variable a message used, so `?a.element` is not left to

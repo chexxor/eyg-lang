@@ -75,7 +75,37 @@ fn ok(type_, eff) {
 pub fn variable_test() {
   "x"
   |> calc(t.Empty)
-  |> should.equal([#(Error(error.MissingVariable("x")), "0", "")])
+  |> should.equal([
+    #(Error(error.MissingVariable(label: "x", candidates: [])), "0", ""),
+  ])
+}
+
+// The stamp site holds the environment and nowhere else in the report path
+// can reach it: candidates are ranked there, now or never.
+pub fn missing_variable_offers_a_near_miss_candidate_test() {
+  let source = parse("let count = 1  counnt")
+  let assert j.Done(analysis) = j.check(j.pure(), source)
+  let assert [#(_, reason)] = j.all_errors(analysis)
+  reason
+  |> should.equal(error.MissingVariable(label: "counnt", candidates: ["count"]))
+}
+
+pub fn missing_variable_candidates_are_ranked_and_capped_test() {
+  let source = parse("let cat = 1  let cot = 2  let cut = 3  cvt")
+  let assert j.Done(analysis) = j.check(j.pure(), source)
+  let assert [#(_, reason)] = j.all_errors(analysis)
+  reason
+  |> should.equal(
+    error.MissingVariable(label: "cvt", candidates: ["cat", "cot", "cut"]),
+  )
+}
+
+pub fn missing_variable_stays_silent_below_the_threshold_test() {
+  let source = parse("let count = 1  zzzz")
+  let assert j.Done(analysis) = j.check(j.pure(), source)
+  let assert [#(_, reason)] = j.all_errors(analysis)
+  reason
+  |> should.equal(error.MissingVariable(label: "zzzz", candidates: []))
 }
 
 pub fn literal_test() {
@@ -452,7 +482,11 @@ pub fn select_test() {
   |> should.equal([
     ok("0", ""),
     ok("({name: 0, ..1}) -> 0", ""),
-    #(Error(error.MissingVariable("x")), "{name: 0, ..1}", ""),
+    #(
+      Error(error.MissingVariable(label: "x", candidates: [])),
+      "{name: 0, ..1}",
+      "",
+    ),
   ])
 
   "{}.name"
