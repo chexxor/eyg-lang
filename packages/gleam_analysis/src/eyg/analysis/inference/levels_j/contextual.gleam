@@ -316,6 +316,52 @@ pub fn bind(step: Step(a), f: fn(a) -> Step(b)) -> Step(b) {
   }
 }
 
+// What inference records on a node: its status, best effort type and effect,
+// and the scope it was checked in.
+type Meta =
+  #(Result(Nil, error.Reason), binding.Mono, binding.Mono, Env)
+
+type Offender {
+  Argument
+  Caller
+  Application
+}
+
+/// Which node a failed unification belongs to. When the callee is a function it
+/// is the argument that disagrees (`!int_add(n, "str")` is about `"str"`,
+/// `perform Log(5)` is about `5`); when the callee is not a function it is the
+/// callee (`5(1)` is about `5`). The application keeps the diagnostic only when
+/// neither child can carry it, so one failure is reported once, at the construct
+/// the reader has to fix.
+fn blame(
+  fun: ir.Node(Meta),
+  arg: ir.Node(Meta),
+  ty_fun: binding.Mono,
+  reason: error.Reason,
+  bindings: Dict(Int, binding.Binding),
+) -> #(ir.Node(Meta), ir.Node(Meta), Result(Nil, error.Reason)) {
+  let #(fun_exp, #(fun_status, fun_type, fun_eff, fun_env)) = fun
+  let #(arg_exp, #(arg_status, arg_type, arg_eff, arg_env)) = arg
+  let offender = case reason, binding.resolve(ty_fun, bindings) {
+    error.TypeMismatch(_, _), t.Fun(..) -> Argument
+    error.TypeMismatch(_, _), _ -> Caller
+    _, _ -> Application
+  }
+  case offender, arg_status, fun_status {
+    Argument, Ok(Nil), _ -> #(
+      fun,
+      #(arg_exp, #(Error(reason), arg_type, arg_eff, arg_env)),
+      Ok(Nil),
+    )
+    Caller, _, Ok(Nil) -> #(
+      #(fun_exp, #(Error(reason), fun_type, fun_eff, fun_env)),
+      arg,
+      Ok(Nil),
+    )
+    _, _, _ -> #(fun, arg, Error(reason))
+  }
+}
+
 pub fn do_infer(source, env, eff, level, bindings) -> Step(_) {
   let #(exp, _meta) = source
   case exp {
@@ -376,7 +422,7 @@ pub fn do_infer(source, env, eff, level, bindings) -> Step(_) {
       let #(ty_ret, bindings) = binding.mono(level, bindings)
       let #(test_eff, bindings) = binding.mono(level, bindings)
 
-      let #(bindings, result) = case
+      let #(bindings, mismatch) = case
         unify.unify_with_bindings(
           t.Fun(ty_arg, test_eff, ty_ret),
           ty_fun,
@@ -407,15 +453,19 @@ pub fn do_infer(source, env, eff, level, bindings) -> Step(_) {
         }
       }
 
-      let #(bindings, result) = case
+      let #(bindings, effect_mismatch) = case
         unify.unify_with_bindings(test_eff, eff, level, bindings)
       {
-        Ok(bindings) -> #(bindings, result)
-        // First error, is there a result.and function
-        Error(#(reason, bindings)) -> #(bindings, case result {
-          Ok(Nil) -> Error(reason)
-          Error(reason) -> Error(reason)
-        })
+        Ok(bindings) -> #(bindings, Ok(Nil))
+        // First error wins: the type mismatch already names the offending
+        // construct, an effect clash on top of it would only repeat it.
+        Error(#(reason, bindings)) -> #(bindings, Error(reason))
+      }
+      // A type mismatch belongs to the child the reader has to fix; an effect
+      // the application cannot raise stays with the application.
+      let #(fun, arg, result) = case mismatch {
+        Error(reason) -> blame(fun, arg, ty_fun, reason, bindings)
+        Ok(Nil) -> #(fun, arg, effect_mismatch)
       }
       let record = close(ty_ret, level, bindings)
       let meta = #(result, record, raised, env)

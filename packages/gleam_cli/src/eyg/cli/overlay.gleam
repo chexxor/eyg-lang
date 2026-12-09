@@ -11,6 +11,7 @@
 import eyg/analysis/inference/levels_j/contextual as infer
 import eyg/analysis/type_/binding
 import eyg/cli/check
+import eyg/cli/diagnostics
 import eyg/cli/internal/config
 import eyg/cli/internal/terminal
 import eyg/hub/cache
@@ -19,6 +20,7 @@ import eyg/interpreter/break
 import eyg/interpreter/evaluation
 import eyg/interpreter/expression
 import eyg/interpreter/state
+import eyg/parser/diagnostic
 import gleam/dict
 import gleam/http/response
 import gleam/list
@@ -136,7 +138,12 @@ pub fn setup(
   use Nil <- try(
     case errors {
       [] -> Ok(Nil)
-      _ -> Error(list.map(errors, check.render_error) |> string.join("\n"))
+      _ ->
+        Error(
+          errors
+          |> diagnostics.from_analysis(cwd)
+          |> diagnostic.render,
+        )
     },
     state,
   )

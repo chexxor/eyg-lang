@@ -76,3 +76,22 @@ pub fn empty_span_marker_is_recognised_test() {
   assert location.is_empty(#(0, 0))
   assert location.is_empty(#(1, 1)) == False
 }
+
+pub fn line_at_counts_bytes_not_characters_test() {
+  // Two 4-byte emoji on line 1: `u` is byte 29 and character 0 of line 3.
+  let source = "let x = \"😀😀\"\nlet y = 1\nu"
+  assert location.line_at(source, 0) == 1
+  assert location.line_at(source, 18) == 1
+  assert location.line_at(source, 19) == 2
+  assert location.line_at(source, 29) == 3
+  assert location.line_at("", 0) == 0
+}
+
+pub fn line_at_numbers_the_row_it_renders_test() {
+  // The frame header a diagnostic prints and the excerpt under it come from one
+  // byte walk, which is why the corpus G1 case cannot name one line in the
+  // header and another in the excerpt.
+  let source = "let x = \"😀😀\"\nlet y = 1\nu"
+  assert location.line_at(source, 29) == 3
+  assert location.source_context(source, #(29, 30)) == [" 3 | u\n     ^"]
+}

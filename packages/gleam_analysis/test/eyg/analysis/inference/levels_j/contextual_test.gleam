@@ -138,6 +138,35 @@ pub fn failed_expectation_retains_bindings_and_resolves_errors_test() {
   assert j.all_errors(analysis) == [#(source.1, reason)]
 }
 
+pub fn type_mismatch_is_attributed_to_the_argument_test() {
+  // The corpus entry B3: the call is fine, the argument is not. The diagnostic
+  // has to name the argument so the caret can cover `"str"`.
+  let source = parse("let n = 1 !int_add(n, \"str\")")
+  let assert #(ir.Let(_, _, call), _) = source
+  let assert #(ir.Apply(_, argument), _) = call
+  let assert j.Done(analysis) = j.check(j.pure(), source)
+
+  assert j.all_errors(analysis)
+    == [#(argument.1, error.TypeMismatch(t.String, t.Integer))]
+}
+
+pub fn type_mismatch_is_attributed_to_the_callee_when_it_is_not_a_function_test() {
+  let source = parse("5(1)")
+  let assert #(ir.Apply(callee, _), _) = source
+  let assert j.Done(analysis) = j.check(j.pure(), source)
+
+  // `5` is not a function, so it is the offending construct, not the call.
+  assert j.all_errors(analysis)
+    |> list.map(fn(entry) {
+      let #(span, reason) = entry
+      case reason {
+        error.TypeMismatch(_, _) -> #(span, "type mismatch")
+        other -> #(span, debug.render_reason(other))
+      }
+    })
+    == [#(callee.1, "type mismatch")]
+}
+
 pub fn failed_application_retains_partial_constraints_test() {
   let source = parse("(f) -> { !int_add(f(1), 1) }((x) -> { \"hello\" })")
   let assert #(ir.Apply(_, argument), _) = source
@@ -145,8 +174,10 @@ pub fn failed_application_retains_partial_constraints_test() {
 
   assert j.type_at(analysis, argument.1)
     == Ok(t.Fun(t.Integer, t.Empty, t.String))
+  // The lambda passed is what does not fit the parameter, so the diagnostic is
+  // attached to it rather than to the whole application.
   assert j.all_errors(analysis)
-    == [#(source.1, error.TypeMismatch(t.String, t.Integer))]
+    == [#(argument.1, error.TypeMismatch(t.String, t.Integer))]
 }
 
 pub fn failed_effect_check_retains_partial_constraints_test() {
@@ -475,16 +506,19 @@ pub fn fix_test() {
 }
 
 pub fn fix_of_non_function_test() {
-  "!fix((x) -> { !int_add(x, 1) })"
-  |> calc(t.Empty)
-  |> list.first
-  |> should.equal(
-    Ok(#(
-      Error(error.TypeMismatch(t.Integer, t.Fun(t.Var(0), t.Var(1), t.Var(2)))),
-      "12",
-      "",
-    )),
-  )
+  let source = parse("!fix((x) -> { !int_add(x, 1) })")
+  let assert #(ir.Apply(_, argument), _) = source
+  let assert j.Done(analysis) = j.check(j.pure(), source)
+
+  // `!fix` wants a constructor; the one argument lambda passed is what
+  // disagrees, so the diagnostic belongs to the argument, not to `!fix`.
+  assert j.all_errors(analysis)
+    == [
+      #(
+        argument.1,
+        error.TypeMismatch(t.Integer, t.Fun(t.Var(0), t.Var(1), t.Var(2))),
+      ),
+    ]
 }
 
 pub fn recursive_function_test() {
@@ -562,11 +596,12 @@ pub fn effect_reply_is_not_generalised_test() {
     ok("(Integer, Integer) -> Integer", ""),
     ok("Integer", ""),
     ok("Integer", ""),
-    #(Error(error.TypeMismatch(t.String, t.Integer)), "26", ""),
+    ok("26", ""),
     ok("(Integer) -> [True: {} | False: {}]", ""),
     ok("(Integer, Integer) -> [True: {} | False: {}]", ""),
     ok("Integer", ""),
-    ok("String", ""),
+    // `!equal(x, \"\")` disagrees with its argument, not with the call.
+    #(Error(error.TypeMismatch(t.String, t.Integer)), "String", ""),
   ])
 }
 

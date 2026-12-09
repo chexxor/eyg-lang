@@ -6,6 +6,8 @@ exit 1
 stdout:
 error: missing row 'Log'
 hint: the record or union is missing 'Log'
+
+→ in /corpus/D1.bad_effect.eyg.json (no source)
 stderr:
 (empty)
 returned:
