@@ -88,23 +88,37 @@ pub fn parse_diagnostic(
 /// Text or the IR JSON envelope the text may already be; otherwise the parse
 /// failure, unlabeled - a parse failure knows offsets, the reader of the file
 /// gives it a name.
+///
+/// A `.eyg.json` document is text the reader can open, so a node read from it is
+/// blamed at the bytes it was written with: the spans are recovered from the
+/// document, which carries none. A document whose shape is not the shape of the
+/// term it decodes to is still read, and keeps no position - it is not the bytes
+/// of the node, so no byte of it is a fair thing to point at.
 fn parse_checked(
   code: String,
   origin: Origin,
 ) -> Result(ir.Node(Location), diagnostic.Diagnostic) {
   let code = strip_shebang(code)
-  case json.parse(code, dag_json.decoder(Location(origin, Json))) {
+  case
+    dag_json.decode_spanned(code, fn(span) {
+      Location(origin, Text(code, span))
+    })
+  {
     Ok(source) -> Ok(source)
     Error(_) ->
-      case parser.all_from_string(code) {
-        Ok(source) -> {
-          let source =
-            ir.map_annotation(source, fn(span) {
-              Location(origin, Text(code, span))
-            })
-          Ok(source)
-        }
-        Error(reason) -> Error(parser.from_reason(reason, code))
+      case json.parse(code, dag_json.decoder(Location(origin, Json))) {
+        Ok(source) -> Ok(source)
+        Error(_) ->
+          case parser.all_from_string(code) {
+            Ok(source) -> {
+              let source =
+                ir.map_annotation(source, fn(span) {
+                  Location(origin, Text(code, span))
+                })
+              Ok(source)
+            }
+            Error(reason) -> Error(parser.from_reason(reason, code))
+          }
       }
   }
 }

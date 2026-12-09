@@ -9,6 +9,8 @@ stderr:
 error: missing row 'Log'
 hint: the record or union is missing 'Log'
 
-→ in /corpus/D1.bad_effect.eyg.json (no source)
+→ in /corpus/D1.bad_effect.eyg.json:1
+ 1 | {"0":"a","f":{"0":"p","l":"Log"},"a":{"0":"s","v":"x"}}
+     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 returned:
 Ok(1)

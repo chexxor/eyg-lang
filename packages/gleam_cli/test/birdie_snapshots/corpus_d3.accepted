@@ -9,6 +9,8 @@ stderr:
 error: Aborted with reason: "failed to read module from location: ./missing.eyg.json"
 hint: handle the abort effect or avoid performing it in this runtime
 
-→ in /corpus/D3.missing_import.eyg.json (no source)
+→ in /corpus/D3.missing_import.eyg.json:1
+ 1 | {"0":".","i":"./missing.eyg.json"}
+     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 returned:
 Ok(1)

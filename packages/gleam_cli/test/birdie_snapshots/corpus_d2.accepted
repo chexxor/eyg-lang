@@ -9,6 +9,8 @@ stderr:
 error: unhandled effect Log(Partial(Builtin(identifier: "int_add"), 1))
 hint: handle this effect or run the program in a runtime that supports it
 
-→ in /corpus/D2.bad_builtin_arg.eyg.json (no source)
+→ in /corpus/D2.bad_builtin_arg.eyg.json:1
+ 1 | {"0":"a","f":{"0":"p","l":"Log"},"a":{"0":"a","f":{"0":"b","l":"int_add"},"a":{"0":"i","v":1}}}
+     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 returned:
 Ok(1)
