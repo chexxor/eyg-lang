@@ -427,7 +427,9 @@ hint: check 'coutn' is defined
 ```
 
 **`MissingBuiltin`** - a `!name` the builtins do not have. It reads as a missing variable because
-from the reader's side it is one, prefixed with `!`.
+from the reader's side it is one, prefixed with `!`. When the name is close enough to a builtin,
+the hint offers it in the form the reader types it - with the `!` prefix; below the threshold it
+stays the generic check.
 
 ```sh
 eyg check -c '!no_such_thing'
@@ -435,6 +437,14 @@ eyg check -c '!no_such_thing'
 ```text
 error: missing variable '!no_such_thing'
 hint: check the builtin '!no_such_thing' exists
+```
+
+```sh
+eyg check -c '!int_ad(1)'
+```
+```text
+error: missing variable '!int_ad'
+hint: did you mean '!int_add'?
 ```
 
 **`MissingReference`** - an `import` or `#cid` reference the tool cannot reach.
@@ -447,16 +457,30 @@ error: missing reference ./missing.eyg
 hint: the referenced module is not available
 ```
 
-**`MissingRow`** - a record or union row that is not there. `perform Log("x")` with no `Log` row in
-scope reads this way; the runtime, which speaks effect vocabulary, would say `unhandled effect` - see
-[run failures](#run-failures) and [host failures and aborts](#host-failures-and-aborts).
+**`MissingRow`** - a record or union row that is not there: the data-structure vocabulary. An
+unhandled effect has its own reason and its own vocabulary - `MissingEffect` below.
+
+```sh
+eyg check -c '{}.name'
+```
+```text
+error: missing row 'name'
+hint: the record or union is missing 'name'
+```
+
+**`MissingEffect`** - an effect the program performs and nothing in scope handles. This is the
+effect vocabulary the runtime uses for the same clash: `run` on the same program says
+`unhandled effect Log("x")`, and the hint is the runtime's advice verbatim, so the two stages agree
+on the words and on the fix. When the label is one edit away from an effect label the checker knows
+- the ones the current runtime supports - the hint offers it instead of the advice:
+`perform StandrdOut("x")` reads `did you mean 'StandardOut'?`.
 
 ```sh
 eyg check -c 'perform Log("x")'
 ```
 ```text
-error: missing row 'Log'
-hint: the record or union is missing 'Log'
+error: unhandled effect 'Log'
+hint: handle this effect or run the program in a runtime that supports it
 ```
 
 **`Recursive`** - an expression whose type would have to contain itself. The checker refuses it
@@ -612,7 +636,9 @@ hint: add a matching case branch or an otherwise branch for this tag
 ```
 
 **`UnhandledEffect`** - an effect performed with no handler (`unhandled effect <Label>(<value>)`).
-The `Abort` label is the exception: it reads `Aborted with reason: <value>` - see
+The checker reports the same clash at check time in the same vocabulary - `MissingEffect` in
+[check failures](#check-failures) - so a program fails both stages in the same words. The `Abort`
+label is the exception: it reads `Aborted with reason: <value>` - see
 [host failures and aborts](#host-failures-and-aborts).
 
 ```sh

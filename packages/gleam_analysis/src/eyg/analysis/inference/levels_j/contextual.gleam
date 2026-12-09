@@ -573,6 +573,30 @@ type Offender {
 /// about the argument and the inverse truth about the callee. The `Caller` case
 /// therefore flips it with `error.swap` so a report never has to know which
 /// order `unify` happened to be called in.
+/// The effect labels the row in scope carries, in row order. A variable tail
+/// is followed through its binding; an unbound tail, the empty row, or any
+/// non-row ends the walk. The step cap is defence only: a well-formed row is
+/// finite - the occurs check rejects a cyclic one - and a pathological row
+/// ends the walk instead of the report.
+fn effect_labels(eff, bindings) -> List(String) {
+  effect_labels_go(eff, bindings, 0)
+}
+
+fn effect_labels_go(eff, bindings, depth: Int) -> List(String) {
+  case depth > 256 {
+    True -> []
+    False ->
+      case binding.resolve(eff, bindings) {
+        t.EffectExtend(label, _, rest) -> [
+          label,
+          ..effect_labels_go(rest, bindings, depth + 1)
+        ]
+        t.Empty -> []
+        _ -> []
+      }
+  }
+}
+
 fn blame(
   fun: ir.Node(Meta),
   arg: ir.Node(Meta),
@@ -708,6 +732,21 @@ pub fn do_infer(source, env, eff, level, bindings) -> Step(_) {
         Ok(bindings) -> #(bindings, Ok(Nil))
         // First error wins: the type mismatch already names the offending
         // construct, an effect clash on top of it would only repeat it.
+        //
+        // This unification walks the effect row, so a missing row here is an
+        // effect the application raises and nothing in scope handles - the
+        // effect vocabulary, not the row vocabulary. The row is in scope here
+        // and nowhere else in the report path: candidates are ranked now, or
+        // never. The rule is the site, not the callee's syntax: a perform
+        // that travels through a lambda (`let f = (x) -> { perform Log(x) }
+        // f(1)`) clashes here too, and says so.
+        Error(#(error.MissingRow(label), bindings)) -> #(
+          bindings,
+          Error(error.MissingEffect(
+            label: label,
+            candidates: nearby.nearby(label, effect_labels(eff, bindings), 3),
+          )),
+        )
         Error(#(reason, bindings)) -> #(bindings, Error(reason))
       }
       // A type mismatch belongs to the child the reader has to fix; an effect
@@ -778,7 +817,16 @@ pub fn do_infer(source, env, eff, level, bindings) -> Step(_) {
         Ok(poly) -> prim(poly, env, eff, level, bindings, ir.Builtin(id))
         Error(Nil) -> {
           let #(type_, bindings) = binding.mono(level, bindings)
-          let meta = #(Error(error.MissingBuiltin(id)), type_, t.Empty, env)
+          // The builtin list is in scope here and nowhere else in the report
+          // path: candidates are ranked now, or never.
+          let candidates =
+            nearby.nearby(id, list.map(builtins(), fn(entry) { entry.0 }), 3)
+          let meta = #(
+            Error(error.MissingBuiltin(label: id, candidates: candidates)),
+            type_,
+            t.Empty,
+            env,
+          )
           Done(#(bindings, type_, eff, #(ir.Builtin(id), meta)))
         }
       }

@@ -272,6 +272,53 @@ pub fn failed_effect_check_retains_partial_constraints_test() {
     == [#(source.1, error.TypeMismatch(t.String, t.Integer))]
 }
 
+// Corpus B4: `perform Log("x")` with `Log` nowhere in the row. The clash is
+// an effect-row clash, so it carries the effect vocabulary - the words the
+// runtime uses for the clash it hits at run time - and the candidates come
+// from the row in scope. Nothing is close enough here, so none is offered.
+pub fn unhandled_effect_is_named_in_effect_vocabulary_test() {
+  let source = parse("perform Log(\"x\")")
+  let assert j.Done(analysis) = j.check(j.pure(), source)
+
+  assert j.all_errors(analysis)
+    == [#(source.1, error.MissingEffect(label: "Log", candidates: []))]
+}
+
+// The candidates are the near-miss labels of the row in scope: the same
+// thresholding as the bound names, over the effect labels the checker knows.
+pub fn unhandled_effect_offers_a_near_miss_label_test() {
+  let #(lift, bindings) = binding.mono(1, dict.new())
+  let context =
+    j.Context(..j.pure(), bindings:)
+    |> j.with_effect("StandardOut", lift, t.unit)
+  let source = parse("perform StandrdOut(\"x\")")
+  let assert j.Done(analysis) = j.check(context, source)
+
+  assert j.all_errors(analysis)
+    == [
+      #(
+        source.1,
+        error.MissingEffect(label: "StandrdOut", candidates: ["StandardOut"]),
+      ),
+    ]
+}
+
+// Builtin names are candidates too: the builtin list is in scope at the stamp
+// site, ranked there with the same thresholding as the bound names.
+pub fn missing_builtin_offers_a_near_miss_candidate_test() {
+  let source = parse("!int_ad(1)")
+  let assert #(ir.Apply(callee, _), _) = source
+  let assert j.Done(analysis) = j.check(j.pure(), source)
+
+  assert j.all_errors(analysis)
+    == [
+      #(
+        callee.1,
+        error.MissingBuiltin(label: "int_ad", candidates: ["int_add"]),
+      ),
+    ]
+}
+
 pub fn simple_function_test() {
   "(_) -> { 5 }"
   |> calc(t.Empty)
@@ -571,7 +618,13 @@ pub fn builtin_test() {
 
   "!not_a_thing"
   |> calc(t.Empty)
-  |> should.equal([#(Error(error.MissingBuiltin("not_a_thing")), "0", "")])
+  |> should.equal([
+    #(
+      Error(error.MissingBuiltin(label: "not_a_thing", candidates: [])),
+      "0",
+      "",
+    ),
+  ])
 }
 
 pub fn fix_test() {

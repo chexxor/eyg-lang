@@ -73,6 +73,50 @@ pub fn check_stays_silent_below_the_threshold_test() {
   assert !string.contains(message, "did you mean")
 }
 
+// Corpus B4: the perform clash speaks the effect vocabulary, and its advice is
+// the runtime's own - `run` says `unhandled effect Log("x")` with the same
+// hint, so the two stages agree on the words and on the fix.
+pub fn check_names_an_unhandled_effect_test() {
+  let input = source.Code("perform Log(\"x\")")
+  let assert #(sandbox.Returned(output), sandbox) =
+    check.execute(input, helpers.config, report.Text)
+    |> sandbox.run(sandbox.sandbox())
+  assert Ok(1) == output
+  let assert [message] = sandbox.stderr
+  assert string.contains(message, "unhandled effect 'Log'")
+  assert string.contains(
+    message,
+    "handle this effect or run the program in a runtime that supports it",
+  )
+  assert !string.contains(message, "missing row")
+}
+
+// Builtin names are candidates too, offered in the form the reader types
+// them - with the `!` prefix.
+pub fn check_offers_a_near_miss_builtin_test() {
+  let input = source.Code("!int_ad(1)")
+  let assert #(sandbox.Returned(output), sandbox) =
+    check.execute(input, helpers.config, report.Text)
+    |> sandbox.run(sandbox.sandbox())
+  assert Ok(1) == output
+  let assert [message] = sandbox.stderr
+  assert string.contains(message, "missing variable '!int_ad'")
+  assert string.contains(message, "did you mean '!int_add'?")
+}
+
+// The candidates are the near-miss effect labels the checker knows: the row
+// the check seeds from the computer harness.
+pub fn check_offers_a_near_miss_effect_label_test() {
+  let input = source.Code("perform StandrdOut(\"x\")")
+  let assert #(sandbox.Returned(output), sandbox) =
+    check.execute(input, helpers.config, report.Text)
+    |> sandbox.run(sandbox.sandbox())
+  assert Ok(1) == output
+  let assert [message] = sandbox.stderr
+  assert string.contains(message, "unhandled effect 'StandrdOut'")
+  assert string.contains(message, "did you mean 'StandardOut'?")
+}
+
 pub fn check_pulls_absolute_deps_test() {
   let files = [
     #("/main.eyg", "import \"/lib/foo.eyg\""),

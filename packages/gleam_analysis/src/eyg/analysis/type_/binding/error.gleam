@@ -8,7 +8,11 @@ pub type Reason {
   /// were in scope when the error was stamped - ranked, thresholded, and
   /// empty when nothing in scope is close enough to be worth a guess.
   MissingVariable(label: String, candidates: List(String))
-  MissingBuiltin(String)
+  /// A `!name` the builtins do not have. `candidates` are the near-miss
+  /// builtin names, ranked at the stamp site where the builtin list is in
+  /// scope - the same thresholding as `MissingVariable`, rendered with the
+  /// `!` prefix the reader types. Empty when nothing is close enough.
+  MissingBuiltin(label: String, candidates: List(String))
   MissingReference(reference: ir.Reference)
   /// A disagreement between two types at one construct, in the order a report
   /// reads it: `supplied` is the type the reader's own expression has at the
@@ -25,6 +29,13 @@ pub type Reason {
   /// `supplied` still names what the reader wrote.
   TypeMismatch(supplied: binding.Mono, required: binding.Mono)
   MissingRow(String)
+  /// An effect the program performs and nothing in scope handles. The same
+  /// clash a `MissingRow` names, in the vocabulary the reader wrote `perform`
+  /// in - the runtime reports the same clash as `unhandled effect`. `candidates`
+  /// are the near-miss effect labels the checker knew about when the error was
+  /// stamped - ranked, thresholded, and empty when nothing is close enough to
+  /// be worth a guess.
+  MissingEffect(label: String, candidates: List(String))
   Recursive
   /// Two row tails that must not be the same. Symmetric, so neither side is the
   /// offending one.
