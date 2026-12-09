@@ -38,6 +38,41 @@ pub fn check_fails_test() {
   assert string.contains(message, "missing variable")
 }
 
+// The hint offers a near-miss bound name instead of restating the name, and
+// stays silent when nothing in scope is close enough to be worth a guess.
+pub fn check_offers_a_near_miss_candidate_test() {
+  let input = source.Code("let count = 1  counnt")
+  let assert #(sandbox.Returned(output), sandbox) =
+    check.execute(input, helpers.config, report.Text)
+    |> sandbox.run(sandbox.sandbox())
+  assert Ok(1) == output
+  let assert [message] = sandbox.stderr
+  assert string.contains(message, "missing variable 'counnt'")
+  assert string.contains(message, "did you mean 'count'?")
+}
+
+pub fn check_lists_every_candidate_test() {
+  let input = source.Code("let cat = 1  let cot = 2  let cut = 3  cvt")
+  let assert #(sandbox.Returned(output), sandbox) =
+    check.execute(input, helpers.config, report.Text)
+    |> sandbox.run(sandbox.sandbox())
+  assert Ok(1) == output
+  let assert [message] = sandbox.stderr
+  assert string.contains(message, "did you mean 'cat', 'cot' or 'cut'?")
+}
+
+pub fn check_stays_silent_below_the_threshold_test() {
+  let input = source.Code("let count = 1  zzzz")
+  let assert #(sandbox.Returned(output), sandbox) =
+    check.execute(input, helpers.config, report.Text)
+    |> sandbox.run(sandbox.sandbox())
+  assert Ok(1) == output
+  let assert [message] = sandbox.stderr
+  assert string.contains(message, "missing variable 'zzzz'")
+  assert string.contains(message, "check 'zzzz' is defined")
+  assert !string.contains(message, "did you mean")
+}
+
 pub fn check_pulls_absolute_deps_test() {
   let files = [
     #("/main.eyg", "import \"/lib/foo.eyg\""),

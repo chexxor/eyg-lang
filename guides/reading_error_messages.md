@@ -348,7 +348,20 @@ hint: only a function can be applied to arguments; Integer is not one
   in <inline>:1 (Integer)
 ```
 
-**`MissingVariable`** - a name that is not bound in scope.
+**`MissingVariable`** - a name that is not bound in scope. When a bound name is close to the
+mistyped one, the hint offers it instead of restating the name:
+
+```sh
+eyg check -c 'let count = 1  counnt'
+```
+```text
+error: missing variable 'counnt'
+hint: did you mean 'count'?
+```
+
+Candidates are names one edit away - two edits when the shorter name is longer than five
+characters - ranked nearest first and capped at three. A wrong guess is worse than none, so below
+the threshold there are no candidates and the hint stays the generic one:
 
 ```sh
 eyg check -c 'missing_thing'
@@ -356,6 +369,14 @@ eyg check -c 'missing_thing'
 ```text
 error: missing variable 'missing_thing'
 hint: check 'missing_thing' is defined
+```
+
+```sh
+eyg check -c 'let count = 1  coutn'
+```
+```text
+error: missing variable 'coutn'
+hint: check 'coutn' is defined
 ```
 
 **`MissingBuiltin`** - a `!name` the builtins do not have. It reads as a missing variable because

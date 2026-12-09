@@ -1,3 +1,4 @@
+import eyg/analysis/inference/levels_j/nearby
 import eyg/analysis/type_/binding
 import eyg/analysis/type_/binding/debug
 import eyg/analysis/type_/binding/error
@@ -614,7 +615,16 @@ pub fn do_infer(source, env, eff, level, bindings) -> Step(_) {
         }
         Error(Nil) -> {
           let #(type_, bindings) = binding.mono(level, bindings)
-          let meta = #(Error(error.MissingVariable(x)), type_, t.Empty, env)
+          // The environment is in scope here and nowhere else in the report
+          // path: candidates are ranked now, or never.
+          let candidates =
+            nearby.nearby(x, list.map(env, fn(entry) { entry.0 }), 3)
+          let meta = #(
+            Error(error.MissingVariable(label: x, candidates: candidates)),
+            type_,
+            t.Empty,
+            env,
+          )
           Done(#(bindings, type_, eff, #(ir.Variable(x), meta)))
         }
       }

@@ -4,7 +4,10 @@ import gleam/list
 
 pub type Reason {
   Todo
-  MissingVariable(String)
+  /// A name that is not in scope. `candidates` are the near-miss names that
+  /// were in scope when the error was stamped - ranked, thresholded, and
+  /// empty when nothing in scope is close enough to be worth a guess.
+  MissingVariable(label: String, candidates: List(String))
   MissingBuiltin(String)
   MissingReference(reference: ir.Reference)
   /// A disagreement between two types at one construct, in the order a report

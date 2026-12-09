@@ -43,7 +43,7 @@ pub fn four_vocabularies_one_renderer_test() {
       [
         infer.Report(
           node: node.1,
-          reason: error.MissingVariable("missing_thing"),
+          reason: error.MissingVariable(label: "missing_thing", candidates: []),
           context: debug.no_context(),
           origin: None,
         ),
