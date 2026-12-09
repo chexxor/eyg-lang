@@ -6,6 +6,8 @@
 // containers side by side so a change to the shape or the renderer is visible in
 // one place.
 import birdie
+import eyg/analysis/inference/levels_j/contextual as infer
+import eyg/analysis/type_/binding/debug
 import eyg/analysis/type_/binding/error
 import eyg/cli/diagnostics
 import eyg/interpreter/expression
@@ -13,6 +15,7 @@ import eyg/ir/tree as ir
 import eyg/parser
 import eyg/parser/diagnostic
 import gleam/list
+import gleam/option.{None}
 import gleam/string
 import loam/execute
 import touch_grass/source
@@ -33,11 +36,18 @@ pub fn four_vocabularies_one_renderer_test() {
   let assert Error(reason) = parser.all_from_string(broken)
   let from_parse = parser.from_reason(reason, broken)
 
-  // Check: the checker's pair, position and all.
+  // Check: the checker's report, position and context and all.
   let node = located("missing_thing", "B1.eyg")
   let from_check =
     diagnostics.from_analysis(
-      [#(node.1, error.MissingVariable("missing_thing"))],
+      [
+        infer.Report(
+          node: node.1,
+          reason: error.MissingVariable("missing_thing"),
+          context: debug.no_context(),
+          origin: None,
+        ),
+      ],
       origin_dir,
     )
 

@@ -53,8 +53,8 @@ The array holds one object per diagnostic, in the order the stage found them (th
 error it can, so a batch is several objects):
 
 ```json
-[{"stage":"check","message":"type mismatch given: Integer expected: String",
- "hint":"check the expression matches the expected type",
+[{"stage":"check","message":"type mismatch: Integer required, String supplied",
+ "hint":"the value at the caret is not the type this position needs",
  "sites":[{"role":"primary","label":"spec/error_corpus/fixtures/B3.eyg",
            "span":[22,27],"mapping":"text","detail":null,"line":1,"column":23}]}]
 ```

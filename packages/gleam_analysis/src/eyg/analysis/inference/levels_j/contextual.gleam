@@ -1,4 +1,5 @@
 import eyg/analysis/type_/binding
+import eyg/analysis/type_/binding/debug
 import eyg/analysis/type_/binding/error
 import eyg/analysis/type_/binding/unify
 import eyg/analysis/type_/isomorphic as t
@@ -124,20 +125,252 @@ pub fn missing_references(inference) {
   error.missing_references(all_errors(inference))
 }
 
-pub fn all_errors(inference) {
+/// One reported error, with what the analysis knows about the node it blames.
+///
+/// `context` is what lets a report name the unresolved parts of a type instead
+/// of printing the number inference gave them, and say whether the node was
+/// handed to a function or applied as one.
+pub type Report(a) {
+  Report(
+    node: a,
+    reason: error.Reason,
+    context: debug.Context,
+    origin: Option(Origin(a)),
+  )
+}
+
+/// What set one side of a mismatch, and the node the reader can see.
+///
+/// A mismatch says what type a position needs; an origin says which construct
+/// made that position need it, so the requirement is not a bare assertion. The
+/// CLI turns an origin into a second site beside the caret.
+pub type Origin(a) {
+  Origin(node: a, by: By)
+}
+
+pub type By {
+  /// The callee's own parameter type set the requirement:
+  /// `!int_add(1, "2")`.
+  Parameter
+  /// A use in the body of a lambda definition fixed the parameter:
+  /// `let f = (x) -> { !int_add(x, 1) }  f("s")`.
+  Body
+  /// The callee's own definition set the requirement.
+  Definition
+  /// The first element of a list literal set the element type:
+  /// `[1, "a"]`.
+  Element
+  /// The application itself is what requires a function: `1(2)`.
+  /// (`Offender` already owns the name `Application` in this module.)
+  Applied
+}
+
+/// Every error of an analysis, each with the reason resolved against the
+/// retained bindings, the context of the node it was blamed on, and what set
+/// the requirement when the reason is a type mismatch.
+pub fn all_reports(inference: Analysis(a)) -> List(Report(a)) {
   let Analysis(bindings, acc, source) = inference
   let meta = ir.get_annotation(source)
   let info = ir.get_annotation(acc)
-  let assert Ok(info) = list.strict_zip(meta, info)
+  let where_ = places(acc, debug.Application)
+  let origins = origins(source, [], None)
+  let assert Ok(zip) = list.strict_zip(meta, list.zip(info, where_))
+  let assert Ok(zip) = list.strict_zip(origins, zip)
 
-  info
-  |> list.filter_map(fn(pair) {
-    let #(meta, #(result, _type, _eff, _scope)) = pair
+  zip
+  |> list.filter_map(fn(entry) {
+    let #(origin, pair) = entry
+    let #(node, info) = pair
+    let #(result, type_, eff, _scope) = info.0
     case result {
       Ok(Nil) -> Error(Nil)
-      Error(reason) -> Ok(#(meta, error.resolve(reason, bindings)))
+      Error(reason) ->
+        Ok(Report(
+          node: node,
+          reason: error.resolve(reason, bindings),
+          context: report_context(type_, eff, info.1, bindings),
+          origin: origin,
+        ))
     }
   })
+}
+
+pub fn all_errors(inference) {
+  all_reports(inference)
+  |> list.map(fn(report) { #(report.node, report.reason) })
+}
+
+fn report_context(
+  type_: binding.Mono,
+  eff: binding.Mono,
+  place: Place,
+  bindings: Dict(Int, binding.Binding),
+) -> debug.Context {
+  let names = case place.owner {
+    Some(owner) ->
+      debug.name_vars_of(
+        binding.resolve(type_, bindings),
+        binding.resolve(eff, bindings),
+        owner,
+      )
+    None -> dict.new()
+  }
+  debug.Context(role: place.role, names: names)
+}
+
+/// Where a node stands in the construct that failed, and the name the reader
+/// would use for it.
+type Place {
+  Place(role: debug.Role, owner: Option(String))
+}
+
+/// What each node of the inferred tree was doing, in the order `get_annotation`
+/// reads the tree. A child of an application is either the thing applied or the
+/// thing given to it, which is exactly the difference between `5(1)` being about
+/// `5` and `!int_add(n, "str")` being about `"str"`.
+fn places(node: ir.Node(a), role: debug.Role) -> List(Place) {
+  let #(exp, _meta) = node
+  let at = Place(role: role, owner: owner_of(exp))
+  case exp {
+    ir.Lambda(_, body) -> [at, ..places(body, debug.Application)]
+    ir.Apply(func, argument) -> [
+      at,
+      ..list.append(
+        places(func, debug.Callee),
+        places(argument, debug.Argument),
+      )
+    ]
+    ir.Let(_, definition, body) -> [
+      at,
+      ..list.append(
+        places(definition, debug.Application),
+        places(body, debug.Application),
+      )
+    ]
+    _ -> [at]
+  }
+}
+
+/// One origin per node, in the pre-order `ir.get_annotation` reads the tree.
+///
+/// A node is blamed for a mismatch in one of two structural positions. The
+/// argument of an application carries the origin of the construct the
+/// requirement came from - the callee's parameter, the body use that fixed a
+/// lambda parameter, or the first element of a list literal. The callee of an
+/// application carries the application itself: `1(2)` needs a function because
+/// it is an application. The application node, a lambda body and a let
+/// definition are not blamed positions and carry none.
+///
+/// `enclosing` are the let definitions visible at this node, innermost first;
+/// they are what a callee variable's origin is looked up in.
+fn origins(
+  source: ir.Node(a),
+  enclosing: List(#(String, ir.Node(a))),
+  blamed: Option(Origin(a)),
+) -> List(Option(Origin(a))) {
+  let #(exp, meta) = source
+  case exp {
+    ir.Apply(func, argument) ->
+      list.append(
+        [blamed],
+        list.append(
+          origins(func, enclosing, Some(Origin(node: meta, by: Applied))),
+          origins(argument, enclosing, argument_origin(func, enclosing)),
+        ),
+      )
+    ir.Lambda(_, body) -> list.append([blamed], origins(body, enclosing, None))
+    ir.Let(label, definition, body) ->
+      list.append(
+        [blamed],
+        list.append(
+          origins(definition, enclosing, None),
+          origins(body, [#(label, definition), ..enclosing], None),
+        ),
+      )
+    _ -> [blamed]
+  }
+}
+
+/// What set the requirement on the argument of an application: the callee,
+/// followed down its own applications to the construct that gives the type.
+fn argument_origin(
+  func: ir.Node(a),
+  enclosing: List(#(String, ir.Node(a))),
+) -> Option(Origin(a)) {
+  let #(exp, meta) = func
+  case exp {
+    ir.Builtin(_) -> Some(Origin(node: meta, by: Parameter))
+    // A list literal is nested cons applications; the leftmost one carries the
+    // first element, and that element is what sets the type of the whole list.
+    ir.Apply(#(ir.Cons, _cons), item) -> Some(Origin(node: item.1, by: Element))
+    ir.Apply(inner, _argument) -> argument_origin(inner, enclosing)
+    ir.Variable(label) -> variable_origin(label, meta, enclosing)
+    _ -> Some(Origin(node: meta, by: Parameter))
+  }
+}
+
+/// The definition a callee variable resolves to, and what in it fixed the
+/// parameter's type. A variable no visible let binds is pointed at as it is.
+fn variable_origin(
+  label: String,
+  callee: a,
+  enclosing: List(#(String, ir.Node(a))),
+) -> Option(Origin(a)) {
+  case list.key_find(enclosing, label) {
+    Error(Nil) -> Some(Origin(node: callee, by: Parameter))
+    Ok(definition) ->
+      case definition {
+        #(ir.Lambda(parameter, body), meta) ->
+          case body_use(body, parameter) {
+            Ok(fixing) -> Some(Origin(node: fixing, by: Body))
+            Error(Nil) -> Some(Origin(node: meta, by: Definition))
+          }
+        #(_, meta) -> Some(Origin(node: meta, by: Definition))
+      }
+  }
+}
+
+/// The first application in a lambda body that gives the parameter to
+/// something: the use that fixed the parameter's type. Pre-order, so the
+/// application a reader sees as one use is found before its parts.
+fn body_use(node: ir.Node(a), parameter: String) -> Result(a, Nil) {
+  let #(exp, meta) = node
+  case exp {
+    ir.Apply(func, argument) ->
+      case uses(argument, parameter) {
+        True -> Ok(meta)
+        False ->
+          case body_use(func, parameter) {
+            Error(Nil) -> body_use(argument, parameter)
+            result -> result
+          }
+      }
+    ir.Lambda(_, body) -> body_use(body, parameter)
+    ir.Let(_, definition, body) ->
+      case body_use(definition, parameter) {
+        Error(Nil) -> body_use(body, parameter)
+        result -> result
+      }
+    _ -> Error(Nil)
+  }
+}
+
+/// Whether a label appears anywhere in a node's subtree.
+fn uses(node: ir.Node(a), label: String) -> Bool {
+  case node {
+    #(ir.Variable(name), _) -> name == label
+    _ -> list.any(ir.children(node), fn(child) { uses(child, label) })
+  }
+}
+
+/// The name a node already has in the reader's source, if it has one.
+fn owner_of(exp: ir.Expression(a)) -> Option(String) {
+  case exp {
+    ir.Variable(label) -> Some(label)
+    ir.Builtin(identifier) -> Some("!" <> identifier)
+    ir.Lambda(label, _) -> Some(label)
+    _ -> None
+  }
 }
 
 /// Information attached to one node. Types in status, type and effect are
@@ -333,6 +566,12 @@ type Offender {
 /// callee (`5(1)` is about `5`). The application keeps the diagnostic only when
 /// neither child can carry it, so one failure is reported once, at the construct
 /// the reader has to fix.
+///
+/// Blaming also decides which side of a `TypeMismatch` is `supplied`: the pair
+/// reached us as `(built from the argument, the callee)`, which is the truth
+/// about the argument and the inverse truth about the callee. The `Caller` case
+/// therefore flips it with `error.swap` so a report never has to know which
+/// order `unify` happened to be called in.
 fn blame(
   fun: ir.Node(Meta),
   arg: ir.Node(Meta),
@@ -354,7 +593,7 @@ fn blame(
       Ok(Nil),
     )
     Caller, _, Ok(Nil) -> #(
-      #(fun_exp, #(Error(reason), fun_type, fun_eff, fun_env)),
+      #(fun_exp, #(Error(error.swap(reason)), fun_type, fun_eff, fun_env)),
       arg,
       Ok(Nil),
     )

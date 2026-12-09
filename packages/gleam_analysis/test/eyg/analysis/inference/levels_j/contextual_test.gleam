@@ -7,6 +7,7 @@ import eyg/ir/tree as ir
 import eyg/parser
 import gleam/dict
 import gleam/list
+import gleam/option.{Some}
 import gleeunit/should
 
 fn parse(src) {
@@ -43,7 +44,7 @@ fn drop_env(results) {
 fn do_render(results) {
   list.map(results, fn(r) {
     let #(error, type_, eff) = r
-    #(error, debug.mono(type_), debug.effect(eff))
+    #(error, debug.inspect(type_, 80), debug.inspect_effects(eff, 80))
   })
 }
 
@@ -165,6 +166,53 @@ pub fn type_mismatch_is_attributed_to_the_callee_when_it_is_not_a_function_test(
       }
     })
     == [#(callee.1, "type mismatch")]
+}
+
+// A mismatch says what a position needs; an origin says which construct made
+// it need that. Each case points at the construct the reader has to look at.
+pub fn origin_names_the_callee_parameter_test() {
+  let source = parse("!int_add(1, \"2\")")
+  let assert #(ir.Apply(func, _), _) = source
+  let assert #(ir.Apply(callee, _), _) = func
+  let assert #(ir.Builtin(_), builtin) = callee
+  let assert j.Done(analysis) = j.check(j.pure(), source)
+
+  let assert [report] = j.all_reports(analysis)
+  assert report.origin == Some(j.Origin(node: builtin, by: j.Parameter))
+}
+
+pub fn origin_names_the_body_use_that_fixed_a_parameter_test() {
+  let source = parse("let f = (x) -> { !int_add(x, 1) }\nf(\"s\")")
+  let assert #(ir.Let(_, definition, _), _) = source
+  let assert #(ir.Lambda(_, body), _) = definition
+  // The use that fixed the parameter: the application of `!int_add` to `x`,
+  // found before its parts.
+  let assert #(ir.Apply(func, _), _) = body
+  let assert #(ir.Apply(_, _fixing), _) = func
+  let assert j.Done(analysis) = j.check(j.pure(), source)
+
+  let assert [report] = j.all_reports(analysis)
+  assert report.origin == Some(j.Origin(node: func.1, by: j.Body))
+}
+
+pub fn origin_names_the_first_list_element_test() {
+  let source = parse("[1, \"a\"]")
+  let assert #(ir.Apply(func, _), _) = source
+  let assert #(ir.Apply(#(ir.Cons, _cons), item), _) = func
+  let assert j.Done(analysis) = j.check(j.pure(), source)
+
+  // The element type is set by the first element, so that is what the frame
+  // points at, not the disagreeing tail.
+  let assert [report] = j.all_reports(analysis)
+  assert report.origin == Some(j.Origin(node: item.1, by: j.Element))
+}
+
+pub fn origin_of_a_non_application_is_the_application_itself_test() {
+  let source = parse("5(1)")
+  let assert j.Done(analysis) = j.check(j.pure(), source)
+
+  let assert [report] = j.all_reports(analysis)
+  assert report.origin == Some(j.Origin(node: source.1, by: j.Applied))
 }
 
 pub fn failed_application_retains_partial_constraints_test() {

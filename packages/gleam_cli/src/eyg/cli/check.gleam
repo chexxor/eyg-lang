@@ -1,7 +1,6 @@
 import eyg/analysis/inference/levels_j/contextual as infer
 import eyg/analysis/type_/binding
 import eyg/analysis/type_/binding/debug
-import eyg/analysis/type_/binding/error
 import eyg/cli/diagnostics
 import eyg/cli/internal/config
 import eyg/cli/report
@@ -77,7 +76,7 @@ pub fn check_from(
   context: infer.Context,
   state: execute.State,
 ) -> system.Effect(
-  #(binding.Poly, binding.Mono, List(#(source.Location, error.Reason)), _),
+  #(binding.Poly, binding.Mono, List(infer.Report(source.Location)), _),
 ) {
   let #(dir, path) = case source.1.origin {
     source.Host(path:) -> #(filepath.directory_name(path), path)
@@ -99,7 +98,7 @@ fn check_loop(
   context: infer.Context,
   directory: String,
   state: execute.State,
-  errors: List(#(source.Location, error.Reason)),
+  errors: List(infer.Report(source.Location)),
   visited: List(String),
 ) -> system.Effect(#(binding.Poly, binding.Mono, _, _)) {
   case step {
@@ -107,7 +106,7 @@ fn check_loop(
       system.Done(#(
         infer.poly_type(analysis),
         infer.type_(analysis),
-        list.append(errors, infer.all_errors(analysis)),
+        list.append(errors, infer.all_reports(analysis)),
         analysis,
       ))
     infer.Lookup(reference:, resume:) -> {
