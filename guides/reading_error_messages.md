@@ -796,3 +796,32 @@ vocabulary the author wrote the program in, and the cause says what broke under 
 author performed themselves has no deeper cause, so it carries no `caused by:` row - the reason is
 quoted as written. In the machine form the cause is a `cause` field beside `message`, null when
 there is none.
+
+## Common confusions
+
+The failures readers mix up most, each answered where it is explained:
+
+- **Which half of a type mismatch is the requirement?** The first. `Integer required, String
+  supplied` means the position needs an `Integer` and the value at the caret is a `String`. The
+  frame site at the bottom says where the requirement came from.
+- **Is `?a.element` an inference number?** No. `?` names a type the checker cannot pin down, and
+  `.element` says what owns it: the element type of `a`. The hint glosses every name it uses.
+  A number in a type position is a leak this guide does not carry.
+- **Why does `let todo = 1 todo` complain about a keyword?** `todo` is reserved. It is never a name,
+  so a declaration never shadows it and a use always reports the keyword.
+- **Is `missing variable '!no_such_thing'` about a variable?** It reads that way on purpose: a
+  `!name` the builtins do not have is a `MissingBuiltin`, and the message says which builtins it
+  checked. The name shape is the builtin's, not a variable's.
+- **Did my program exit non-zero because it printed nothing?** Only `eyg run` applies the rule, and
+  it is about the program's own effects, not its output: a program that performs no effect of its
+  own gets `the program produced nothing` and exit `1`; `perform StandardOut("hi")` prints and exits
+  `0`. `eval` always prints the inspected value, and `script` keeps its own exit-code protocol.
+- **`warning:` or `error:`?** The `severity` prefix says how to weigh it: a warning is a report the
+  tool still considers a failed exit (`1`), with a softer word because the program did what it
+  asked and had nothing to show.
+- **The caret is under the wrong token.** The caret sits on the construct to fix; the last frame
+  line says where the requirement came from when the two differ. If the caret and the frame disagree
+  about which line you should edit, the frame wins for the *why*, the caret for the *what*.
+- **My input looks like JSON and was refused as code.** Near-IR input is refused with a report that
+  says it read as IR JSON and why it failed - that is the IR-JSON fallback, not a text-syntax claim
+  about your program.
