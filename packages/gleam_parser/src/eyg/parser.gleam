@@ -78,6 +78,17 @@ pub fn from_reason(
   )
 }
 
+/// The failure itself, with the stack of open constructs peeled off: the
+/// innermost reason the parse stopped at. A caller that branches on the
+/// failure - the shell asks whether input is merely incomplete - peels the
+/// framing off first.
+pub fn innermost(reason: parser.Reason) -> parser.Reason {
+  case reason {
+    parser.InsideOpen(open: _, inside: inner) -> innermost(inner)
+    other -> other
+  }
+}
+
 /// Format a parse error as the text a user sees.
 pub fn format_error(reason: parser.Reason, source: String) -> String {
   diagnostic.render([from_reason(reason, source)])

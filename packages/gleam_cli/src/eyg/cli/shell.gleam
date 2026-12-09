@@ -125,12 +125,17 @@ pub fn handle(code, scope, defs, state) {
             )
           }
         }
-        Error(UnexpectEnd) -> system.Done(#([], #(code, scope, defs, state)))
         Error(reason) ->
-          system.Done(#(
-            [Error(parser.format_error(reason, code))],
-            #("", scope, defs, state),
-          ))
+          case parser.innermost(reason) {
+            // Input that ran out is incomplete even with constructs still open:
+            // the shell keeps the prompt going on it.
+            UnexpectEnd -> system.Done(#([], #(code, scope, defs, state)))
+            _ ->
+              system.Done(#(
+                [Error(parser.format_error(reason, code))],
+                #("", scope, defs, state),
+              ))
+          }
       }
     }
   }
@@ -190,8 +195,11 @@ pub fn type_of(argument: String, defs, references) -> String {
     "" -> "usage: :type <expression>"
     argument ->
       case parser.block_from_string(argument) {
-        Error(UnexpectEnd) -> "incomplete expression"
-        Error(reason) -> parser.format_error(reason, argument)
+        Error(reason) ->
+          case parser.innermost(reason) {
+            UnexpectEnd -> "incomplete expression"
+            _ -> parser.format_error(reason, argument)
+          }
         Ok(#(#(assignments, tail), _)) -> {
           let tail = option.unwrap(tail, #(tree.Vacant, #(0, 0)))
           let source =

@@ -1,0 +1,9 @@
+---
+version: 2.0.2
+title: match subject without opening brace
+---
+error: expected `{` after the match subject, found `6` at position 8
+hint: view the syntax guide
+
+ 1 | match 5 6 { Zero(_) -> { 1 } }
+             ^

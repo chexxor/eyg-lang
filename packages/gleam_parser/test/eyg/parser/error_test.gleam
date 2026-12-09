@@ -146,3 +146,79 @@ pub fn error_at_start_test() {
   snap_error("$")
   |> birdie.snap(title: "error at the start of the source")
 }
+
+// The shared `fail` raise site carries the expectation as data: every site
+// below names the construct the grammar wanted and the token found instead.
+
+pub fn empty_parameter_list_test() {
+  snap_error("let f = () -> { 1 } f(1)")
+  |> birdie.snap(title: "empty lambda parameter list")
+}
+
+pub fn let_pattern_is_not_a_name_test() {
+  snap_error("let 5 = x")
+  |> birdie.snap(title: "let pattern is not a name")
+}
+
+pub fn destructure_first_item_is_not_a_field_test() {
+  snap_error("let {5} = x")
+  |> birdie.snap(title: "destructuring pattern is not a field name")
+}
+
+pub fn destructure_field_without_comma_test() {
+  snap_error("let {a 5} = x")
+  |> birdie.snap(title: "destructuring field without comma or brace")
+}
+
+pub fn destructure_field_value_without_comma_test() {
+  snap_error("let {a: b 5} = x")
+  |> birdie.snap(title: "destructuring field value without comma or brace")
+}
+
+pub fn match_subject_without_brace_test() {
+  snap_error("match 5 6 { Zero(_) -> { 1 } }")
+  |> birdie.snap(title: "match subject without opening brace")
+}
+
+pub fn at_sign_without_package_test() {
+  snap_error("@5")
+  |> birdie.snap(title: "at sign without package name")
+}
+
+pub fn call_argument_without_comma_test() {
+  snap_error("let double = (x) -> { x }  double(1 2)")
+  |> birdie.snap(title: "call argument without comma or closing paren")
+}
+
+pub fn bar_clause_without_closing_brace_test() {
+  snap_error("match x { Zero(_) -> { 1 } | 2 3 }")
+  |> birdie.snap(title: "match bar clause not followed by closing brace")
+}
+
+// The stack of open constructs: a failure inside open constructs names every
+// one of them with its position, innermost failure first.
+
+pub fn nested_unclosed_lists_test() {
+  snap_error("[1, [2")
+  |> birdie.snap(title: "nested unclosed lists")
+}
+
+pub fn record_inside_unclosed_list_test() {
+  snap_error("[ {x: 1 2")
+  |> birdie.snap(title: "record inside unclosed list")
+}
+
+pub fn unclosed_list_inside_function_body_test() {
+  snap_error("(x) -> { [1, 2")
+  |> birdie.snap(title: "unclosed list inside function body")
+}
+
+pub fn unclosed_destructuring_test() {
+  snap_error("let {a, b")
+  |> birdie.snap(title: "unclosed destructuring pattern")
+}
+
+pub fn unclosed_match_clauses_test() {
+  snap_error("match x { Zero")
+  |> birdie.snap(title: "unclosed match clauses")
+}
