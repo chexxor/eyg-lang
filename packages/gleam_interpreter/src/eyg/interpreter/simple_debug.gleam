@@ -154,21 +154,46 @@ fn list_doc(items: List(v.Value(_, _)), depth: Int) -> Document {
   }
 }
 
+/// A partial application reads as the operation the author would write -
+/// `!int_add(1)`, `.name`, `Some`, `match 5 {}` - never as the value that
+/// carries it. A wrong guess is worse than none, so every branch names an
+/// operation in the vocabulary the syntax guide uses; the ones without a
+/// surface form get the short name the IR itself uses.
 fn partial_doc(func, args: List(v.Value(_, _)), depth: Int) -> Document {
-  let head = doc.from_string(string.inspect(func))
   case func, args {
-    // TODO render the remaining switch branches, remove string.inspect
-    // choice of `.field` of `(x) -> { x.field }` for partials without parser representation
+    v.Builtin(identifier), [] -> doc.from_string("!" <> identifier)
+    v.Builtin(identifier), _ -> applied("!" <> identifier, args, depth)
     v.Tag(label), [] -> doc.from_string(label)
-    _, [] -> wrap("Partial(", head, ")")
-    _, _ -> {
-      let parts = [head, ..list.map(args, fn(arg) { to_doc(arg, depth + 1) })]
-      let inner =
-        parts
-        |> doc.join(with: doc.concat([doc.from_string(","), doc.space]))
-      wrap("Partial(", inner, ")")
-    }
+    v.Tag(label), _ -> applied(label, args, depth)
+    v.Select(label), _ -> doc.from_string("." <> label)
+    v.Extend(label), _ -> doc.from_string("{" <> label <> ": ...}")
+    v.Overwrite(label), _ -> doc.from_string("{" <> label <> ": ..., ..record}")
+    v.Match(label), _ -> doc.from_string("match " <> label)
+    v.Cons, _ -> doc.from_string("list cons")
+    v.NoCases, [] -> doc.from_string("match {}")
+    // An empty match applied to its subject: the message reads as the
+    // program the author wrote.
+    v.NoCases, [subject] ->
+      doc.from_string("match ")
+      |> doc.append(to_doc(subject, depth + 1))
+      |> doc.append(doc.from_string(" {}"))
+    v.NoCases, _ -> doc.from_string("match {}")
+    v.Perform(label), _ -> doc.from_string("perform " <> label)
+    v.Handle(label), _ -> doc.from_string("handle " <> label)
+    v.Resume(_), _ -> doc.from_string("resume")
   }
+}
+
+/// `!int_add(1)` - an operation applied to its arguments, the way the author
+/// writes it.
+fn applied(head: String, args: List(v.Value(_, _)), depth: Int) -> Document {
+  let rendered = list.map(args, fn(arg) { to_doc(arg, depth + 1) })
+  doc.from_string(head)
+  |> doc.append(wrap(
+    "(",
+    doc.join(rendered, with: doc.concat([doc.from_string(","), doc.space])),
+    ")",
+  ))
 }
 
 /// Wrap a single document between an opening and closing string. Used when

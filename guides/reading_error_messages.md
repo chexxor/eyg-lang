@@ -481,9 +481,14 @@ this; it guards IR input where an extension chain can end in a non-record tail.
 
 `eyg run` (and `eyg eval`) evaluate the program; when evaluation breaks, the runtime says what it
 tried to do and what it met. The caret is at the construct that failed, and a failure inside an
-imported module carries the call frames that reached it. These reasons come from the runtime itself:
-`eyg run` evaluates without a prior type check, so a program `eyg check` would refuse still reaches
-this vocabulary here.
+imported module carries the call frames that reached it. A failure in the imported module's own top
+level is blamed where it happened: the reason carries its position across the import, so the caret is
+in the file the failure is in, not in the file that imported it.
+
+Values inside a message are described, never dumped: a partially applied operation reads as the
+operation the program wrote (`!int_add(1)`), and a value nested deeper than the renderer's cap
+elides with `…`. These reasons come from the runtime itself: `eyg run` evaluates without a prior type
+check, so a program `eyg check` would refuse still reaches this vocabulary here.
 
 The shape of a run failure with frames, from an imported module that matched nothing:
 
@@ -568,6 +573,16 @@ eyg run -c 'perform NoSuchEffect(1)'
 ```
 ```text
 error: unhandled effect NoSuchEffect(1)
+hint: handle this effect or run the program in a runtime that supports it
+```
+
+The value reads as the operation the program wrote, never as an internal structure:
+
+```sh
+eyg run -c 'perform Log(!int_add(1))'
+```
+```text
+error: unhandled effect Log(!int_add(1))
 hint: handle this effect or run the program in a runtime that supports it
 ```
 
