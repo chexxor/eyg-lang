@@ -309,6 +309,25 @@ position 8`, so the message for the two-unclosed-brackets file (`G4` in the corp
 bracket that was open instead of staying silent about it. The file's second bracket was never
 reached by the parser; naming it needs a recovered parse, which EYG does not do yet.
 
+The tool tries to read input as IR JSON first - the format published modules are written in - and
+falls back to the text parser when that fails. When the input is valid JSON but not a valid IR term,
+the report says so and why that reading failed; otherwise a hand-written IR document that is nearly
+valid would be reported as a text syntax error with nothing saying it looks like IR JSON:
+
+```sh
+eyg eval -c '{"a": 1}'
+```
+```text
+error: unexpected `"a"` at position 1; still open: the record opened at position 0
+hint: view the syntax guide; this input also reads as IR JSON, but it has no `0` field
+```
+
+The text error keeps its message and its caret - the position belongs to the text reading - and the
+IR reading joins the hint, naming the field the document is written without along its path (a field
+missing inside `b` reads `it has no `b.0` field`); a document whose shape is not the shape of a term
+at all gets `it is not the shape of an IR term`. Input that is not valid JSON has no IR reading to
+fail, and the hint is the parser's own.
+
 ## Check failures
 
 The checker runs on `eyg check` (and inside `eyg overlay`). It reports every error it can in one

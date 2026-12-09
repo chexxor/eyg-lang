@@ -6,6 +6,7 @@ import eyg/parser
 import eyg/parser/diagnostic
 import eyg/parser/location
 import filepath
+import gleam/dynamic/decode
 import gleam/int
 import gleam/json
 import gleam/list
@@ -108,7 +109,7 @@ fn parse_checked(
     Error(_) ->
       case json.parse(code, dag_json.decoder(Location(origin, Json))) {
         Ok(source) -> Ok(source)
-        Error(_) ->
+        Error(decode_error) ->
           case parser.all_from_string(code) {
             Ok(source) -> {
               let source =
@@ -117,9 +118,60 @@ fn parse_checked(
                 })
               Ok(source)
             }
-            Error(reason) -> Error(parser.from_reason(reason, code))
+            Error(reason) ->
+              Error(with_ir_reading(
+                parser.from_reason(reason, code),
+                decode_error,
+              ))
           }
       }
+  }
+}
+
+/// Say so when the input also reads as a JSON document: the tool tries the IR
+/// JSON decoder before the text parser, and a silent fallback used to report
+/// the text syntax error as if the IR reading had never happened (corpus A10).
+/// The sentence goes on the hint, after the hint the failure already has -
+/// the text error keeps its message and its caret, because it is the reading
+/// the position belongs to.
+fn with_ir_reading(
+  failure: diagnostic.Diagnostic,
+  decode_error: json.DecodeError,
+) -> diagnostic.Diagnostic {
+  case ir_reading(decode_error), failure.hint {
+    Some(sentence), Some(hint) ->
+      diagnostic.Diagnostic(
+        ..failure,
+        hint: Some(
+          hint <> "; this input also reads as IR JSON, but " <> sentence,
+        ),
+      )
+    _, _ -> failure
+  }
+}
+
+/// Why the IR JSON reading failed, in the author's vocabulary. Only a document
+/// that *is* valid JSON has an IR reading to fail: the other decode errors are
+/// the JSON syntax failing, and there the text error is the whole story.
+fn ir_reading(decode_error: json.DecodeError) -> Option(String) {
+  case decode_error {
+    json.UnableToDecode([first, ..]) -> Some(ir_term_failure(first))
+    json.UnableToDecode([]) -> None
+    json.UnexpectedEndOfInput
+    | json.UnexpectedByte(_)
+    | json.UnexpectedSequence(_) -> None
+  }
+}
+
+/// The first decode error, as the author reads it. A missing field names the
+/// field the document is written without, along its path; the decoder's own
+/// expected/found words for anything else are internal vocabulary, so the
+/// shape of the document is all that is claimed.
+fn ir_term_failure(error: decode.DecodeError) -> String {
+  case error {
+    decode.DecodeError("Field", "Nothing", path) if path != [] ->
+      "it has no `" <> string.join(path, ".") <> "` field"
+    _ -> "it is not the shape of an IR term"
   }
 }
 
