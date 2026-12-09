@@ -247,6 +247,33 @@ error: unexpected `6` at position 2 — the expression is complete but there are
 hint: EYG uses function calls for operations (e.g. !int_add(a, b)), not infix operators
 ```
 
+**`MistypedKeyword`** - the whole input is one bare name that is one edit away from a keyword:
+the name is the mistake, and the tokens after it are noise. The caret blames the name, not the
+leftover. Below the edit-distance bar no candidate is offered, and the ordinary trailing-token
+error stands.
+
+```sh
+eyg eval -c 'perfom log'
+```
+```text
+error: `perfom` at position 0 — did you mean `perform`?
+hint: keywords start a call, e.g. `perform Log("x")`; a bare name reads as an expression
+```
+
+**`UnboundImport`** - a bare `import` completed the block and `let` follows: the import was never
+bound, and the leftover is not the mistake. The caret blames the import, not the `let`, because the
+fix is the binding form the syntax guide shows - binding the import chains the lets that follow
+into one expression. The trigger is narrow: only a relative `import` and only a `let` leftover; any
+other leftover keeps the ordinary trailing-token error.
+
+```sh
+eyg eval -c 'import "./lib.eyg" let go = (x) -> { x }  go(1)'
+```
+```text
+error: the import `./lib.eyg` at position 0 completed the block - `let` cannot follow an expression
+hint: bind the import: `let lib = import "./lib.eyg"` - the lets that follow chain into one expression
+```
+
 **`InvalidCharacter`** - a character the lexer does not know, such as a backtick.
 
 ```sh

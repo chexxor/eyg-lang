@@ -149,6 +149,28 @@ pub fn report(reason) -> Report {
         |> string.join(", ")
       #(description <> "; still open: " <> still_open, hint, span)
     }
+    parser.UnboundImport(path:, span:) -> #(
+      "the import `"
+        <> path
+        <> "` at position "
+        <> int.to_string(span.0)
+        <> " completed the block - `let` cannot follow an expression",
+      "bind the import: `let lib = import \""
+        <> path
+        <> "\"` - the lets that follow chain into one expression",
+      span,
+    )
+    parser.MistypedKeyword(name:, candidates:, span:) -> #(
+      "`"
+        <> name
+        <> "` at position "
+        <> int.to_string(span.0)
+        <> " — did you mean "
+        <> quoted_candidates(candidates)
+        <> "?",
+      "keywords start a call, e.g. `perform Log(\"x\")`; a bare name reads as an expression",
+      span,
+    )
     parser.TrailingTokens(token:, span:) -> {
       let token_str = case token {
         t.UnexpectedGrapheme(raw) -> string.slice(raw, 0, 1)
@@ -170,6 +192,19 @@ pub fn report(reason) -> Report {
         span,
       )
     }
+  }
+}
+
+/// The candidates as the words of a `did you mean`: one reads `` `perform` ``,
+/// two `` `perform` or `import` ``, three and more `` `a`, `b` or `c` ``.
+fn quoted_candidates(candidates: List(String)) -> String {
+  let quoted = list.map(candidates, fn(candidate) { "`" <> candidate <> "`" })
+  case quoted {
+    [] -> ""
+    [one] -> one
+    [first, second] -> first <> " or " <> second
+    [first, second, ..rest] ->
+      first <> ", " <> second <> " or " <> string.join(rest, ", ")
   }
 }
 

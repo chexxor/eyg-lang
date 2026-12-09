@@ -6,11 +6,11 @@ exit 1
 stdout:
 (empty)
 stderr:
-error: unexpected `let` at position 19 — the expression is complete but there are leftover tokens
-hint: the previous expression already completed the block. If you meant the block to continue, bind that expression to `let _ = ...` first.
+error: the import `./lib.eyg` at position 0 completed the block - `let` cannot follow an expression
+hint: bind the import: `let lib = import "./lib.eyg"` - the lets that follow chain into one expression
 
-→ in /corpus/A11/main.eyg:2
- 2 | let go = (x) -> {
-     ^^^
+→ in /corpus/A11/main.eyg:1
+ 1 | import "./lib.eyg"
+     ^^^^^^^^^^^^^^^^^^
 returned:
 Ok(1)
