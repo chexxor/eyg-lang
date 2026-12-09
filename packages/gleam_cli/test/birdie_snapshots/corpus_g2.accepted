@@ -11,6 +11,6 @@ returned:
 Error("error: variable undefined: u
 hint: check the variable name or add a `let` binding before it is used
 
-→ in /corpus/G2.four_byte_multibyte.eyg:3
+→ in /corpus/G2.four_byte_multibyte.eyg:2
  2 | u
      ^")

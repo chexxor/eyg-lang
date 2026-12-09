@@ -1,12 +1,12 @@
 ---
 version: 2.0.2
-title: corpus G2 four byte frame line drift
+title: corpus G2 four byte frame and excerpt agree
 file: ./test/error_corpus_test.gleam
-test_name: corpus_g2_frame_line_drift_test
+test_name: corpus_g2_frame_and_excerpt_agree_test
 ---
 error: variable undefined: u
 hint: check the variable name or add a `let` binding before it is used
 
-→ in G2.four_byte_multibyte.eyg:3
+→ in G2.four_byte_multibyte.eyg:2
  2 | u
      ^

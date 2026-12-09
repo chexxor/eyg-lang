@@ -1,12 +1,12 @@
 ---
 version: 2.0.2
-title: corpus G1 multibyte frame line drift
+title: corpus G1 frame and excerpt agree
 file: ./test/error_corpus_test.gleam
-test_name: corpus_g1_frame_line_drift_test
+test_name: corpus_g1_frame_and_excerpt_agree_test
 ---
 error: variable undefined: u
 hint: check the variable name or add a `let` binding before it is used
 
-→ in G1.multiline_multibyte.eyg:4
+→ in G1.multiline_multibyte.eyg:3
  3 | u
      ^

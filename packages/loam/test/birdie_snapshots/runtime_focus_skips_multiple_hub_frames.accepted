@@ -1,6 +1,8 @@
 ---
-version: 2.0.0
+version: 2.0.2
 title: runtime: focus skips multiple hub frames
+file: ./test/execute_test.gleam
+test_name: library_focus_skips_multiple_hub_frames_test
 ---
 error: Aborted with reason: "bad arg"
 hint: handle the abort effect or avoid performing it in this runtime

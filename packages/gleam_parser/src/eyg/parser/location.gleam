@@ -83,18 +83,40 @@ fn do_render(
         True, False -> {
           let caret_start = int.max(0, start - offset)
           let caret_end = int.min(line_len, end - offset)
-          // For a zero-width span at the very start of the range, draw a
-          // single caret rather than a zero-width underline.
+          // Spans are byte ranges, the caret is printed under characters. One
+          // conversion, here, at print time: a multi-byte prefix pads with as
+          // many spaces as there are characters before the span, and a span of
+          // multi-byte text gets one caret per character.
+          let col = character_column(line, caret_start)
           let width = case start == end {
+            // For a zero-width span at the very start of the range, draw a
+            // single caret rather than a zero-width underline.
             True -> 1
-            False -> int.max(1, caret_end - caret_start)
+            False -> int.max(1, character_column(line, caret_end) - col)
           }
-          let rendered = render_line(line_num, line, caret_start, width)
+          let rendered = render_line(line_num, line, col, width)
           let acc = [rendered, ..acc]
           do_render(rest, start, end, line_num + 1, next_offset, acc)
         }
       }
     }
+  }
+}
+
+/// Characters of `line` before the byte at `offset` - the column to pad out
+/// before drawing a caret. Walks graphemes and subtracts their byte widths, so
+/// any offset is safe (no slicing a codepoint in half) and a combining mark or
+/// a joined emoji counts once, which is what the reader sees.
+fn character_column(line: String, at: Int) -> Int {
+  characters_before(string.to_graphemes(line), at, 0)
+}
+
+fn characters_before(graphemes: List(String), budget: Int, count: Int) -> Int {
+  case graphemes, budget {
+    _, remaining if remaining <= 0 -> count
+    [grapheme, ..rest], remaining ->
+      characters_before(rest, remaining - string.byte_size(grapheme), count + 1)
+    [], _ -> count
   }
 }
 
