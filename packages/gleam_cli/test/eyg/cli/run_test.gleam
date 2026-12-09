@@ -53,6 +53,16 @@ pub fn print_error_in_import_test() {
   |> birdie.snap(title: "error in imported function")
 }
 
+pub fn print_error_in_import_evaluation_test() {
+  // A failure in the imported module's own top level is blamed where it
+  // happened, not at the import that reached it: the reason keeps its own
+  // position across the reference boundary.
+  run_fixture("test/fixtures/main_with_failing_import.eyg", [
+    "test/fixtures/failing_import.eyg",
+  ])
+  |> birdie.snap(title: "error during import evaluation")
+}
+
 pub fn abort_in_nested_helper_test() {
   run_fixture("test/fixtures/abort_main.eyg", ["test/fixtures/abort_helper.eyg"])
   |> birdie.snap(title: "abort in nested helper")

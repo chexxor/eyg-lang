@@ -42,6 +42,18 @@ pub type Reason =
 pub type Debug =
   state.Debug(source.Location)
 
+/// What a reference lookup fails with.
+///
+/// `Failed` is the lookup's own failure - a reason with no position of its
+/// own. The caller pairs it with the position that asked for the reference.
+/// `Inner` is a failure inside the resolved source: that source's position
+/// and stack travel with the reason, so the report blames where the failure
+/// happened instead of the import that reached it.
+pub type Resolution {
+  Failed(reason: Reason)
+  Inner(debug: Debug)
+}
+
 pub type State {
   State(origin: origin.Origin, cache: Cache(source.Location))
 }
@@ -53,7 +65,7 @@ pub fn block(source, scope, state) {
 
 /// Rebuild a failed reason back into full debug information
 pub fn try_await(
-  result: system.Effect(#(Result(t, Reason), State)),
+  result: system.Effect(#(Result(t, Resolution), State)),
   meta: source.Location,
   env: Env,
   k: Stack,
@@ -62,7 +74,15 @@ pub fn try_await(
   use #(result, state) <- system.then(result)
   case result {
     Ok(value) -> then(value, state)
-    Error(reason) -> system.Done(#(Error(#(reason, meta, env, k)), state))
+    Error(resolution) ->
+      case resolution {
+        // The lookup itself failed: pair the reason with the position that
+        // asked for the reference.
+        Failed(reason) -> system.Done(#(Error(#(reason, meta, env, k)), state))
+        // The failure happened inside the resolved source and carries its
+        // own position and stack: let it travel unchanged.
+        Inner(debug) -> system.Done(#(Error(debug), state))
+      }
   }
 }
 
@@ -105,7 +125,14 @@ pub fn loop(
               ),
               state,
             )
-            Error(reason) -> #(resume(Error(#(reason, meta, env, k))), state)
+            Error(resolution) ->
+              case resolution {
+                Failed(reason) -> #(
+                  resume(Error(#(reason, meta, env, k))),
+                  state,
+                )
+                Inner(debug) -> #(resume(Error(debug)), state)
+              }
           }
         }
 
@@ -180,16 +207,29 @@ pub fn lookup(
   reference: ir.Reference,
   origin: source.Origin,
   state: State,
-) -> system.Effect(#(Result(Value, Reason), State)) {
+) -> system.Effect(#(Result(Value, Resolution), State)) {
   case reference {
-    ir.Content(cid) -> take_value(lookup_reference(cid, state))
-    ir.Package(package) -> take_value(lookup_package(package, state))
+    ir.Content(cid) -> hub_value(lookup_reference(cid, state))
+    ir.Package(package) -> hub_value(lookup_package(package, state))
     ir.Version(package, version) ->
-      take_value(lookup_version(package, version, state))
-    ir.Pinned(release) -> take_value(lookup_pinned(release, state))
+      hub_value(lookup_version(package, version, state))
+    ir.Pinned(release) -> hub_value(lookup_pinned(release, state))
     ir.Relative(location:) ->
       lookup_relative(location, origin, state, lookup_at)
   }
+}
+
+/// A hub lookup fails without a position of its own: its reason becomes a
+/// `Failed` resolution for the caller to pair.
+fn hub_value(
+  in: system.Effect(#(Result(Module, Reason), State)),
+) -> system.Effect(#(Result(Value, Resolution), State)) {
+  use #(result, state) <- system.map(in)
+  #(
+    result.map(result, fn(module) { module.value })
+      |> result.map_error(Failed),
+    state,
+  )
 }
 
 fn lookup_at(reference, meta: source.Location, state) {
@@ -203,11 +243,6 @@ pub fn take_type(in: system.Effect(#(Result(Module, _), State)), errors) {
     state,
     errors,
   )
-}
-
-fn take_value(in: system.Effect(#(Result(Module, _), _))) {
-  use #(result, state) <- system.map(in)
-  #(result.map(result, fn(module) { module.value }), state)
 }
 
 pub fn lookup_reference(
@@ -292,13 +327,17 @@ fn abort(reason: String) -> break.Reason(m, c) {
 }
 
 /// Evaluate a file module, using the supplied lookup for its dependencies.
+///
+/// A failure inside the module keeps its own position and stack: the module
+/// is the source the reader can open, and the report blames the failure,
+/// not the import that reached it.
 pub fn lookup_relative(
   location: String,
   origin: source.Origin,
   state: State,
   lookup: fn(ir.Reference, source.Location, State) ->
-    system.Effect(#(Result(Value, Reason), State)),
-) -> system.Effect(#(Result(Value, Reason), State)) {
+    system.Effect(#(Result(Value, Resolution), State)),
+) -> system.Effect(#(Result(Value, Resolution), State)) {
   use resolved <- system.then(source_io.resolve_filepath(origin, location))
 
   case resolved {
@@ -315,31 +354,34 @@ pub fn lookup_relative(
               ))
               case result {
                 Ok(value) -> system.Done(#(Ok(value), state))
-                Error(#(reason, _, _, _)) ->
-                  system.Done(#(Error(reason), state))
+                Error(debug) -> system.Done(#(Error(Inner(debug)), state))
               }
             }
             Error(reason) ->
               system.Done(#(
-                Error(abort(
-                  "failed to parse source from location: "
-                  <> location
-                  <> " "
-                  <> string.replace(reason, "\n", " "),
-                )),
+                Error(
+                  Failed(abort(
+                    "failed to parse source from location: "
+                    <> location
+                    <> " "
+                    <> string.replace(reason, "\n", " "),
+                  )),
+                ),
                 state,
               ))
           }
         Error(_reason) ->
           system.Done(#(
-            Error(abort("failed to read module from location: " <> location)),
+            Error(
+              Failed(abort("failed to read module from location: " <> location)),
+            ),
             state,
           ))
       }
     }
     Error(_) ->
       system.Done(#(
-        Error(break.UndefinedReference(ir.Relative(location:))),
+        Error(Failed(break.UndefinedReference(ir.Relative(location:)))),
         state,
       ))
   }
@@ -356,7 +398,7 @@ fn pure_loop_with_lookup(
   return: Result(Value, Debug),
   state: State,
   lookup: fn(ir.Reference, source.Location, State) ->
-    system.Effect(#(Result(Value, Reason), State)),
+    system.Effect(#(Result(Value, Resolution), State)),
 ) -> system.Effect(#(Result(Value, Debug), State)) {
   case return {
     Ok(return) -> system.Done(#(Ok(return), state))
