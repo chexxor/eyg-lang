@@ -289,10 +289,13 @@ pub fn render_reason_at(reason, context: Context) -> String {
     error.Todo -> "code incomplete"
     error.MissingVariable(label:, candidates: _) ->
       "missing variable '" <> label <> "'"
-    error.MissingBuiltin(label) -> "missing variable '!" <> label <> "'"
+    error.MissingBuiltin(label:, candidates: _) ->
+      "missing variable '!" <> label <> "'"
     error.MissingReference(reference) ->
       "missing reference " <> render_reference(reference)
     error.MissingRow(label) -> "missing row '" <> label <> "'"
+    error.MissingEffect(label:, candidates: _) ->
+      "unhandled effect '" <> label <> "'"
     error.TypeMismatch(supplied: supplied, required: required) ->
       mismatch_words(supplied, required, context)
     error.Recursive -> "Recursive"
@@ -388,10 +391,26 @@ pub fn hint_at(reason, context: Context) -> String {
         [only] -> "did you mean '" <> only <> "'?"
         many -> did_you_mean(many)
       }
-    error.MissingBuiltin(label) -> "check the builtin '!" <> label <> "' exists"
+    error.MissingBuiltin(label:, candidates:) ->
+      case candidates {
+        [] -> "check the builtin '!" <> label <> "' exists"
+        // The candidates are builtin names; the reader types them with the
+        // `!` prefix, so that is the form the hint offers.
+        [only] -> "did you mean '!" <> only <> "'?"
+        many -> did_you_mean(list.map(many, fn(name) { "!" <> name }))
+      }
     error.MissingReference(_) -> "the referenced module is not available"
     error.MissingRow(label) ->
       "the record or union is missing '" <> label <> "'"
+    error.MissingEffect(label: _, candidates:) ->
+      case candidates {
+        // The same advice the runtime gives for the clash it hits at run
+        // time, so the two stages agree on the vocabulary and on the fix.
+        [] ->
+          "handle this effect or run the program in a runtime that supports it"
+        [only] -> "did you mean '" <> only <> "'?"
+        many -> did_you_mean(many)
+      }
     error.TypeMismatch(supplied: supplied, required: required) ->
       case context.role, required {
         Callee, t.Fun(..) ->

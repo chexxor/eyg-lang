@@ -35,7 +35,7 @@ through the file that imports it (`A11/main.eyg`, `C6/caller.eyg`), not on its o
 | B1 | `check fixtures/B1.eyg` | 1 | clear | snapshot (CLI) |
 | B2 | `check fixtures/B2.eyg` | 1 | clear | snapshot (CLI) |
 | B3 | `check fixtures/B3.eyg` | 1 | clear, whole-call span | snapshot (CLI) |
-| B4 | `check fixtures/B4.eyg` | 1 | misleading | snapshot (CLI) |
+| B4 | `check fixtures/B4.eyg` | 1 | clear | snapshot (CLI) |
 | B5 | `check fixtures/B5.eyg` | 1 | clear, batched | snapshot (CLI) |
 | B6 | `check fixtures/B6.eyg` | 1 | clear | snapshot (CLI) |
 | C1 | `run fixtures/C1.eyg` | 1 | clear | snapshot (loam, CLI) |

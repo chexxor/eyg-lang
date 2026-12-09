@@ -6,8 +6,8 @@ exit 1
 stdout:
 (empty)
 stderr:
-error: missing row 'Log'
-hint: the record or union is missing 'Log'
+error: unhandled effect 'Log'
+hint: handle this effect or run the program in a runtime that supports it
 
 → in /corpus/B4.eyg:1
  1 | perform Log("x")
