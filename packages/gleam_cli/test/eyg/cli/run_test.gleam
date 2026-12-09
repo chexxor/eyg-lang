@@ -1,33 +1,61 @@
 import birdie
 import eyg/cli/helpers
+import eyg/cli/report
 import eyg/cli/run
 import gleam/javascript/promise
+import gleam/list
+import gleam/string
+import loam/sandbox
 import loam/system
 import simplifile
 import touch_grass/source
 
+/// A failure inside an imported file: the frame names the file the caret is in
+/// and the caller that reached it. It runs in the sandbox (the fixture files are
+/// read from disk into it) so the snapshot sees the stream the user would.
+fn run_fixture(main: String, imports: List(String)) -> String {
+  let files =
+    list.prepend(list.map(imports, fn(path) { #(path, read_fixture(path)) }), #(
+      main,
+      read_fixture(main),
+    ))
+  let sandbox =
+    sandbox.sandbox()
+    |> sandbox.with_cwd("/project")
+    |> sandbox.with_files(
+      list.map(files, fn(file) { #("/project/" <> file.0, file.1) }),
+    )
+  let assert #(sandbox.Returned(return), sandbox) =
+    run.execute(source.File("./" <> main), helpers.config, report.Text)
+    |> sandbox.run(sandbox)
+  // The diagnostic is on standard error and the command reports the failure.
+  assert Ok(1) == return
+  let assert [error] = sandbox.stderr
+  assert [] == sandbox.stdout
+  string.trim_end(error)
+}
+
+fn read_fixture(path: String) -> String {
+  case simplifile.read("./" <> path) {
+    Ok(contents) -> contents
+    Error(err) -> {
+      let message =
+        "missing fixture " <> path <> ": " <> simplifile.describe_error(err)
+      panic as message
+    }
+  }
+}
+
 pub fn print_error_in_import_test() {
-  use return <- promise.map(
-    system.run(run.execute(
-      source.File(
-        "././././test/fixtures/../fixtures/bad_function_in_import.eyg",
-      ),
-      helpers.config,
-    )),
-  )
-  let assert Error(reason) = return
-  birdie.snap(reason, title: "error in imported function")
+  run_fixture("test/fixtures/bad_function_in_import.eyg", [
+    "test/fixtures/invalid_function.eyg",
+  ])
+  |> birdie.snap(title: "error in imported function")
 }
 
 pub fn abort_in_nested_helper_test() {
-  use return <- promise.map(
-    system.run(run.execute(
-      source.File("./test/fixtures/abort_main.eyg"),
-      helpers.config,
-    )),
-  )
-  let assert Error(reason) = return
-  birdie.snap(reason, title: "abort in nested helper")
+  run_fixture("test/fixtures/abort_main.eyg", ["test/fixtures/abort_helper.eyg"])
+  |> birdie.snap(title: "abort in nested helper")
 }
 
 pub fn file_effects_are_source_relative_test() {
@@ -35,6 +63,7 @@ pub fn file_effects_are_source_relative_test() {
     system.run(run.execute(
       source.File("./test/fixtures/source_relative/main.eyg"),
       helpers.config,
+      report.Text,
     )),
   )
   let assert Ok(0) = return
@@ -60,6 +89,7 @@ match perform ReadFile({path, offset: 0, limit: 100}) {
 }",
       ),
       helpers.config,
+      report.Text,
     )),
   )
   let assert Ok(0) = return
@@ -74,7 +104,7 @@ match !equal(value, 5) {
   False(_) -> { !never(perform Abort(\"wrong value\")) }
 }"
   use return <- promise.map(
-    system.run(run.execute(source.Code(code), helpers.config)),
+    system.run(run.execute(source.Code(code), helpers.config, report.Text)),
   )
   let assert Ok(0) = return
 }

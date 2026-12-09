@@ -6,12 +6,12 @@ exit 1
 stdout:
 (empty)
 stderr:
-(empty)
-returned:
-Error("error: no cases matched for: 1
+error: no cases matched for: 1
 hint: add a matching case branch or an otherwise branch for this tag
 
 → in /corpus/C6/lib.eyg:2
  2 |   match x {}
        ^^^^^^^^^^
-  in /corpus/C6/caller.eyg:3 (1)")
+  in /corpus/C6/caller.eyg:3 (1)
+returned:
+Ok(1)

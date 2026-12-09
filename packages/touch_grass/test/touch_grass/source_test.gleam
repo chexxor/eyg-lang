@@ -1,3 +1,6 @@
+import eyg/parser/diagnostic
+import gleam/json
+import gleam/option.{Some}
 import gleam/string
 import touch_grass/source
 
@@ -58,4 +61,49 @@ pub fn line_at_lone_carriage_return_is_a_line_ending_test() {
   let code = "é\rb"
   assert source.line_at(code, 2) == 1
   assert source.line_at(code, 3) == 2
+}
+
+/// A syntax error read from a file names the file and the bytes, in the same
+/// container a check failure or a runtime failure uses.
+pub fn parse_diagnostic_names_the_file_it_read_test() {
+  let assert Error(failure) =
+    source.parse_diagnostic("let x 5", source.File("/work/a.eyg"), "/work")
+  assert failure.stage == diagnostic.Parse
+  let assert Some(site) = diagnostic.primary(failure)
+  // The label is the path as the reader writes it, the way every other stage's
+  // label is built.
+  assert site.label == "a.eyg"
+  assert site.span == #(6, 7)
+  assert site.code == "let x 5"
+  // One row naming the file, then the excerpt the parser can draw.
+  assert diagnostic.render([failure])
+    == "error: expected `=` after let binding name at position 6\nhint: let bindings use the form `let name = expression`, names are lower snake_case such as `star_count`\n\n→ in a.eyg:1\n 1 | let x 5\n           ^"
+}
+
+/// The machine form of the same failure: a tool gets the file, the byte span and
+/// the line and column of a syntax error, not only a rendered string.
+pub fn parse_diagnostic_encodes_as_json_test() {
+  let assert Error(failure) =
+    source.parse_diagnostic("let x 5", source.File("/work/a.eyg"), "/work")
+  json.to_string(diagnostic.to_json([failure]))
+  == "[{\"stage\":\"parse\",\"message\":\"expected `=` after let binding name at position 6\",\"hint\":\"let bindings use the form `let name = expression`, names are lower snake_case such as `star_count`\",\"sites\":[{\"role\":\"primary\",\"label\":\"a.eyg\",\"span\":[6,7],\"mapping\":\"text\",\"detail\":null,\"line\":1,\"column\":7}]}]"
+}
+
+/// Inline source has a name too, the same one every other stage gives it.
+pub fn parse_diagnostic_labels_inline_source_test() {
+  let assert Error(failure) =
+    source.parse_diagnostic("[1, 2", source.Code("[1, 2"), "/work")
+  let assert Some(site) = diagnostic.primary(failure)
+  assert site.label == "<inline>"
+}
+
+/// A running program's `!parse(...)` failure keeps the text it had: the effect
+/// surface encodes a String, and naming a file there would be a different
+/// report from the one the tool prints.
+pub fn parse_failure_text_for_effects_is_unchanged_test() {
+  let assert Error(text) = source.parse("let x 5", source.Inline)
+  assert string.contains(text, "error: expected `=` after let binding name")
+  assert string.contains(text, " 1 | let x 5")
+  // No file row: the effect surface has no file to name.
+  assert !string.contains(text, "→ in")
 }

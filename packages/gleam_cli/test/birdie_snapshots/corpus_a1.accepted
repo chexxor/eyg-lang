@@ -6,10 +6,11 @@ exit 1
 stdout:
 (empty)
 stderr:
-(empty)
-returned:
-Error("error: expected `=` after let binding name at position 6
+error: expected `=` after let binding name at position 6
 hint: let bindings use the form `let name = expression`, names are lower snake_case such as `star_count`
 
+→ in /corpus/A1.eyg:1
  1 | let x 5
-           ^")
+           ^
+returned:
+Ok(1)

@@ -6,9 +6,9 @@ exit 1
 stdout:
 (empty)
 stderr:
-(empty)
-returned:
-Error("error: Aborted with reason: "failed to read module from location: ./missing.eyg.json"
+error: Aborted with reason: "failed to read module from location: ./missing.eyg.json"
 hint: handle the abort effect or avoid performing it in this runtime
 
-→ in /corpus/D3.missing_import.eyg.json (no source)")
+→ in /corpus/D3.missing_import.eyg.json (no source)
+returned:
+Ok(1)

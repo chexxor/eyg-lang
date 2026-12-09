@@ -13,6 +13,7 @@ import birdie
 import eyg/cli/check
 import eyg/cli/eval
 import eyg/cli/helpers
+import eyg/cli/report
 import eyg/cli/run
 import gleam/int
 import gleam/list
@@ -131,9 +132,10 @@ fn find_entry(id: String) -> Entry {
   }
 }
 
-/// The text the user sees, with the stream each line landed on and the exit status
-/// the CLI reports. The stream is part of the snapshot because `check` and the other
-/// commands disagree about it.
+/// The text the user sees, on the stream it landed on, with the exit status the
+/// command reports. Every command writes diagnostics to standard error and keeps
+/// standard output for the value it produces, so one rule covers every entry here
+/// and `2>/dev/null` silences any of them.
 fn snapshot_text(
   value: Result(Int, String),
   sandbox: sandbox.Sandbox(_),
@@ -190,9 +192,12 @@ fn snapshot_entry(id: String) -> Nil {
   let assert Ok(first) = list.first(subject.paths)
   let input = source.File(virtual_path(first))
   let assert #(sandbox.Returned(value), sandbox) = case subject.command {
-    Eval -> eval.execute(input, helpers.config) |> sandbox.run(sandbox)
-    Check -> check.execute(input, helpers.config) |> sandbox.run(sandbox)
-    Run -> run.execute(input, helpers.config) |> sandbox.run(sandbox)
+    Eval ->
+      eval.execute(input, helpers.config, report.Text) |> sandbox.run(sandbox)
+    Check ->
+      check.execute(input, helpers.config, report.Text) |> sandbox.run(sandbox)
+    Run ->
+      run.execute(input, helpers.config, report.Text) |> sandbox.run(sandbox)
   }
   snapshot_text(value, sandbox) |> birdie.snap(title: "corpus " <> id)
 }

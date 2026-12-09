@@ -1,4 +1,5 @@
 import eyg/cli/helpers
+import eyg/cli/report
 import eyg/cli/script
 import gleam/string
 import loam/sandbox
@@ -12,16 +13,18 @@ pub fn print_error_in_import_test() {
       ),
       ["a", "b"],
       helpers.config,
+      report.Text,
     )
     |> sandbox.run(sandbox.sandbox())
   let assert Ok(2) = return
 }
 
 pub fn missing_script_field_error_anchors_to_source_test() {
-  let assert #(sandbox.Returned(return), _) =
-    script.execute(source.Code("{a: 1}"), [], helpers.config)
+  let assert #(sandbox.Returned(return), sandbox) =
+    script.execute(source.Code("{a: 1}"), [], helpers.config, report.Text)
     |> sandbox.run(sandbox.sandbox())
-  let assert Error(msg) = return
-  let assert True = string.contains(msg, "missing record field: script")
-  let assert True = string.contains(msg, "{a: 1}")
+  let assert Ok(1) = return
+  let assert [error] = sandbox.stderr
+  let assert True = string.contains(error, "missing record field: script")
+  let assert True = string.contains(error, "{a: 1}")
 }

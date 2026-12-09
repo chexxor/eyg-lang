@@ -6,10 +6,11 @@ exit 1
 stdout:
 (empty)
 stderr:
-(empty)
-returned:
-Error("error: unexpected `+` at position 2 — the expression is complete but there are leftover tokens
+error: unexpected `+` at position 2 — the expression is complete but there are leftover tokens
 hint: EYG uses function calls for operations (e.g. !int_add(a, b)), not infix operators
 
+→ in /corpus/A2.eyg:1
  1 | 5 + 3
-       ^")
+       ^
+returned:
+Ok(1)

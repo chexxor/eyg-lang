@@ -6,10 +6,11 @@ exit 1
 stdout:
 (empty)
 stderr:
-(empty)
-returned:
-Error("error: unterminated string literal at position 0
+error: unterminated string literal at position 0
 hint: close the string with a double-quote `"`
 
+→ in /corpus/A5.eyg:1
  1 | "hello world
-     ^^^^^^^^^^^^")
+     ^^^^^^^^^^^^
+returned:
+Ok(1)

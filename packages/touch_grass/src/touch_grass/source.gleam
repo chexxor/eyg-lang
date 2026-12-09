@@ -3,6 +3,7 @@
 import eyg/ir/dag_json
 import eyg/ir/tree as ir
 import eyg/parser
+import eyg/parser/diagnostic
 import eyg/parser/location
 import filepath
 import gleam/int
@@ -59,6 +60,38 @@ pub fn parse(
   code: String,
   origin: Origin,
 ) -> Result(ir.Node(Location), String) {
+  // The effect surface encodes a String, so this is the rendered text. A tool
+  // that reports failures reports `parse_diagnostic` instead.
+  parse_checked(code, origin)
+  |> result.map_error(fn(diagnostic) { diagnostic.render([diagnostic]) })
+}
+
+/// Parse code for input, reporting a failure as a diagnostic.
+///
+/// `parse` reports its failure as text because that is what a running program
+/// sees when `!parse(...)` fails. This is the form a *tool* reports: the
+/// stage's words, the bytes the parser blamed, and the name of the text it
+/// read, so a syntax error carries the same shape as a check failure or a
+/// runtime failure and can be printed as text or as the machine form.
+pub fn parse_diagnostic(
+  code: String,
+  input: Input,
+  cwd: String,
+) -> Result(ir.Node(Location), diagnostic.Diagnostic) {
+  let origin = input_origin(input)
+  parse_checked(code, origin)
+  |> result.map_error(fn(failure) {
+    diagnostic.with_label(failure, origin_label(origin, cwd))
+  })
+}
+
+/// Text or the IR JSON envelope the text may already be; otherwise the parse
+/// failure, unlabeled - a parse failure knows offsets, the reader of the file
+/// gives it a name.
+fn parse_checked(
+  code: String,
+  origin: Origin,
+) -> Result(ir.Node(Location), diagnostic.Diagnostic) {
   let code = strip_shebang(code)
   case json.parse(code, dag_json.decoder(Location(origin, Json))) {
     Ok(source) -> Ok(source)
@@ -71,7 +104,7 @@ pub fn parse(
             })
           Ok(source)
         }
-        Error(reason) -> Error(parser.format_error(reason, code))
+        Error(reason) -> Error(parser.from_reason(reason, code))
       }
   }
 }

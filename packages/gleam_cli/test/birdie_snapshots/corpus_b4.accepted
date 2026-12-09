@@ -4,13 +4,13 @@ title: corpus B4
 ---
 exit 1
 stdout:
+(empty)
+stderr:
 error: missing row 'Log'
 hint: the record or union is missing 'Log'
 
 → in /corpus/B4.eyg:1
  1 | perform Log("x")
      ^^^^^^^^^^^^^^^^
-stderr:
-(empty)
 returned:
-Error("")
+Ok(1)

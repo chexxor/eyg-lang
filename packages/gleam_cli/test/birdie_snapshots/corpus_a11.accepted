@@ -6,10 +6,11 @@ exit 1
 stdout:
 (empty)
 stderr:
-(empty)
-returned:
-Error("error: unexpected `let` at position 19 — the expression is complete but there are leftover tokens
+error: unexpected `let` at position 19 — the expression is complete but there are leftover tokens
 hint: the previous expression already completed the block. If you meant the block to continue, bind that expression to `let _ = ...` first.
 
+→ in /corpus/A11/main.eyg:2
  2 | let go = (x) -> {
-     ^^^")
+     ^^^
+returned:
+Ok(1)

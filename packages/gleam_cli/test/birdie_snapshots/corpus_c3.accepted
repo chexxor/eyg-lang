@@ -6,11 +6,11 @@ exit 1
 stdout:
 (empty)
 stderr:
-(empty)
-returned:
-Error("error: missing record field: nope
+error: missing record field: nope
 hint: check the record contains this field before selecting or overwriting it
 
 → in /corpus/C3.eyg:1
  1 | {}.nope
-     ^^^^^^^")
+     ^^^^^^^
+returned:
+Ok(1)

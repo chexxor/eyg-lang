@@ -1,0 +1,298 @@
+//// The machine form, measured through the commands a tool calls.
+////
+//// `--format json` changes the encoding, never the channel: the same list of
+//// diagnostics, on standard error, and the command still exits 1. Each test
+//// decodes what a command leaves on that stream and asserts what a tool needs
+//// from it - which stage spoke, which file a position belongs to, the byte
+//// span, and the 1-based line and caret column that the tool would otherwise
+//// have to recompute from the source.
+
+import eyg/cli/check
+import eyg/cli/eval
+import eyg/cli/helpers
+import eyg/cli/report
+import eyg/cli/run
+import eyg/parser/diagnostic
+import gleam/dynamic/decode.{type Decoder}
+import gleam/json
+import gleam/option.{None}
+import gleam/string
+import loam/sandbox
+import loam/system
+import touch_grass/source
+
+/// One diagnostic, as the machine form states it.
+pub type Reported {
+  Reported(stage: String, message: String, sites: List(At))
+}
+
+/// One site of a diagnostic, as the machine form states it.
+pub type At {
+  At(
+    role: String,
+    label: String,
+    /// The half open byte span the stage recorded.
+    start: Int,
+    end: Int,
+    mapping: String,
+    /// 1-based character geometry; 0 when the mapping carries no text.
+    line: Int,
+    column: Int,
+  )
+}
+
+/// Run a command in the sandbox and take its report apart: the exit code it
+/// reports, what it left on standard output, the text of its report, and that
+/// text decoded.
+fn machine_form(
+  effect: system.Effect(Result(Int, String)),
+) -> #(Result(Int, String), List(String), String, List(Reported)) {
+  let assert #(sandbox.Returned(return), sandbox) =
+    effect |> sandbox.run(sandbox.sandbox())
+  // Whatever the encoding, the channel is one write.
+  let assert [text] = sandbox.stderr
+  let assert Ok(form) = json.parse(text, decode.list(reported()))
+  #(return, sandbox.stdout, text, form)
+}
+
+fn reported() -> Decoder(Reported) {
+  use stage <- decode.field("stage", decode.string)
+  use message <- decode.field("message", decode.string)
+  use sites <- decode.field("sites", decode.list(site()))
+  decode.success(Reported(stage: stage, message: message, sites: sites))
+}
+
+fn site() -> Decoder(At) {
+  use role <- decode.field("role", decode.string)
+  use label <- decode.field("label", decode.string)
+  use span <- decode.field("span", decode.list(decode.int))
+  use mapping <- decode.field("mapping", decode.string)
+  use line <- decode.field("line", decode.int)
+  use column <- decode.field("column", decode.int)
+  let assert [start, end] = span
+  decode.success(At(
+    role: role,
+    label: label,
+    start: start,
+    end: end,
+    mapping: mapping,
+    line: line,
+    column: column,
+  ))
+}
+
+/// A checker failure, decoded. The message, the hint, and the position the
+/// reader has to go to.
+pub fn a_check_failure_is_json_test() {
+  let #(return, stdout, text, form) =
+    machine_form(check.execute(source.Code("x"), helpers.config, report.Json))
+  assert Ok(1) == return
+  // Nothing a tool has to sift through on standard output.
+  assert [] == stdout
+  let assert [
+    Reported(
+      "check",
+      "missing variable 'x'",
+      [At("primary", "<inline>", 0, 1, "text", 1, 1)],
+    ),
+  ] = form
+  assert string.contains(text, "\"hint\":\"check 'x' is defined\"")
+}
+
+/// A batch stays a batch: the machine form carries every error the checker
+/// found, in the order it found them.
+pub fn a_check_batch_is_an_array_test() {
+  let code =
+    "let x = missing_one
+missing_two(x)"
+  let #(_, _, _, form) =
+    machine_form(check.execute(source.Code(code), helpers.config, report.Json))
+  let assert [first, second] = form
+  let assert [first_site] = first.sites
+  let assert [second_site] = second.sites
+  assert #("check", "missing variable 'missing_one'")
+    == #(first.stage, first.message)
+  assert #("check", "missing variable 'missing_two'")
+    == #(second.stage, second.message)
+  // Each error names its own place in the file.
+  assert [1, 2] == [first_site.line, second_site.line]
+  assert [#(8, 19), #(20, 31)]
+    == [
+      #(first_site.start, first_site.end),
+      #(second_site.start, second_site.end),
+    ]
+}
+
+/// A syntax error is a diagnostic too: stage `parse`, the span of the bracket
+/// that was left open, and the file it is in.
+pub fn a_parse_failure_is_json_test() {
+  let #(_, _, text, form) =
+    machine_form(eval.execute(
+      source.Code("let v = [1, 2"),
+      helpers.config,
+      report.Json,
+    ))
+  let assert [
+    Reported("parse", message, [At("primary", "<inline>", 8, 9, "text", 1, 9)]),
+  ] = form
+  assert string.contains(message, "unclosed list")
+  assert string.contains(message, "opened at position 8")
+  assert string.contains(
+    text,
+    "\"hint\":\"every `[` must be closed with a `]`\"",
+  )
+}
+
+/// A file is named by the report: the diagnostic the parser raised knows
+/// offsets, whoever read the file gives it a label.
+pub fn a_parse_failure_names_the_file_test() {
+  let sandbox =
+    sandbox.sandbox()
+    |> sandbox.with_files([#("/broken.eyg", "let v = [1, 2\n")])
+  let assert #(sandbox.Returned(return), sandbox) =
+    eval.execute(source.File("/broken.eyg"), helpers.config, report.Json)
+    |> sandbox.run(sandbox)
+  assert Ok(1) == return
+  let assert [text] = sandbox.stderr
+  let assert Ok([
+    Reported("parse", _, [At(_, "/broken.eyg", 8, 9, "text", 1, 9)]),
+  ]) = json.parse(text, decode.list(reported()))
+}
+
+/// A runtime failure: stage `run`, and the caret column of the construct that
+/// failed, in character geometry rather than bytes.
+pub fn a_runtime_failure_is_json_test() {
+  let #(_, _, _, form) =
+    machine_form(eval.execute(
+      source.Code("match 5 {}"),
+      helpers.config,
+      report.Json,
+    ))
+  let assert [
+    Reported(
+      "run",
+      "no cases matched for: 5",
+      [At("primary", "<inline>", 0, 10, "text", 1, 1)],
+    ),
+  ] = form
+}
+
+/// A failure deeper than the file the user ran keeps its whole trace: the
+/// primary site is where the value broke, the frame rows are the calls that
+/// reached it, each with the argument it was entered with.
+pub fn a_runtime_trace_is_json_test() {
+  let sandbox =
+    sandbox.sandbox()
+    |> sandbox.with_files([
+      #(
+        "/main.eyg",
+        "let helper = import \"./helper.eyg\"
+helper(42)
+",
+      ),
+      #(
+        "/helper.eyg",
+        "let inner = (x) -> {
+  perform Abort(\"bad value\")
+}
+inner
+",
+      ),
+    ])
+  let assert #(sandbox.Returned(return), sandbox) =
+    run.execute(source.File("/main.eyg"), helpers.config, report.Json)
+    |> sandbox.run(sandbox)
+  assert Ok(1) == return
+  let assert [text] = sandbox.stderr
+  let assert Ok([
+    Reported(
+      "run",
+      "Aborted with reason: \"bad value\"",
+      [
+        At("primary", "/helper.eyg", 23, 49, "text", 2, 3),
+        At("frame", "/main.eyg", 35, 45, "text", 2, 1),
+      ],
+    ),
+  ]) = json.parse(text, decode.list(reported()))
+}
+
+/// A boundary failure that only has words - reading a file, a hub call - is
+/// still one diagnostic, with no position claimed.
+pub fn words_encode_as_one_host_diagnostic_test() {
+  let effect =
+    report.write(
+      report.words("error: could not read the file"),
+      report.Json,
+      fn(_) { system.Done(Ok(0)) },
+    )
+  let assert #(sandbox.Returned(return), sandbox) =
+    effect |> sandbox.run(sandbox.sandbox())
+  assert Ok(0) == return
+  let assert [text] = sandbox.stderr
+  let assert Ok([Reported("host", "error: could not read the file", [])]) =
+    json.parse(text, decode.list(reported()))
+  assert string.contains(text, "\"hint\":null")
+}
+
+/// A site whose text the tool does not hold says so: the position is a label,
+/// not a caret. This is IR JSON read from disk, where the span was thrown away
+/// by whoever wrote the file.
+pub fn a_site_without_text_claims_no_line_test() {
+  let failure =
+    diagnostic.Diagnostic(
+      stage: diagnostic.Run,
+      message: "missing variable 'x'",
+      hint: None,
+      sites: [
+        diagnostic.Site(
+          role: diagnostic.Primary,
+          label: "a.eyg",
+          code: "",
+          span: #(0, 0),
+          mapping: diagnostic.NoText,
+          detail: None,
+        ),
+      ],
+    )
+  let text = json.to_string(diagnostic.to_json([failure]))
+  let assert Ok([Reported("run", "missing variable 'x'", [site])]) =
+    json.parse(text, decode.list(reported()))
+  assert At("primary", "a.eyg", 0, 0, "no_text", 0, 0) == site
+}
+
+/// The encoding changes, the channel does not: the same failure under both
+/// formats lands on standard error, exits 1, leaves standard output alone, and
+/// says the same thing.
+pub fn both_encodings_use_the_same_channel_test() {
+  let input = source.Code("x")
+  let assert #(sandbox.Returned(text_return), text_run) =
+    check.execute(input, helpers.config, report.Text)
+    |> sandbox.run(sandbox.sandbox())
+  let assert #(sandbox.Returned(json_return), json_run) =
+    check.execute(input, helpers.config, report.Json)
+    |> sandbox.run(sandbox.sandbox())
+  assert Ok(1) == text_return
+  assert Ok(1) == json_return
+  assert [] == text_run.stdout
+  assert [] == json_run.stdout
+  let assert [text] = text_run.stderr
+  let assert [json_text] = json_run.stderr
+  assert string.contains(text, "missing variable 'x'")
+  assert string.contains(json_text, "missing variable 'x'")
+  // The text form is what a reader sees, the machine form is decodable; a
+  // tool is not left parsing prose.
+  let assert Ok(decoded) = json.parse(json_text, decode.list(reported()))
+  let assert [Reported("check", "missing variable 'x'", _)] = decoded
+  assert string.starts_with(text, "error: missing variable 'x'")
+}
+
+/// A success is not a diagnostic: the machine form reports failures, and a
+/// command that succeeds keeps writing what it produced to standard output.
+pub fn a_success_is_not_a_diagnostic_test() {
+  let assert #(sandbox.Returned(return), sandbox) =
+    check.execute(source.Code("3"), helpers.config, report.Json)
+    |> sandbox.run(sandbox.sandbox())
+  assert Ok(0) == return
+  assert ["Integer"] == sandbox.stdout
+  assert [] == sandbox.stderr
+}

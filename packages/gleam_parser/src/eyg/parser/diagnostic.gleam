@@ -14,6 +14,7 @@
 
 import eyg/parser/location.{type Span}
 import gleam/int
+import gleam/json
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
@@ -91,6 +92,96 @@ pub fn primary(diagnostic: Diagnostic) -> Option(Site) {
     Ok(site) -> Some(site)
     Error(_) -> None
   }
+}
+
+/// Name the module the primary site of a diagnostic belongs to.
+///
+/// A stage that raises a failure from offsets does not know where the text came
+/// from; whoever read the file names it here, so the row the reader acts on
+/// says which file to open.
+pub fn with_label(diagnostic: Diagnostic, label: String) -> Diagnostic {
+  Diagnostic(
+    ..diagnostic,
+    sites: list.map(diagnostic.sites, fn(site) {
+      case site.role {
+        Primary -> Site(..site, label: label)
+        Frame -> site
+      }
+    }),
+  )
+}
+
+/// A failure of the host the tool runs on, in the same shape: words, and no
+/// position to name.
+pub fn host(message: String) -> Diagnostic {
+  Diagnostic(stage: Host, message: message, hint: None, sites: [])
+}
+
+/// The machine form of the same list: a JSON array, one object per diagnostic,
+/// the stages in the order they spoke.
+///
+/// ```json
+/// [{"stage": "check", "message": "missing variable 'x'", "hint": null,
+///   "sites": [{"role": "primary", "label": "main.eyg", "span": [0, 11],
+///             "mapping": "text", "detail": null, "line": 1, "column": 1}]}]
+/// ```
+///
+/// A site's `code` is deliberately not emitted: it is the whole text of the
+/// module the reader is already looking at, and repeating it for every site of
+/// every report makes the machine form bigger than the text it replaces. What
+/// a tool cannot recompute for free is the geometry, so `line` and `column` are
+/// given - 1-based, characters not bytes, `0` when the mapping carries no text.
+pub fn to_json(diagnostics: List(Diagnostic)) -> json.Json {
+  json.array(diagnostics, diagnostic_json)
+}
+
+fn diagnostic_json(diagnostic: Diagnostic) -> json.Json {
+  json.object([
+    #("stage", stage_json(diagnostic.stage)),
+    #("message", json.string(diagnostic.message)),
+    #("hint", json.nullable(diagnostic.hint, json.string)),
+    #("sites", json.array(diagnostic.sites, site_json)),
+  ])
+}
+
+fn site_json(site: Site) -> json.Json {
+  let #(line, column) = case site.mapping {
+    Text -> location.position_at(site.code, site.span.0)
+    NoText -> #(0, 0)
+    NoPosition -> #(0, 0)
+  }
+  json.object([
+    #(
+      "role",
+      json.string(case site.role {
+        Primary -> "primary"
+        Frame -> "frame"
+      }),
+    ),
+    #("label", json.string(site.label)),
+    #("span", json.array([site.span.0, site.span.1], json.int)),
+    #("mapping", mapping_json(site.mapping)),
+    #("detail", json.nullable(site.detail, json.string)),
+    #("line", json.int(line)),
+    #("column", json.int(column)),
+  ])
+}
+
+fn stage_json(stage: Stage) -> json.Json {
+  json.string(case stage {
+    Parse -> "parse"
+    Check -> "check"
+    Run -> "run"
+    Host -> "host"
+  })
+}
+
+fn mapping_json(mapping: Mapping) -> json.Json {
+  json.string(case mapping {
+    Text -> "text"
+    NoText -> "no_text"
+    NoPosition -> "no_position"
+  })
 }
 
 fn render_diagnostic(diagnostic: Diagnostic) -> String {
