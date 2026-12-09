@@ -99,6 +99,53 @@ pub fn parse_diagnostic_labels_inline_source_test() {
   assert site.label == "<inline>"
 }
 
+/// When the input also reads as a JSON document, the report says so and why
+/// the IR reading failed: the tool tries the IR JSON decoder before the text
+/// parser, and a silent fallback used to report the text syntax error as if
+/// the IR reading had never happened (corpus A10). The text error keeps its
+/// message and its caret; the IR reading goes on the hint.
+pub fn near_ir_input_says_it_read_as_ir_json_test() {
+  let assert Error(failure) =
+    source.parse_diagnostic("{\"a\": 1}", source.Code("{\"a\": 1}"), "/work")
+  let assert Some(
+    "view the syntax guide; this input also reads as IR JSON, but it has no `0` field",
+  ) = failure.hint
+}
+
+/// A document that is one field short of IR names the field it is written
+/// without, along its path.
+pub fn near_ir_input_names_the_field_it_is_written_without_test() {
+  let assert Error(failure) =
+    source.parse_diagnostic(
+      "{\"0\": \"v\"}",
+      source.Code("{\"0\": \"v\"}"),
+      "/work",
+    )
+  let assert Some(hint) = failure.hint
+  assert string.contains(hint, "it has no `l` field")
+}
+
+/// Input that is JSON but not in the shape of a term at all gets the shape
+/// claim, not the decoder's own expected/found words.
+pub fn json_input_that_is_not_ir_says_the_shape_test() {
+  let assert Error(failure) =
+    source.parse_diagnostic(
+      "{\"0\": \"q\"}",
+      source.Code("{\"0\": \"q\"}"),
+      "/work",
+    )
+  let assert Some(hint) = failure.hint
+  assert string.contains(hint, "it is not the shape of an IR term")
+}
+
+/// Input that is not valid JSON has no IR reading to fail: the text error is
+/// the whole story and the hint is the parser's own.
+pub fn input_that_is_not_json_keeps_its_own_hint_test() {
+  let assert Error(failure) =
+    source.parse_diagnostic("{\"a\": 1", source.Code("{\"a\": 1"), "/work")
+  let assert Some("view the syntax guide") = failure.hint
+}
+
 /// A running program's `!parse(...)` failure keeps the text it had: the effect
 /// surface encodes a String, and naming a file there would be a different
 /// report from the one the tool prints.
