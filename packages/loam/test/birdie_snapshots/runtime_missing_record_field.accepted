@@ -4,7 +4,7 @@ title: runtime: missing record field
 file: ./test/execute_test.gleam
 test_name: missing_field_test
 ---
-error: missing record field: b
+error: record {a: 1} has no field: b
 hint: check the record contains this field before selecting or overwriting it
 
 → in <inline>:1

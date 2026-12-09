@@ -54,7 +54,8 @@ The array holds one object per diagnostic, in the order the stage found them (th
 error it can, so a batch is several objects):
 
 ```json
-[{"stage":"check","message":"type mismatch: Integer required, String supplied",
+[{"stage":"check","severity":"error","message":"type mismatch: Integer required, String supplied",
+ "cause":null,
  "hint":"the value at the caret is not the type this position needs",
  "sites":[{"role":"primary","label":"spec/error_corpus/fixtures/B3.eyg",
            "span":[22,27],"mapping":"text","detail":null,"line":1,"column":23},
@@ -65,7 +66,9 @@ error it can, so a batch is several objects):
 | field | meaning |
 | --- | --- |
 | `stage` | `parse`, `check`, `run`, `compile` or `host` - which part of the pipeline failed |
+| `severity` | `error` when the command could not do what the reader asked, `warning` when it completed but the result deserves attention - today `eyg run` of a program that performed no effect (`warning: the program produced nothing`, exit non-zero) |
 | `message` | the stage's own words; wording stays per stage |
+| `cause` | what broke under the message, in the author's vocabulary, or `null` when the message is the whole story - today only the runtime's loader aborts carry one |
 | `hint` | what to do about it, or `null` when there is no action to suggest |
 | `sites` | the places to look, first one first; `role` is `primary` (the failure) then `frame` (each call that led to it) |
 | `label` | the file the reader would type, or `<inline>` for `-c` source |
@@ -128,7 +131,8 @@ Parse (`eyg eval --format json -c 'let x 5'`) - a parse site carries no file lab
 knows offsets and not files:
 
 ```json
-[{"stage":"parse","message":"expected `=` after let binding name at position 6",
+[{"stage":"parse","severity":"error","message":"expected `=` after let binding name at position 6",
+  "cause":null,
   "hint":"let bindings use the form `let name = expression`, names are lower snake_case such as `star_count`",
   "sites":[{"role":"primary","label":"<inline>","span":[6,7],"mapping":"text","detail":null,"line":1,"column":7}]}]
 ```
@@ -137,7 +141,8 @@ Run, with the frame that led to it (`eyg run --format json spec/error_corpus/fix
 the failure is in the imported file, and the frame names the call that reached it:
 
 ```json
-[{"stage":"run","message":"no cases matched for: 1",
+[{"stage":"run","severity":"error","message":"no cases matched for: 1",
+  "cause":null,
   "hint":"add a matching case branch or an otherwise branch for this tag",
   "sites":[
    {"role":"primary","label":"spec/error_corpus/fixtures/C6/lib.eyg","span":[21,31],"mapping":"text","detail":null,"line":2,"column":3},
@@ -148,7 +153,8 @@ Compile (`eyg compile --format json spec/error_corpus/fixtures/E1.eyg`) - the co
 has no shape for, blamed at the whole `match`, and nothing written to standard output:
 
 ```json
-[{"stage":"compile","message":"this match has no branch",
+[{"stage":"compile","severity":"error","message":"this match has no branch",
+  "cause":null,
   "hint":"add a branch, e.g. `match x { Ok(a) -> { a } }`",
   "sites":[{"role":"primary","label":"spec/error_corpus/fixtures/E1.eyg","span":[0,10],"mapping":"text","detail":null,"line":1,"column":1}]}]
 ```

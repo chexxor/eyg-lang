@@ -4,7 +4,9 @@
 //// to the argument or the callee - and reports it with the context of that node,
 //// so the position, the reason and what each unresolved type is called all
 //// travel together. This module is where that report becomes the container the
-//// CLI carries, with the words the checker's own vocabulary supplies.
+//// CLI carries, with the words the checker's own vocabulary supplies. It also
+//// builds the one report no stage raised from a reason: the run-time
+//// "produced nothing" warning (`produced_nothing`).
 
 import eyg/analysis/inference/levels_j/contextual as infer
 import eyg/analysis/type_/binding/debug
@@ -24,7 +26,9 @@ pub fn from_analysis(
   list.map(reports, fn(report) {
     diagnostic.Diagnostic(
       stage: diagnostic.Check,
+      severity: diagnostic.Error,
       message: debug.render_reason_at(report.reason, report.context),
+      cause: None,
       hint: Some(debug.hint_at(report.reason, report.context)),
       sites: report_sites(report, cwd),
     )
@@ -62,7 +66,9 @@ fn report_sites(
 pub fn from_reason(reason: error.Reason) -> diagnostic.Diagnostic {
   diagnostic.Diagnostic(
     stage: diagnostic.Check,
+    severity: diagnostic.Error,
     message: debug.render_reason(reason),
+    cause: None,
     hint: Some(debug.hint(reason)),
     sites: [
       diagnostic.Site(
@@ -92,7 +98,9 @@ pub fn from_capability(
     let #(location, reason) = finding
     diagnostic.Diagnostic(
       stage: diagnostic.Compile,
+      severity: diagnostic.Error,
       message: capability.render_reason(reason),
+      cause: None,
       hint: Some(capability.hint(reason)),
       sites: [source_site(location, cwd)],
     )
@@ -101,6 +109,27 @@ pub fn from_capability(
 
 fn source_site(location: source.Location, cwd: String) -> diagnostic.Site {
   site_at(diagnostic.Primary, None, location, cwd)
+}
+
+/// A program that ran to completion without performing an effect of its own.
+///
+/// Exiting 0 here is silent success: nothing tells the reader a program that
+/// did nothing apart from one that was compiled down to nothing (corpus `C7`,
+/// `E3`, bottleneck `bn15`). The report is a warning, not an error - the
+/// program did not fail - and `eyg run` exits non-zero so a script can notice.
+/// There is no site: the program has no position to blame; it ran, to the end,
+/// and did nothing observable.
+pub fn produced_nothing() -> diagnostic.Diagnostic {
+  diagnostic.Diagnostic(
+    stage: diagnostic.Run,
+    severity: diagnostic.Warning,
+    message: "the program produced nothing",
+    cause: None,
+    hint: Some(
+      "the program performed no effect, so it had nothing to show - print a value with perform StandardOut, or perform another effect",
+    ),
+    sites: [],
+  )
 }
 
 fn site_at(

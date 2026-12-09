@@ -376,8 +376,17 @@ fn do_set_permissions(path, permissions) {
   |> result.map_error(simplifile.describe_error)
 }
 
-pub fn format_file_error(path: String, err: simplifile.FileError) -> String {
-  let #(description, hint) = case err {
+/// A read failure in the report's own terms: what to say, and what to do.
+///
+/// The hint is chosen per cause - a file that exists but is not valid UTF-8
+/// is not told to check the path - and `format_file_error` renders the pair
+/// in the text encoding the report channel carries, so the machine form can
+/// decode it back into the container's message and hint fields.
+pub fn file_error(
+  path: String,
+  err: simplifile.FileError,
+) -> #(String, String) {
+  case err {
     simplifile.Enoent -> #(
       "no such file: " <> path,
       "check the path and that the file exists, relative to the current working directory",
@@ -386,15 +395,27 @@ pub fn format_file_error(path: String, err: simplifile.FileError) -> String {
       "expected a file but found a directory: " <> path,
       "pass the path to a source file, not a directory",
     )
+    simplifile.Enotdir -> #(
+      "could not read " <> path <> ": " <> simplifile.describe_error(err),
+      "a part of this path is not a directory - check each part of the path",
+    )
     simplifile.Eacces -> #(
       "permission denied reading: " <> path,
       "check the file is readable by the current user",
+    )
+    simplifile.NotUtf8 -> #(
+      "could not read " <> path <> ": " <> simplifile.describe_error(err),
+      "the file is not valid UTF-8 text - save it as UTF-8 and try again",
     )
     _ -> #(
       "could not read " <> path <> ": " <> simplifile.describe_error(err),
       "check the path is correct and readable",
     )
   }
+}
+
+pub fn format_file_error(path: String, err: simplifile.FileError) -> String {
+  let #(description, hint) = file_error(path, err)
   "error: " <> description <> "\nhint: " <> hint
 }
 

@@ -51,15 +51,12 @@ run_entry() {
   local id="$1"
   case "$id" in
     C7b)
-      # SILENT: a bare unpinned package reference "succeeds" with nothing said.
+      # Was SILENT: a bare unpinned package reference "succeeded" with exit 0
+      # and nothing said. The program performed no effect of its own, so the
+      # rule for "the program produced nothing" reports it: a warning on the
+      # one channel and a non-zero exit, so a script can notice.
       out=$("$EYG" run "$F/C7b.eyg" 2>&1); code=$?
-      if [ "$code" != 0 ] || [ -n "$out" ]; then
-        printf 'FAIL C7b: expected exit 0 with no output, got exit %s\n' "$code"
-        printf '%s\n' "$out"
-        fails=$((fails + 1))
-      else
-        printf 'ok   C7b\n'
-      fi
+      expect C7b 1 'warning: the program produced nothing' "$code" "$out"
       ;;
     D5)
       out=$("$EYG" run "$F/D5.eyg" 2>&1); code=$?

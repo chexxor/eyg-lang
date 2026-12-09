@@ -1,0 +1,6 @@
+---
+version: 2.0.2
+title: program produced nothing
+---
+warning: the program produced nothing
+hint: the program performed no effect, so it had nothing to show - print a value with perform StandardOut, or perform another effect

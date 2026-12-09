@@ -6,8 +6,9 @@ exit 1
 stdout:
 (empty)
 stderr:
-error: Aborted with reason: "failed to read module from location: ./missing.eyg.json"
-hint: handle the abort effect or avoid performing it in this runtime
+error: the program could not load a module it depends on
+caused by: ./missing.eyg.json could not be read
+hint: check that the module exists and the import path is correct
 
 → in /corpus/D3.missing_import.eyg.json:1
  1 | {"0":".","i":"./missing.eyg.json"}

@@ -59,7 +59,9 @@ pub fn as_unit(value, is) {
   use fields <- try(as_record(value))
   case dict.size(fields) {
     0 -> Ok(is)
-    _ -> Error(break.MissingField("actually to many fields"))
+    // A record with fields is not a record missing one; it is a term of the
+    // wrong shape, so it says so and names the value.
+    _ -> Error(break.IncorrectTerm("an empty record", value))
   }
 }
 
@@ -67,7 +69,7 @@ pub fn field(key, inner, value) {
   use fields <- try(as_record(value))
   case dict.get(fields, key) {
     Ok(value) -> inner(value)
-    Error(Nil) -> Error(break.MissingField(key))
+    Error(Nil) -> Error(break.MissingField(key, value))
   }
 }
 

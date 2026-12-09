@@ -4,7 +4,7 @@ title: corpus C3 missing record field
 file: ./test/error_corpus_test.gleam
 test_name: corpus_c3_missing_record_field_test
 ---
-error: missing record field: nope
+error: record {} has no field: nope
 hint: check the record contains this field before selecting or overwriting it
 
 → in C3.eyg:1

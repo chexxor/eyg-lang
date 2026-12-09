@@ -63,6 +63,24 @@ pub fn block(source, scope, state) {
   |> loop(state, block.resume)
 }
 
+/// Evaluate a program and say whether it performed an effect of its own.
+///
+/// The third element is `True` when the program performed at least one effect
+/// through the computer harness - its own `perform`s - and `False` when it
+/// evaluated without performing any. The module resolution the tool does to
+/// run the program (fetching an import) does not count: a program that only
+/// names a package has still done nothing itself. `eyg run` uses this to
+/// report the program that produced nothing (corpus `C7`, `E3`, bottleneck
+/// `bn15`) instead of exiting 0 in silence.
+pub fn block_tracked(source, scope, state) {
+  produced_loop(
+    evaluation.await(block.execute(source, scope)),
+    state,
+    False,
+    block.resume,
+  )
+}
+
 /// Rebuild a failed reason back into full debug information
 pub fn try_await(
   result: system.Effect(#(Result(t, Resolution), State)),
@@ -91,10 +109,25 @@ pub fn loop(
   state: State,
   resume_interpreter: fn(Value, Env, Stack) -> Result(b, Debug),
 ) -> system.Effect(#(a, State)) {
+  use #(value, state, _) <- system.then(produced_loop(
+    return,
+    state,
+    False,
+    resume_interpreter,
+  ))
+  system.Done(#(value, state))
+}
+
+fn produced_loop(
+  return: evaluation.Evaluation(a, b, source.Location),
+  state: State,
+  produced: Bool,
+  resume_interpreter: fn(Value, Env, Stack) -> Result(b, Debug),
+) -> system.Effect(#(a, State, Bool)) {
   case return {
-    evaluation.Done(return) -> system.Done(#(return, state))
+    evaluation.Done(return) -> system.Done(#(return, state, produced))
     evaluation.Conclude(#(reason, meta, env, k), resume) -> {
-      use #(outcome, state) <- system.then(case reason {
+      use #(outcome, state, produced) <- system.then(case reason {
         break.UnhandledEffect(label, lift) ->
           case computer.cast(label, lift) {
             Ok(effect) -> {
@@ -105,11 +138,16 @@ pub fn loop(
                   resume,
                 ),
                 state,
+                True,
               )
             }
 
             Error(reason) ->
-              system.Done(#(resume(Error(#(reason, meta, env, k))), state))
+              system.Done(#(
+                resume(Error(#(reason, meta, env, k))),
+                state,
+                produced,
+              ))
           }
         break.UndefinedReference(reference) -> {
           use #(result, state) <- system.map(lookup(
@@ -124,21 +162,24 @@ pub fn loop(
                 resume,
               ),
               state,
+              produced,
             )
             Error(resolution) ->
               case resolution {
                 Failed(reason) -> #(
                   resume(Error(#(reason, meta, env, k))),
                   state,
+                  produced,
                 )
-                Inner(debug) -> #(resume(Error(debug)), state)
+                Inner(debug) -> #(resume(Error(debug)), state, produced)
               }
           }
         }
 
-        _ -> system.Done(#(resume(Error(#(reason, meta, env, k))), state))
+        _ ->
+          system.Done(#(resume(Error(#(reason, meta, env, k))), state, produced))
       })
-      loop(outcome, state, resume_interpreter)
+      produced_loop(outcome, state, produced, resume_interpreter)
     }
   }
 }
@@ -261,7 +302,7 @@ pub fn lookup_reference(
       // can't yet say *which* dep is missing, but we can keep the user
       // from chasing the wrong CID.
       abort(
-        "failed to load module #"
+        simple_debug.abort_fetch_prefix
         <> v1.to_string(cid)
         <> " (the module itself or one of its dependencies could not be fetched from "
         <> "$EYG_ORIGIN)",
@@ -313,7 +354,7 @@ pub fn lookup_pinned(
     cache.Available(resolved) -> lookup_reference(resolved, state)
     cache.Unknown ->
       system.Done(#(
-        Error(abort("module not found for package: @" <> release.package)),
+        Error(abort(simple_debug.abort_package_prefix <> release.package)),
         state,
       ))
     cache.Unavailable(Nil) ->
@@ -361,7 +402,7 @@ pub fn lookup_relative(
               system.Done(#(
                 Error(
                   Failed(abort(
-                    "failed to parse source from location: "
+                    simple_debug.abort_parse_prefix
                     <> location
                     <> " "
                     <> string.replace(reason, "\n", " "),
@@ -372,9 +413,7 @@ pub fn lookup_relative(
           }
         Error(_reason) ->
           system.Done(#(
-            Error(
-              Failed(abort("failed to read module from location: " <> location)),
-            ),
+            Error(Failed(abort(simple_debug.abort_read_prefix <> location))),
             state,
           ))
       }
@@ -443,7 +482,9 @@ pub fn diagnose(
   let focus = find_focus(frames, 0)
   diagnostic.Diagnostic(
     stage: diagnostic.Run,
+    severity: diagnostic.Error,
     message: simple_debug.describe(reason),
+    cause: simple_debug.cause(reason),
     hint: Some(simple_debug.hint(reason)),
     sites: list.index_map(frames, fn(frame, index) {
       frame_site(frame, focus == Some(index), cwd)

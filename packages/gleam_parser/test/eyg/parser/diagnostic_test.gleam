@@ -12,8 +12,10 @@ import gleam/string
 /// the parser does not know which file the bytes came from.
 fn parse_diagnostic() -> diagnostic.Diagnostic {
   diagnostic.Diagnostic(
+    severity: diagnostic.Error,
     stage: diagnostic.Parse,
     message: "unexpected `)` at position 9",
+    cause: None,
     hint: Some("view the syntax guide"),
     sites: [
       diagnostic.Site(
@@ -30,8 +32,10 @@ fn parse_diagnostic() -> diagnostic.Diagnostic {
 
 fn check_diagnostic() -> diagnostic.Diagnostic {
   diagnostic.Diagnostic(
+    severity: diagnostic.Error,
     stage: diagnostic.Check,
     message: "missing variable 'missing_thing'",
+    cause: None,
     hint: Some("check 'missing_thing' is defined"),
     sites: [
       diagnostic.Site(
@@ -69,8 +73,10 @@ pub fn frame_rows_summarise_without_an_excerpt_test() {
     )
   let run =
     diagnostic.Diagnostic(
+      severity: diagnostic.Error,
       stage: diagnostic.Run,
       message: "no cases matched for: 1",
+      cause: None,
       hint: Some(
         "add a matching case branch or an otherwise branch for this tag",
       ),
@@ -93,8 +99,10 @@ pub fn frame_rows_summarise_without_an_excerpt_test() {
 pub fn unmapped_primary_says_so_test() {
   let unmapped =
     diagnostic.Diagnostic(
+      severity: diagnostic.Error,
       stage: diagnostic.Run,
       message: "unhandled effect Log(\"x\")",
+      cause: None,
       hint: Some(
         "handle this effect or run the program in a runtime that supports it",
       ),
@@ -116,8 +124,10 @@ pub fn unmapped_primary_says_so_test() {
 pub fn no_position_prints_nothing_test() {
   let nowhere =
     diagnostic.Diagnostic(
+      severity: diagnostic.Error,
       stage: diagnostic.Check,
       message: "code incomplete",
+      cause: None,
       hint: None,
       sites: [
         diagnostic.Site(
@@ -139,8 +149,10 @@ pub fn empty_span_on_a_site_draws_no_excerpt_test() {
   // excerpt rather than a caret at the start of line 1.
   let at_end =
     diagnostic.Diagnostic(
+      severity: diagnostic.Error,
       stage: diagnostic.Parse,
       message: "unclosed list — expected `]` to close the `[` opened at position 0",
+      cause: None,
       hint: Some("every `[` must be closed with a `]`"),
       sites: [
         diagnostic.Site(
@@ -160,8 +172,10 @@ pub fn empty_span_on_a_site_draws_no_excerpt_test() {
 pub fn zero_width_span_draws_one_caret_test() {
   let missing =
     diagnostic.Diagnostic(
+      severity: diagnostic.Error,
       stage: diagnostic.Parse,
       message: "expected `=` after let binding name at position 6",
+      cause: None,
       hint: Some("let bindings use the form `let name = expression`"),
       sites: [
         diagnostic.Site(
@@ -199,14 +213,46 @@ pub fn primary_is_marked_not_first_test() {
     )
   let trace =
     diagnostic.Diagnostic(
+      severity: diagnostic.Error,
       stage: diagnostic.Run,
       message: "Aborted with reason: \"bad arg\"",
+      cause: None,
       hint: None,
       sites: [published, user],
     )
   assert diagnostic.primary(trace) == Some(user)
   assert diagnostic.render([trace])
     == "error: Aborted with reason: \"bad arg\"\n\n  in #bafy (42)\n→ in main.eyg:1 (42)\n 1 | lib(42)\n     ^^^^^^^"
+}
+
+/// A cause layer: the `caused by:` row sits between the message and the hint,
+/// so the report says what stopped and what broke under it before what to do.
+pub fn a_cause_sits_between_message_and_hint_test() {
+  let with_cause =
+    diagnostic.Diagnostic(
+      ..check_diagnostic(),
+      cause: Some("./missing.eyg could not be read"),
+    )
+  assert diagnostic.render([with_cause])
+    == "error: missing variable 'missing_thing'\ncaused by: ./missing.eyg could not be read\nhint: check 'missing_thing' is defined\n\n→ in main.eyg:1\n 1 | missing_thing\n     ^^^^^^^^^^^^^"
+}
+
+/// The cause travels in the machine form too: a nullable field beside the
+/// message, null when there is no deeper cause, never absent.
+pub fn machine_form_carries_the_cause_test() {
+  let with_cause =
+    diagnostic.Diagnostic(
+      ..check_diagnostic(),
+      cause: Some("the module could not be read"),
+    )
+  assert string.contains(
+    json.to_string(diagnostic.to_json([with_cause])),
+    "\"cause\":\"the module could not be read\"",
+  )
+  assert string.contains(
+    json.to_string(diagnostic.to_json([check_diagnostic()])),
+    "\"cause\":null",
+  )
 }
 
 pub fn a_batch_joins_with_a_blank_line_test() {
@@ -224,7 +270,7 @@ pub fn a_batch_joins_with_a_blank_line_test() {
 /// reader sees and the fields a tool reads cannot drift apart.
 pub fn machine_form_of_the_same_diagnostic_test() {
   json.to_string(diagnostic.to_json([check_diagnostic()]))
-  == "[{\"stage\":\"check\",\"message\":\"missing variable 'missing_thing'\",\"hint\":\"check 'missing_thing' is defined\",\"sites\":[{\"role\":\"primary\",\"label\":\"main.eyg\",\"span\":[0,13],\"mapping\":\"text\",\"detail\":null,\"line\":1,\"column\":1}]}]"
+  == "[{\"stage\":\"check\",\"message\":\"missing variable 'missing_thing'\",\"cause\":null,\"hint\":\"check 'missing_thing' is defined\",\"sites\":[{\"role\":\"primary\",\"label\":\"main.eyg\",\"span\":[0,13],\"mapping\":\"text\",\"detail\":null,\"line\":1,\"column\":1}]}]"
 }
 
 pub fn machine_form_without_hint_is_null_test() {
@@ -250,13 +296,15 @@ pub fn machine_form_gives_bytes_and_characters_test() {
     )
   let at =
     diagnostic.Diagnostic(
+      severity: diagnostic.Error,
       stage: diagnostic.Check,
       message: "missing variable 'x'",
+      cause: None,
       hint: None,
       sites: [site],
     )
   json.to_string(diagnostic.to_json([at]))
-  == "[{\"stage\":\"check\",\"message\":\"missing variable 'x'\",\"hint\":null,\"sites\":[{\"role\":\"primary\",\"label\":\"main.eyg\",\"span\":[9,10],\"mapping\":\"text\",\"detail\":null,\"line\":1,\"column\":5}]}]"
+  == "[{\"stage\":\"check\",\"message\":\"missing variable 'x'\",\"cause\":null,\"hint\":null,\"sites\":[{\"role\":\"primary\",\"label\":\"main.eyg\",\"span\":[9,10],\"mapping\":\"text\",\"detail\":null,\"line\":1,\"column\":5}]}]"
 }
 
 /// A site whose module the tool cannot show: the position is real, the text is
@@ -264,8 +312,10 @@ pub fn machine_form_gives_bytes_and_characters_test() {
 pub fn machine_form_of_an_unmapped_site_test() {
   let unmapped =
     diagnostic.Diagnostic(
+      severity: diagnostic.Error,
       stage: diagnostic.Run,
       message: "unhandled effect Log(\"x\")",
+      cause: None,
       hint: None,
       sites: [
         diagnostic.Site(
@@ -287,7 +337,7 @@ pub fn machine_form_of_an_unmapped_site_test() {
 /// rather than as a different kind of message.
 pub fn machine_form_of_a_host_failure_test() {
   json.to_string(diagnostic.to_json([diagnostic.host("could not read a.eyg")]))
-  == "[{\"stage\":\"host\",\"message\":\"could not read a.eyg\",\"hint\":null,\"sites\":[]}]"
+  == "[{\"stage\":\"host\",\"message\":\"could not read a.eyg\",\"cause\":null,\"hint\":null,\"sites\":[]}]"
 }
 
 /// Whoever read the text names the file; the frame rows keep their own labels.
@@ -295,8 +345,10 @@ pub fn with_label_names_the_primary_site_test() {
   let labelled =
     diagnostic.with_label(
       diagnostic.Diagnostic(
+        severity: diagnostic.Error,
         stage: diagnostic.Parse,
         message: "unexpected end of input",
+        cause: None,
         hint: None,
         sites: [
           diagnostic.Site(

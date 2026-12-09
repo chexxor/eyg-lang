@@ -4,7 +4,7 @@ title: runtime: multi-line span
 file: ./test/execute_test.gleam
 test_name: multi_line_span_test
 ---
-error: missing record field: b
+error: record {a: 1} has no field: b
 hint: check the record contains this field before selecting or overwriting it
 
 → in <inline>:1

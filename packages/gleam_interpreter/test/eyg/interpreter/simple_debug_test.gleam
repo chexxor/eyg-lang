@@ -1,4 +1,5 @@
 import birdie
+import eyg/interpreter/break
 import eyg/interpreter/simple_debug
 import eyg/interpreter/state
 import eyg/interpreter/value as v
@@ -6,6 +7,7 @@ import eyg/ir/tree as ir
 import gleam/dict
 import gleam/int
 import gleam/list
+import gleam/option.{None, Some}
 
 fn record(fields: List(#(String, v.Value(m, ctx)))) -> v.Value(m, ctx) {
   v.Record(dict.from_list(fields))
@@ -208,4 +210,92 @@ pub fn deep_values_elide_at_the_cap_test() {
       fn(acc, _item) { v.LinkedList([v.Integer(1), acc]) },
     )
   snapshot(deep, 80, "deep values elide at the cap")
+}
+
+// The abort channel's cause layer: a loader failure is translated into the
+// author's vocabulary, with a `caused by` cause and a hint matched to it. An
+// abort the author performed matches none of the loader's prefixes and is
+// quoted as written, with no cause.
+
+fn abort(text: String) -> break.Reason(Nil, Nil) {
+  break.UnhandledEffect("Abort", v.String(text))
+}
+
+pub fn loader_read_abort_is_translated_test() {
+  let reason = abort(simple_debug.abort_read_prefix <> "./missing.eyg")
+  assert simple_debug.describe(reason)
+    == "the program could not load a module it depends on"
+  assert simple_debug.cause(reason) == Some("./missing.eyg could not be read")
+  assert simple_debug.hint(reason)
+    == "check that the module exists and the import path is correct"
+}
+
+pub fn loader_parse_abort_is_translated_test() {
+  let reason =
+    abort(
+      simple_debug.abort_parse_prefix
+      <> "./bad.eyg"
+      <> " "
+      <> "unexpected `)` at position 9",
+    )
+  assert simple_debug.describe(reason)
+    == "the program could not load a module it depends on"
+  assert simple_debug.cause(reason) == Some("./bad.eyg could not be parsed")
+  assert simple_debug.hint(reason)
+    == "check the syntax of the module the program imports"
+}
+
+pub fn loader_package_abort_is_translated_test() {
+  let reason = abort(simple_debug.abort_package_prefix <> "some_package")
+  assert simple_debug.describe(reason)
+    == "the program could not load a package module it depends on"
+  assert simple_debug.cause(reason)
+    == Some("no module is published for @some_package")
+  assert simple_debug.hint(reason)
+    == "check the package name and that it publishes a module"
+}
+
+pub fn loader_fetch_abort_is_translated_test() {
+  let reason =
+    abort(
+      simple_debug.abort_fetch_prefix
+      <> "bafyabc"
+      <> " (the module itself or one of its dependencies could not be fetched from $EYG_ORIGIN)",
+    )
+  assert simple_debug.describe(reason)
+    == "the program could not load a module it depends on"
+  assert simple_debug.cause(reason)
+    == Some(
+      "the module #bafyabc or one of its dependencies could not be fetched",
+    )
+  assert simple_debug.hint(reason)
+    == "check that the module is published and can be reached"
+}
+
+pub fn author_abort_is_quoted_without_a_cause_test() {
+  let reason = abort("boom")
+  assert simple_debug.describe(reason) == "Aborted with reason: \"boom\""
+  assert simple_debug.cause(reason) == None
+  assert simple_debug.hint(reason)
+    == "handle the abort effect or avoid performing it in this runtime"
+}
+
+// Causal focus: the report names the record that broke, not only the field
+// that is missing, so the reader can see what the record holds.
+
+pub fn missing_field_names_the_record_it_came_from_test() {
+  let reason = break.MissingField("age", record([#("name", v.String("x"))]))
+  assert simple_debug.describe(reason)
+    == "record {name: \"x\"} has no field: age"
+}
+
+pub fn missing_field_names_an_empty_record_test() {
+  let reason = break.MissingField("nope", record([]))
+  assert simple_debug.describe(reason) == "record {} has no field: nope"
+}
+
+pub fn incorrect_term_names_the_value_that_broke_test() {
+  let reason = break.IncorrectTerm("Integer", v.String("x"))
+  assert simple_debug.describe(reason)
+    == "unexpected term, expected: Integer got: \"x\""
 }
