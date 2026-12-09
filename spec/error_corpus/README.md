@@ -44,8 +44,8 @@ through the file that imports it (`A11/main.eyg`, `C6/caller.eyg`), not on its o
 | C4 | `run fixtures/C4.eyg` | 1 | clear | snapshot (loam, CLI) |
 | C5 | `run fixtures/C5.eyg` | 1 | clear | snapshot (loam, CLI) |
 | C6 | `run fixtures/C6/caller.eyg` | 1 | clear | snapshot (CLI) |
-| C7a | `run fixtures/C7a.eyg` | 0 | **silent** | snapshot (loam, CLI) |
-| C7b | `run fixtures/C7b.eyg` | 0 | **silent** | `reproduce.sh` |
+| C7a | `run fixtures/C7a.eyg` | 1 | clear, was **silent** | snapshot (loam, CLI) |
+| C7b | `run fixtures/C7b.eyg` | 1 | clear, was **silent** | `reproduce.sh` |
 | D1 | `run fixtures/D1.bad_effect.eyg.json` | 1 | unlocatable | snapshot (CLI) |
 | D2 | `run fixtures/D2.bad_builtin_arg.eyg.json` | 1 | unlocatable + dump | snapshot (CLI) |
 | D3 | `run fixtures/D3.missing_import.eyg.json` | 1 | misleading + unlocatable | snapshot (CLI) |
@@ -53,7 +53,7 @@ through the file that imports it (`A11/main.eyg`, `C6/caller.eyg`), not on its o
 | D5 | `run fixtures/D5.eyg` | 1 | clear | `reproduce.sh` |
 | E1 | `compile fixtures/E1.eyg` | 1 | clear | snapshot (CLI) |
 | E2 | `compile fixtures/E2.eyg` | 1 | clear | snapshot (CLI) |
-| E3 | `compile fixtures/E3.eyg` then `bun` the output | 0 | **silent** | `reproduce.sh` |
+| E3 | `compile fixtures/E3.eyg` then `bun` the output | 0 | clear, was **silent** | `reproduce.sh` |
 | G1 | `eval fixtures/G1.multiline_multibyte.eyg` | 1 | bn6 geometry | snapshot (loam, CLI) |
 | G2 | `eval fixtures/G2.four_byte_multibyte.eyg` | 1 | bn6 geometry | snapshot (loam, CLI) |
 | G3 | `eval fixtures/G3.heavy_multibyte.eyg` | 1 | bn6 geometry | snapshot (loam, CLI) |

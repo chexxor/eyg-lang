@@ -60,7 +60,9 @@ pub fn from_reason(
   let #(description, hint, span) = debug.report(reason)
   diagnostic.Diagnostic(
     stage: diagnostic.Parse,
+    severity: diagnostic.Error,
     message: description,
+    cause: None,
     hint: Some(hint),
     sites: [
       diagnostic.Site(

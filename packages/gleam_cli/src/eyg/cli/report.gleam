@@ -12,6 +12,8 @@
 
 import eyg/parser/diagnostic
 import gleam/json
+import gleam/option.{type Option, None, Some}
+import gleam/string
 import loam/system
 
 /// How the channel encodes a failure.
@@ -28,10 +30,12 @@ pub type Failure {
   /// names a position the reader can go to.
   Diagnostics(List(diagnostic.Diagnostic))
   /// Words from a boundary that has no position to name: reading a file, a hub
-  /// call. That text already carries the boundary's own `error:` and `hint:`
-  /// rows, so it is written as it stands rather than through the renderer,
-  /// which would decorate it twice. Routing the platform pair through the
-  /// container itself is the cause-layer item in the gap analysis.
+  /// call. The platform pair renders its failure in the text encoding the
+  /// container produces - an `error:` row and a `hint:` row - so text mode
+  /// writes it as it stands rather than through the renderer, which would
+  /// decorate it twice, and machine mode decodes it back into the container's
+  /// own `message` and `hint` fields. Words that are not in that shape stay
+  /// one message with no hint.
   Words(String)
 }
 
@@ -59,11 +63,36 @@ pub fn write(
     Diagnostics(diagnostics), Json ->
       json.to_string(diagnostic.to_json(diagnostics)) <> "\n"
     Words(reason), Text -> reason <> "\n"
-    Words(reason), Json ->
-      json.to_string(diagnostic.to_json([diagnostic.host(reason)])) <> "\n"
+    Words(reason), Json -> {
+      let #(message, hint) = split_host_words(reason)
+      let host = case hint {
+        Some(hint) -> diagnostic.host_hinted(message, hint)
+        None -> diagnostic.host(message)
+      }
+      json.to_string(diagnostic.to_json([host])) <> "\n"
+    }
   }
   system.write_stderr(text)
   |> system.then(then)
+}
+
+/// The boundary's words, decoded back into the container's own fields.
+///
+/// The platform pair (`loam/system.file_error`) renders its failure in the
+/// shape the container's text encoding produces - an `error:` row and a
+/// `hint:` row - so the machine form can decode it: the message without the
+/// decoration, the hint in a field of its own. Words that are not in that
+/// shape stay one message with no hint, which is what a boundary with only
+/// words always was.
+fn split_host_words(reason: String) -> #(String, Option(String)) {
+  case reason {
+    "error: " <> rest ->
+      case string.split(rest, "\nhint: ") {
+        [message, hint] -> #(message, Some(hint))
+        _ -> #(reason, None)
+      }
+    _ -> #(reason, None)
+  }
 }
 
 /// A parse failure is a diagnostic, so it goes on the channel and the command

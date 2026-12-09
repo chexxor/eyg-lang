@@ -55,7 +55,7 @@ fn pop(raw, start) {
     <<"#", rest:bits>> -> done(t.Hash, 1, rest)
     <<"@", rest:bits>> -> done(t.At, 1, rest)
 
-    <<"\"", rest:bits>> -> string(<<>>, 1, rest, done)
+    <<"\"", rest:bits>> -> string(<<>>, 1, rest, start)
 
     <<"1", rest:bits>> -> integer(<<"1">>, rest, done)
     <<"2", rest:bits>> -> integer(<<"2">>, rest, done)
@@ -178,44 +178,53 @@ fn whitespace(buffer, rest, done) {
   }
 }
 
-fn string(buffer, length, rest, done) {
+fn string(buffer, length, rest, start) {
+  let done = done(at: start)
   case rest {
     <<"\"", rest:bits>> -> done(t.String(to_string(buffer)), length + 1, rest)
     <<"\\", rest:bits>> ->
       case rest {
         <<"\"", rest:bits>> ->
-          string(bit_array.append(buffer, <<"\"">>), length + 2, rest, done)
+          string(bit_array.append(buffer, <<"\"">>), length + 2, rest, start)
         <<"\\", rest:bits>> ->
-          string(bit_array.append(buffer, <<"\\">>), length + 2, rest, done)
+          string(bit_array.append(buffer, <<"\\">>), length + 2, rest, start)
         <<"t", rest:bits>> ->
-          string(bit_array.append(buffer, <<"\t">>), length + 2, rest, done)
+          string(bit_array.append(buffer, <<"\t">>), length + 2, rest, start)
         <<"r", rest:bits>> ->
-          string(bit_array.append(buffer, <<"\r">>), length + 2, rest, done)
+          string(bit_array.append(buffer, <<"\r">>), length + 2, rest, start)
         <<"n", rest:bits>> ->
-          string(bit_array.append(buffer, <<"\n">>), length + 2, rest, done)
+          string(bit_array.append(buffer, <<"\n">>), length + 2, rest, start)
         <<>> ->
           done(
             t.UnterminatedString(to_string(bit_array.append(buffer, <<"\\">>))),
             length + 1,
             <<>>,
           )
-        _ ->
-          done(
-            t.InvalidEscape(
-              to_string(bit_array.append(
-                bit_array.append(buffer, <<"\\">>),
-                rest,
-              )),
+        _ -> {
+          // An invalid escape is reported where it is written - at the
+          // backslash and the character after it - not at the start of the
+          // string that holds it: the report must not lag the cause. The
+          // payload is the escape as written, so the reason names the exact
+          // character the grammar refused.
+          let escaped = to_string(rest)
+          let #(char, _) =
+            string.pop_grapheme(escaped) |> result.unwrap(#(escaped, ""))
+          let char_size = bit_array.byte_size(<<char:utf8>>)
+          let at = start + length
+          Ok(
+            #(
+              #(t.InvalidEscape("\\" <> char), #(at, at + 1 + char_size)),
+              at + 1 + char_size,
+              <<>>,
             ),
-            length,
-            <<>>,
           )
+        }
       }
     <<>> -> done(t.UnterminatedString(to_string(buffer)), length, <<>>)
     _ -> {
       let next_byte = bytes_take_first(rest)
       let rest = bytes_drop_first(rest)
-      string(bit_array.append(buffer, next_byte), length + 1, rest, done)
+      string(bit_array.append(buffer, next_byte), length + 1, rest, start)
     }
   }
 }

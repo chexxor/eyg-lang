@@ -64,9 +64,9 @@ hint: program must end with valid expression
 ```
 
 The same list, as data, is `--format json` on standard error: one object per diagnostic with `stage`,
-`message`, `hint`, and `sites` - each site with `role` (`primary` or `frame`), `label`, byte `span`,
-`mapping`, `detail`, and 1-based `line`/`column`. [The command line guide](cli.md) has the field
-table and how to read it from a program.
+`severity`, `message`, `cause`, `hint`, and `sites` - each site with `role` (`primary` or `frame`),
+`label`, byte `span`, `mapping`, `detail`, and 1-based `line`/`column`. [The command line guide](cli.md)
+has the field table and how to read it from a program.
 
 The `stage` says which part of the pipeline spoke, and with it the vocabulary below:
 
@@ -267,13 +267,14 @@ error: unterminated string literal at position 0
 hint: close the string with a double-quote `"`
 ```
 
-**`InvalidEscapeSequence`** - a `\` inside a string that is not one of `\n \t \r \" \\`.
+**`InvalidEscapeSequence`** - a `\` inside a string that is not one of `\n \t \r \" \\`. The caret
+is at the escape itself, not at the string that holds it.
 
 ```sh
 eyg eval -c '"a\q"'
 ```
 ```text
-error: invalid escape sequence `\\` in string at position 0
+error: invalid escape sequence `\q` in string at position 2
 hint: valid escapes are \n (newline), \t (tab), \r (carriage return), \" (quote), \\ (backslash)
 ```
 
@@ -587,7 +588,8 @@ hint: handle this effect or run the program in a runtime that supports it
 ```
 
 **`IncorrectTerm`** - a value of the wrong shape for an operation (`unexpected term, expected: <t>
-got: <value>`).
+got: <value>`). The value the operation received is named, so the report points at the term that
+broke:
 
 ```sh
 eyg run -c 'let ok = "x" !int_add(ok, 1)'
@@ -597,14 +599,33 @@ error: unexpected term, expected: Integer got: "x"
 hint: check the value passed to this operation has the expected shape
 ```
 
+An effect that takes no argument receives a record as `an empty record`:
+
+```sh
+eyg run -c 'perform Now({a: 1})'
+```
+```text
+error: unexpected term, expected: an empty record got: {a: 1}
+hint: check the value passed to this operation has the expected shape
+```
+
 **`MissingField`** - selecting or overwriting a record field that is not there
-(`missing record field: <label>`).
+(`record <value> has no field: <label>`). The report names the record that broke, not only the
+missing field, so you can see what the record actually holds:
 
 ```sh
 eyg run -c '{}.nope'
 ```
 ```text
-error: missing record field: nope
+error: record {} has no field: nope
+hint: check the record contains this field before selecting or overwriting it
+```
+
+```sh
+eyg run -c 'let r = {name: "x"}  r.age'
+```
+```text
+error: record {name: "x"} has no field: age
 hint: check the record contains this field before selecting or overwriting it
 ```
 
@@ -619,14 +640,45 @@ error: integer out of range
 hint: on the JavaScript target integers must be within the safe range (-(2^53-1) to 2^53-1)
 ```
 
+## When a program produced nothing
+
+`eyg run` exits non-zero even when the program did not crash: a program that ran to completion
+without performing one effect of its own had nothing to show, and a silent success is indistinguishable
+from a program that was compiled down to nothing. The report is a `warning`, not an `error` - the
+program did not fail - but the exit code is non-zero, so a script can notice.
+
+```sh
+eyg run -c '!int_add(1)(2)'
+```
+```text
+warning: the program produced nothing
+hint: the program performed no effect, so it had nothing to show - print a value with perform StandardOut, or perform another effect
+```
+
+The same report as data:
+
+```sh
+eyg run --format json -c '!int_add(1)(2)'
+```
+```text
+[{"stage":"run","severity":"warning","message":"the program produced nothing","cause":null,"hint":"the program performed no effect, so it had nothing to show - print a value with perform StandardOut, or perform another effect","sites":[]}]
+```
+
+The rule is about the program's own effects, not about what reached standard output: a program that
+performed an effect - even one that writes nothing - exits 0 as before. Module resolution is not the
+program's own effect either: a program that only names a package has still done nothing itself.
+
 ## Host failures and aborts
 
 Two families live outside the pipeline: failures of the boundary the tool runs on, and the runtime's
 abort channel.
 
 **Host failures** are words from a boundary with no position to name - reading a file, a hub call.
-They carry the boundary's own `error:` and `hint:` rows, with no caret. In the machine form they are
-one `host` stage diagnostic with `sites: []`, so a tool reads one kind of thing:
+They carry the boundary's own `error:` and `hint:` rows, with no caret. The hint is chosen per cause:
+a file that exists but is not valid UTF-8 is told to save it as UTF-8, not to check the path. In the
+machine form they are one `host` stage diagnostic with `sites: []`, and the boundary's words are
+decoded back into the container's own fields - the message without its `error:` decoration, the hint
+in a field of its own - so a tool reads one kind of thing:
 
 ```sh
 eyg run /nonexistent-file.eyg
@@ -640,11 +692,11 @@ hint: check the path and that the file exists, relative to the current working d
 eyg check --format json /nonexistent-file.eyg
 ```
 ```text
-[{"stage":"host","message":"error: no such file: /nonexistent-file.eyg\nhint: check the path and that the file exists, relative to the current working directory","hint":null,"sites":[]}]
+[{"stage":"host","severity":"error","message":"no such file: /nonexistent-file.eyg","cause":null,"hint":"check the path and that the file exists, relative to the current working directory","sites":[]}]
 ```
 
-**Aborts** are how the runtime stops for something only the host can answer - and how the CLI
-currently reports a module it could not fetch. `perform Abort("boom")` says the reason verbatim:
+**Aborts** are how the runtime stops for something only the host can answer. `perform Abort("boom")`
+says the reason verbatim:
 
 ```sh
 eyg run -c 'perform Abort("boom")'
@@ -654,16 +706,21 @@ error: Aborted with reason: "boom"
 hint: handle the abort effect or avoid performing it in this runtime
 ```
 
-A missing import reaches the same channel, and its reason is the loader's own words rather than a
-sentence written for the reader:
+When the runtime aborts for a failure of its own - a module the program imports could not be
+loaded - the report translates the loader's words into the author's vocabulary and sets them under
+a `caused by:` layer. A missing import reaches the same channel:
 
 ```sh
 eyg run -c 'import "./missing.eyg"'
 ```
 ```text
-error: Aborted with reason: "failed to read module from location: ./missing.eyg"
-hint: handle the abort effect or avoid performing it in this runtime
+error: the program could not load a module it depends on
+caused by: ./missing.eyg could not be read
+hint: check that the module exists and the import path is correct
 ```
 
-Both exit `1`. The second is a known rough edge: the cause layer that would say `caused by:` in
-author vocabulary is open work, recorded in the [corpus notes](../notes/error-message-corpus.md).
+Both exit `1`. The `caused by:` row is the cause layer: the message says what stopped in the
+vocabulary the author wrote the program in, and the cause says what broke under it. An abort the
+author performed themselves has no deeper cause, so it carries no `caused by:` row - the reason is
+quoted as written. In the machine form the cause is a `cause` field beside `message`, null when
+there is none.

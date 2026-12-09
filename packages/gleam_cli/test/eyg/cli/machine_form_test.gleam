@@ -340,8 +340,10 @@ pub fn a_compile_failure_names_the_construct_and_its_stage_test() {
 pub fn a_site_without_text_claims_no_line_test() {
   let failure =
     diagnostic.Diagnostic(
+      severity: diagnostic.Error,
       stage: diagnostic.Run,
       message: "missing variable 'x'",
+      cause: None,
       hint: None,
       sites: [
         diagnostic.Site(

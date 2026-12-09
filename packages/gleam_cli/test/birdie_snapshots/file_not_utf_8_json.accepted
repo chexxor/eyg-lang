@@ -1,0 +1,6 @@
+---
+version: 2.0.2
+title: file not utf-8 json
+---
+[{"stage":"host","severity":"error","message":"could not read /project/badutf.eyg: File not UTF-8 encoded","cause":null,"hint":"the file is not valid UTF-8 text - save it as UTF-8 and try again","sites":[]}]
+

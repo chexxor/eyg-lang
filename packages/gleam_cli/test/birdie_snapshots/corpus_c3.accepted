@@ -6,7 +6,7 @@ exit 1
 stdout:
 (empty)
 stderr:
-error: missing record field: nope
+error: record {} has no field: nope
 hint: check the record contains this field before selecting or overwriting it
 
 → in /corpus/C3.eyg:1

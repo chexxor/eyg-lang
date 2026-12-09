@@ -7,10 +7,10 @@
 //// `render` is the only place that turns it back into text, so the excerpt,
 //// the caret and the frame rows are spelled one way for every stage.
 ////
-//// A container is: what to say (`message`), what to do about it (`hint`,
-//// absent when there is no action), where it happened (`sites`, each with the
-//// text its span indexes and the state of the mapping from span to text), and
-//// which stage spoke (`stage`).
+//// A container is: what to say (`message`), how serious it is (`severity`),
+//// what to do about it (`hint`, absent when there is no action), where it
+//// happened (`sites`, each with the text its span indexes and the state of the
+//// mapping from span to text), and which stage spoke (`stage`).
 
 import eyg/parser/location.{type Span}
 import gleam/int
@@ -30,6 +30,19 @@ pub type Stage {
   Run
   /// A failure of the host the tool runs on: reading a file, a network error.
   Host
+}
+
+/// How serious the report is. `Warning` does not mean the command crashed or
+/// produced a wrong result: `eyg run` of a program that performed no effect at
+/// all exits non-zero so a script can notice, and the report says what
+/// happened without crying error (corpus `C7`, `E3`, bottleneck `bn15`). The
+/// severity is an addition to the one-report shape of ADR-007; the encoding is
+/// a CLI contract, not a wire format, so the field is additive.
+pub type Severity {
+  /// Something went wrong: the command could not do what the reader asked.
+  Error
+  /// The command completed, but the result deserves the reader's attention.
+  Warning
 }
 
 /// The state of the mapping from a site's span to source text the reader can
@@ -72,7 +85,14 @@ pub type Site {
 pub type Diagnostic {
   Diagnostic(
     stage: Stage,
+    severity: Severity,
     message: String,
+    /// The underlying cause, in the author's vocabulary, when the message is
+    /// the surface of a deeper failure: the runtime aborts a dependency that
+    /// could not load, and the report says what the author wrote stopped and
+    /// what actually broke under it. `None` when the message is the whole
+    /// story. Rendered as a `caused by:` row between the message and the hint.
+    cause: Option(String),
     hint: Option(String),
     /// Display order, innermost first. The `Primary` site is marked, not put
     /// first, because a failure inside a published module still has to show
@@ -93,7 +113,9 @@ pub fn render(diagnostics: List(Diagnostic)) -> String {
 pub fn primary(diagnostic: Diagnostic) -> Option(Site) {
   case list.find(diagnostic.sites, fn(site) { site.role == Primary }) {
     Ok(site) -> Some(site)
-    Error(_) -> None
+    // A wildcard, not `Error(_)`: the `Severity` constructors this module
+    // defines shadow `Result`'s in pattern position.
+    _ -> None
   }
 }
 
@@ -117,14 +139,36 @@ pub fn with_label(diagnostic: Diagnostic, label: String) -> Diagnostic {
 /// A failure of the host the tool runs on, in the same shape: words, and no
 /// position to name.
 pub fn host(message: String) -> Diagnostic {
-  Diagnostic(stage: Host, message: message, hint: None, sites: [])
+  Diagnostic(
+    stage: Host,
+    severity: Error,
+    message: message,
+    cause: None,
+    hint: None,
+    sites: [],
+  )
+}
+
+/// A host failure with a hint the boundary matched to its cause - a file that
+/// is not valid UTF-8 does not get told to check the path. The hint is a field
+/// of its own, so the machine form carries it apart from the message.
+pub fn host_hinted(message: String, hint: String) -> Diagnostic {
+  Diagnostic(
+    stage: Host,
+    severity: Error,
+    message: message,
+    cause: None,
+    hint: Some(hint),
+    sites: [],
+  )
 }
 
 /// The machine form of the same list: a JSON array, one object per diagnostic,
 /// the stages in the order they spoke.
 ///
 /// ```json
-/// [{"stage": "check", "message": "missing variable 'x'", "hint": null,
+/// [{"stage": "check", "severity": "error", "message": "missing variable 'x'",
+///   "cause": null, "hint": null,
 ///   "sites": [{"role": "primary", "label": "main.eyg", "span": [0, 11],
 ///             "mapping": "text", "detail": null, "line": 1, "column": 1}]}]
 /// ```
@@ -141,7 +185,9 @@ pub fn to_json(diagnostics: List(Diagnostic)) -> json.Json {
 fn diagnostic_json(diagnostic: Diagnostic) -> json.Json {
   json.object([
     #("stage", stage_json(diagnostic.stage)),
+    #("severity", severity_json(diagnostic.severity)),
     #("message", json.string(diagnostic.message)),
+    #("cause", json.nullable(diagnostic.cause, json.string)),
     #("hint", json.nullable(diagnostic.hint, json.string)),
     #("sites", json.array(diagnostic.sites, site_json)),
   ])
@@ -180,6 +226,13 @@ fn stage_json(stage: Stage) -> json.Json {
   })
 }
 
+fn severity_json(severity: Severity) -> json.Json {
+  json.string(case severity {
+    Error -> "error"
+    Warning -> "warning"
+  })
+}
+
 fn mapping_json(mapping: Mapping) -> json.Json {
   json.string(case mapping {
     Text -> "text"
@@ -189,13 +242,36 @@ fn mapping_json(mapping: Mapping) -> json.Json {
 }
 
 fn render_diagnostic(diagnostic: Diagnostic) -> String {
-  let head = case diagnostic.hint {
-    Some(hint) -> ["error: " <> diagnostic.message, "hint: " <> hint]
-    None -> ["error: " <> diagnostic.message]
-  }
+  let head =
+    list.flatten([
+      [severity_prefix(diagnostic.severity) <> diagnostic.message],
+      caused_by(diagnostic.cause),
+      hinted(diagnostic.hint),
+    ])
   case list.flat_map(diagnostic.sites, site_lines) {
     [] -> string.join(head, "\n")
     lines -> string.join(list.append(head, ["", ..lines]), "\n")
+  }
+}
+
+fn severity_prefix(severity: Severity) -> String {
+  case severity {
+    Error -> "error: "
+    Warning -> "warning: "
+  }
+}
+
+fn caused_by(cause: Option(String)) -> List(String) {
+  case cause {
+    Some(cause) -> ["caused by: " <> cause]
+    None -> []
+  }
+}
+
+fn hinted(hint: Option(String)) -> List(String) {
+  case hint {
+    Some(hint) -> ["hint: " <> hint]
+    None -> []
   }
 }
 

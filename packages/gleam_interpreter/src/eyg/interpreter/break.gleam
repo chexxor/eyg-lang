@@ -10,7 +10,9 @@ pub type Reason(m, c) {
   NoMatch(term: v.Value(m, c))
   UnhandledEffect(label: String, value: v.Value(m, c))
   IncorrectTerm(expected: String, got: v.Value(m, c))
-  MissingField(label: String)
+  /// The record a field was selected from or overwritten into, so the report
+  /// can name the value that broke and not only the field that is missing.
+  MissingField(label: String, record: v.Value(m, c))
   // The expression is unrepresentable on the runtime.
   // For example an integer outside the safe-integer range on JavaScript.
   // This halts the run with a resumable state.

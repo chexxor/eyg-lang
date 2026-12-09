@@ -152,9 +152,30 @@ pub fn unterminated_string_test() {
 }
 
 pub fn invalid_escape_test() {
+  // The escape is reported where it is written: the payload is the escape as
+  // written and the span covers the backslash and the character after it,
+  // not the start of the string that holds it.
   "\"\\q\""
   |> lexer.lex
-  |> should.equal([#(t.InvalidEscape("\\q\""), #(0, 1))])
+  |> should.equal([#(t.InvalidEscape("\\q"), #(1, 3))])
+}
+
+pub fn invalid_escape_after_content_test() {
+  // The same rule when the escape is not the first thing in the string: the
+  // span still starts at the backslash.
+  "\"ab\\q\""
+  |> lexer.lex
+  |> should.equal([#(t.InvalidEscape("\\q"), #(3, 5))])
+}
+
+pub fn invalid_escape_multibyte_character_test() {
+  // An invalid character of several bytes is covered whole: the input is a
+  // string holding a backslash and `é` (two bytes), and the span covers
+  // both.
+  let input = "\"\\\u{e9}\""
+  input
+  |> lexer.lex
+  |> should.equal([#(t.InvalidEscape("\\\u{e9}"), #(1, 4))])
 }
 
 pub fn name_with_keyword_prefix_test() {
