@@ -12,4 +12,4 @@ Error("error: unexpected `log` at position 7 — the expression is complete but 
 hint: EYG uses function calls for operations (e.g. !int_add(a, b)), not infix operators
 
  1 | perfom log
-            ^")
+            ^^^")

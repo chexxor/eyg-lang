@@ -74,13 +74,17 @@ fn do_render(
       let line_len = string.byte_size(line)
       let line_end = offset + line_len
       let next_offset = line_end + ending_width
-      let line_starts_inside = start <= line_end && end >= offset
-      case line_starts_inside, start > line_end {
-        // span not yet reached — keep scanning.
-        _, True -> do_render(rest, start, end, line_num + 1, next_offset, acc)
-        // span has passed — stop rendering.
-        False, False -> acc
-        True, False -> {
+      // Spans and lines are both half open. A span that stops exactly where a
+      // line starts does not touch that line, so an unterminated literal at
+      // the end of a line is underlined once, not again on the empty line
+      // after it. A zero width point belongs to the line it falls on.
+      let touches = case start == end, rest {
+        True, [] -> start >= offset
+        True, _ -> start >= offset && start < next_offset
+        False, _ -> start < next_offset && end > offset
+      }
+      case touches {
+        True -> {
           let caret_start = int.max(0, start - offset)
           let caret_end = int.min(line_len, end - offset)
           // Spans are byte ranges, the caret is printed under characters. One
@@ -95,9 +99,18 @@ fn do_render(
             False -> int.max(1, character_column(line, caret_end) - col)
           }
           let rendered = render_line(line_num, line, col, width)
-          let acc = [rendered, ..acc]
-          do_render(rest, start, end, line_num + 1, next_offset, acc)
+          do_render(rest, start, end, line_num + 1, next_offset, [
+            rendered,
+            ..acc
+          ])
         }
+        // A line at or past the end of the span cannot be underlined, and
+        // neither can any line after it.
+        False ->
+          case offset >= end {
+            True -> list.reverse(acc)
+            False -> do_render(rest, start, end, line_num + 1, next_offset, acc)
+          }
       }
     }
   }

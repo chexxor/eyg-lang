@@ -8,35 +8,41 @@ import gleam/result.{try}
 import gleam/string
 import multiformats/cid/v1
 
+/// A source position pair: the byte offset a construct starts at and the byte
+/// offset just past where it ends. A zero width span (`#(at, at)`) means
+/// "nothing is here, this is where the missing thing should have been".
 pub type Reason {
   UnexpectEnd
-  UnexpectedToken(token: t.Token, position: Int)
+  UnexpectedToken(token: t.Token, span: Span)
   // Raised when `=` is missing in a let binding: `let x 5`
-  MissingEquals(position: Int)
+  MissingEquals(span: Span)
   // Raised when `->` or the opening `{` is missing in a function: `(x) { x }`
-  MissingArrow(position: Int)
+  MissingArrow(span: Span)
   // Raised when the closing `}` of a function body is not found
-  UnclosedFunctionBody(open_at: Int)
+  UnclosedFunctionBody(open_at: Span)
   // Raised when perform/handle is not followed by an uppercase effect name
-  ExpectedEffectName(keyword: String, position: Int)
+  ExpectedEffectName(keyword: String, span: Span)
   // Raised when `!` is not followed by a lowercase builtin identifier
-  ExpectedBuiltinName(position: Int)
+  ExpectedBuiltinName(span: Span)
   // Raised when `#` is followed by a label that is not a valid CID
-  InvalidCidReference(position: Int)
+  InvalidCidReference(span: Span)
   // Raised when `:` after `@name` is not followed by an integer version
-  InvalidReleaseVersion(position: Int)
+  InvalidReleaseVersion(span: Span)
   // Raised when `import` is not followed by a string path literal
-  InvalidImportPath(position: Int)
+  InvalidImportPath(span: Span)
   // Raised when tokens remain after a complete expression is parsed
-  TrailingTokens(token: t.Token, position: Int)
+  TrailingTokens(token: t.Token, span: Span)
   // Raised for characters the lexer does not recognise (e.g. `+`, `` ` ``)
-  InvalidCharacter(char: String, position: Int)
+  InvalidCharacter(char: String, span: Span)
   // Raised when a string literal is not closed before end of input
-  UnterminatedStringLiteral(position: Int)
+  UnterminatedStringLiteral(span: Span)
   // Raised when a string contains an unrecognised escape sequence (e.g. `\q`)
-  InvalidEscapeSequence(escape_char: String, position: Int)
+  InvalidEscapeSequence(escape_char: String, span: Span)
   // Raised when an integer literal can't be represented exactly on the target.
-  IntegerLiteralOutOfRange(raw: String, position: Int)
+  IntegerLiteralOutOfRange(raw: String, span: Span)
+  // Raised when a `[` or `{` is never closed. `span` is the opener, not the
+  // point where input ran out, so the caret can show what was left open.
+  UnclosedBracket(kind: String, opener: String, span: Span)
 }
 
 pub type Span =
@@ -54,11 +60,9 @@ fn do_destructure(tokens, acc) {
   case tokens {
     [#(t.RightBrace, _), ..rest] -> Ok(#(acc, rest))
     // can be spaces between colon and rest
-    [#(t.Name(field), f), #(t.Colon, c), #(t.Name(var), v), ..rest] -> {
-      let field = #(field, #(f, f + string.length(field)))
-      let colon = #(c, c + 1)
-      let var = #(var, #(v, v + string.length(var)))
-      let acc = [#(field, Some(#(colon, var))), ..acc]
+    [#(t.Name(field), f), #(t.Colon, colon), #(t.Name(var), v), ..rest] -> {
+      let field = #(field, f)
+      let acc = [#(field, Some(#(colon, #(var, v)))), ..acc]
 
       case rest {
         [#(t.RightBrace, _), ..rest] -> Ok(#(acc, rest))
@@ -66,8 +70,8 @@ fn do_destructure(tokens, acc) {
         _ -> fail(rest)
       }
     }
-    [#(t.Name(field), start), ..rest] -> {
-      let field = #(field, #(start, start + string.length(field)))
+    [#(t.Name(field), span), ..rest] -> {
+      let field = #(field, span)
       let acc = [#(field, None), ..acc]
       case rest {
         [#(t.RightBrace, _), ..rest] -> Ok(#(acc, rest))
@@ -93,11 +97,11 @@ fn one_pattern(tokens) {
 pub fn do_patterns(tokens, acc) {
   use #(pattern, tokens) <- try(one_pattern(tokens))
   let acc = [pattern, ..acc]
-  use #(#(next, start), rest) <- try(pop(tokens))
+  use #(#(next, span), rest) <- try(pop(tokens))
   case next {
     t.Comma -> do_patterns(rest, acc)
     t.RightParen -> Ok(#(acc, rest))
-    _ -> Error(UnexpectedToken(next, start))
+    _ -> Error(UnexpectedToken(next, span))
   }
 }
 
@@ -126,7 +130,7 @@ pub fn destructured(matches: List(Match), term: #(ir.Expression(_), Span)) {
 }
 
 pub fn block(tokens) {
-  use #(#(token, start), rest) <- try(pop(tokens))
+  use #(#(token, span), rest) <- try(pop(tokens))
   case token {
     t.Let -> {
       use #(pattern, rest) <- try(one_pattern(rest))
@@ -139,7 +143,7 @@ pub fn block(tokens) {
       case block(rest) {
         Ok(#(then, rest)) -> {
           let #(_, #(_start, end)) = then
-          let span = #(start, end)
+          let span = #(span.0, end)
           let exp = case pattern {
             Assign(label) -> #(ir.Let(label, value, then), span)
             Destructure(matches) -> #(
@@ -150,7 +154,7 @@ pub fn block(tokens) {
           Ok(#(exp, rest))
         }
         Error(UnexpectEnd) -> {
-          let span = #(start, start)
+          let span = #(span.0, span.0)
           let then = #(ir.Vacant, #(0, 0))
           let exp = case pattern {
             Assign(label) -> #(ir.Let(label, value, then), span)
@@ -171,14 +175,11 @@ pub fn block(tokens) {
 }
 
 pub fn expression(tokens) {
-  use #(#(token, start), rest) <- try(pop(tokens))
+  use #(#(token, span), rest) <- try(pop(tokens))
 
   use #(exp, rest) <- try(case token {
-    t.Todo -> Ok(#(#(ir.Vacant, #(start, start + 4)), rest))
-    t.Name(label) -> {
-      let span = #(start, start + string.length(label))
-      Ok(#(#(ir.Variable(label), span), rest))
-    }
+    t.Todo -> Ok(#(#(ir.Vacant, span), rest))
+    t.Name(label) -> Ok(#(#(ir.Variable(label), span), rest))
     t.Let -> {
       use #(pattern, rest) <- try(one_pattern(rest))
       use rest <- try(case rest {
@@ -189,7 +190,7 @@ pub fn expression(tokens) {
       use #(value, rest) <- try(expression(rest))
       use #(then, rest) <- try(expression(rest))
       let #(_, #(_start, end)) = then
-      let span = #(start, end)
+      let span = #(span.0, end)
       let exp = case pattern {
         Assign(label) -> #(ir.Let(label, value, then), span)
         Destructure(matches) -> #(
@@ -206,16 +207,16 @@ pub fn expression(tokens) {
           Ok(#(rest, brace_at))
         // `->` present but `{` missing — point to the token where `{` was expected
         [#(t.RightArrow, _), #(_, at), ..] -> Error(MissingArrow(at))
-        [#(t.RightArrow, arrow_at)] -> Error(MissingArrow(arrow_at + 2))
+        [#(t.RightArrow, arrow)] -> Error(MissingArrow(#(arrow.1, arrow.1)))
         [#(_, at), ..] -> Error(MissingArrow(at))
         [] -> Error(UnexpectEnd)
       })
       use #(body, rest) <- try(expression(rest))
-      use #(rest, end) <- try(case rest {
-        [#(t.RightBrace, end), ..rest] -> Ok(#(rest, end))
+      use #(rest, close) <- try(case rest {
+        [#(t.RightBrace, close), ..rest] -> Ok(#(rest, close))
         _ -> Error(UnclosedFunctionBody(brace_at))
       })
-      let span = #(start, end + 1)
+      let span = #(span.0, close.1)
       let exp =
         list.fold(patterns_reversed, body, fn(body, pattern) {
           case pattern {
@@ -231,37 +232,29 @@ pub fn expression(tokens) {
     }
     t.Integer(raw) -> {
       let assert Ok(value) = int.parse(raw)
-      use value <- try(in_range(value, raw, start))
-      let span = #(start, start + string.length(raw))
+      use value <- try(in_range(value, raw, span))
       Ok(#(#(ir.Integer(value), span), rest))
     }
     t.Minus -> {
-      use #(#(next, from), rest) <- try(pop(rest))
+      use #(#(next, at), rest) <- try(pop(rest))
       case next {
         t.Integer(raw) -> {
           let assert Ok(value) = int.parse(raw)
-          use value <- try(in_range(-1 * value, raw, from))
-          let span = #(start, from + string.length(raw))
-          Ok(#(#(ir.Integer(value), span), rest))
+          let literal = #(span.0, at.1)
+          use value <- try(in_range(-1 * value, raw, literal))
+          Ok(#(#(ir.Integer(value), literal), rest))
         }
-        _ -> Error(UnexpectedToken(token, start))
+        _ -> Error(UnexpectedToken(token, span))
       }
     }
-    t.String(value) -> {
-      let span = #(start, start + string.byte_size(value) + 2)
-      Ok(#(#(ir.String(value), span), rest))
-    }
-    t.LeftSquare -> do_list(rest, start, [])
-    t.LeftBrace -> do_record(rest, start, [])
-    t.Uppername(label) -> {
-      let span = #(start, start + string.length(label))
-
-      Ok(#(#(ir.Tag(label), span), rest))
-    }
+    t.String(value) -> Ok(#(#(ir.String(value), span), rest))
+    t.LeftSquare -> do_list(rest, span, span, [])
+    t.LeftBrace -> do_record(rest, span, span, [])
+    t.Uppername(label) -> Ok(#(#(ir.Tag(label), span), rest))
     t.Match -> {
       case rest {
         [#(t.LeftBrace, _), ..rest] -> {
-          use #(exp, _, rest) <- try(clauses(rest, start))
+          use #(exp, _, rest) <- try(clauses(rest, span))
           Ok(#(exp, rest))
         }
         _ -> {
@@ -269,7 +262,7 @@ pub fn expression(tokens) {
           case rest {
             [#(t.LeftBrace, inner), ..rest] -> {
               use #(exp, end, rest) <- try(clauses(rest, inner))
-              let span = #(start, end)
+              let span = #(span.0, end)
               Ok(#(#(ir.Apply(exp, subject), span), rest))
             }
             _ -> fail(rest)
@@ -279,52 +272,54 @@ pub fn expression(tokens) {
     }
     t.Perform ->
       case rest {
-        [#(t.Uppername(label), end), ..rest] -> {
-          let span = #(start, end + string.length(label))
+        [#(t.Uppername(label), at), ..rest] -> {
+          let span = #(span.0, at.1)
           Ok(#(#(ir.Perform(label), span), rest))
         }
-        _ -> Error(ExpectedEffectName("perform", next_pos(rest, start + 7)))
+        _ ->
+          Error(ExpectedEffectName(
+            "perform",
+            next_span(rest, #(span.1, span.1)),
+          ))
       }
     t.Handle ->
       case rest {
-        [#(t.Uppername(label), end), ..rest] -> {
-          let span = #(start, end + string.length(label))
+        [#(t.Uppername(label), at), ..rest] -> {
+          let span = #(span.0, at.1)
           Ok(#(#(ir.Handle(label), span), rest))
         }
-        _ -> Error(ExpectedEffectName("handle", next_pos(rest, start + 6)))
+        _ ->
+          Error(ExpectedEffectName("handle", next_span(rest, #(span.1, span.1))))
       }
     t.Bang ->
       case rest {
-        [#(t.Name(label), end), ..rest] -> {
-          let span = #(start, end + string.length(label))
+        [#(t.Name(label), at), ..rest] -> {
+          let span = #(span.0, at.1)
           Ok(#(#(ir.Builtin(label), span), rest))
         }
-        _ -> Error(ExpectedBuiltinName(next_pos(rest, start + 1)))
+        _ -> Error(ExpectedBuiltinName(next_span(rest, #(span.1, span.1))))
       }
     t.Hash ->
       case rest {
-        [#(t.Name(label), end), ..rest] -> {
-          let span = #(start, end + string.length(label))
+        [#(t.Name(label), at), ..rest] -> {
+          let span = #(span.0, at.1)
           case v1.from_string(label) {
             Ok(#(cid, _)) -> Ok(#(#(ir.Reference(ir.Content(cid)), span), rest))
-            Error(_) -> Error(InvalidCidReference(end))
+            Error(_) -> Error(InvalidCidReference(at))
           }
         }
-        _ -> Error(InvalidCidReference(next_pos(rest, start + 1)))
+        _ -> Error(InvalidCidReference(next_span(rest, #(span.1, span.1))))
       }
     t.At ->
       case rest {
-        [#(t.Name(label), end), ..rest] -> {
-          let after_name = end + string.length(label)
+        [#(t.Name(label), at), ..rest] -> {
           case rest {
-            [#(t.Colon, _), #(t.Integer(raw), int_at), ..rest] -> {
+            [#(t.Colon, _), #(t.Integer(raw), version_at), ..rest] -> {
               let assert Ok(version) = int.parse(raw)
-              let after_version = int_at + string.length(raw)
               case version > 0, rest {
-                False, _ -> Error(InvalidReleaseVersion(int_at))
+                False, _ -> Error(InvalidReleaseVersion(version_at))
                 True, [#(t.Colon, _), #(t.Name(cid_label), cid_at), ..rest] -> {
-                  let after_cid = cid_at + string.length(cid_label)
-                  let span = #(start, after_cid)
+                  let span = #(span.0, cid_at.1)
                   case v1.from_string(cid_label) {
                     Ok(#(cid, _)) ->
                       Ok(#(
@@ -339,18 +334,18 @@ pub fn expression(tokens) {
                     Error(_) -> Error(InvalidCidReference(cid_at))
                   }
                 }
-                True, [#(t.Colon, hash_at), ..] ->
-                  Error(InvalidCidReference(hash_at + 1))
+                True, [#(t.Colon, colon), ..] ->
+                  Error(InvalidCidReference(#(colon.1, colon.1)))
                 True, _ -> {
-                  let span = #(start, after_version)
+                  let span = #(span.0, version_at.1)
                   Ok(#(#(ir.Reference(ir.Version(label, version)), span), rest))
                 }
               }
             }
-            [#(t.Colon, colon_at), ..] ->
-              Error(InvalidReleaseVersion(colon_at + 1))
+            [#(t.Colon, colon), ..] ->
+              Error(InvalidReleaseVersion(#(colon.1, colon.1)))
             _ -> {
-              let span = #(start, after_name)
+              let span = #(span.0, at.1)
               Ok(#(#(ir.Reference(ir.Package(label)), span), rest))
             }
           }
@@ -359,18 +354,18 @@ pub fn expression(tokens) {
       }
     t.Import ->
       case rest {
-        [#(t.String(value), end), ..rest] -> {
-          let span = #(start, end + string.byte_size(value) + 2)
+        [#(t.String(value), at), ..rest] -> {
+          let span = #(span.0, at.1)
           Ok(#(#(ir.Reference(ir.Relative(value)), span), rest))
         }
-        _ -> Error(InvalidImportPath(next_pos(rest, start + 6)))
+        _ -> Error(InvalidImportPath(next_span(rest, #(span.1, span.1))))
       }
     t.UnexpectedGrapheme(raw) ->
-      Error(InvalidCharacter(string.slice(raw, 0, 1), start))
-    t.UnterminatedString(_) -> Error(UnterminatedStringLiteral(start))
+      Error(InvalidCharacter(string.slice(raw, 0, 1), span))
+    t.UnterminatedString(_) -> Error(UnterminatedStringLiteral(span))
     t.InvalidEscape(raw) ->
-      Error(InvalidEscapeSequence(string.slice(raw, 1, 1), start))
-    _ -> Error(UnexpectedToken(token, start))
+      Error(InvalidEscapeSequence(string.slice(raw, 1, 1), span))
+    _ -> Error(UnexpectedToken(token, span))
   })
 
   after_expression(exp, rest)
@@ -390,20 +385,20 @@ fn after_expression(exp, rest) {
         })
       after_expression(exp, rest)
     }
-    [#(t.Dot, dot_at), #(t.Name(label), name_at), ..rest] -> {
-      let end = name_at + string.length(label)
-      let select = #(ir.Select(label), #(dot_at, end))
+    [#(t.Dot, dot), #(t.Name(label), name), ..rest] -> {
+      // The select covers `.field`, dot included, as it always has.
+      let select = #(ir.Select(label), #(dot.0, name.1))
       let #(_value, #(start, _)) = exp
-      let span = #(start, end)
+      let span = #(start, name.1)
       after_expression(#(ir.Apply(select, exp), span), rest)
     }
     _ -> Ok(#(exp, rest))
   }
 }
 
-fn do_args(tokens, acc) {
+fn do_args(tokens: List(#(t.Token, Span)), acc) {
   case tokens {
-    [#(t.RightParen, end), ..rest] -> Ok(#(acc, end + 1, rest))
+    [#(t.RightParen, close), ..rest] -> Ok(#(acc, close.1, rest))
     [#(t.Comma, _), ..rest] -> {
       use #(arg, rest) <- try(expression(rest))
       do_args(rest, [arg, ..acc])
@@ -415,11 +410,12 @@ fn do_args(tokens, acc) {
 fn fail(tokens) {
   case tokens {
     [] -> Error(UnexpectEnd)
-    [#(t, start), ..] -> Error(UnexpectedToken(t, start))
+    [#(tok, span), ..] -> Error(UnexpectedToken(tok, span))
   }
 }
 
-fn next_pos(rest, fallback) {
+// Where the next token sits, or `fallback` when the input has run out.
+fn next_span(rest, fallback: Span) -> Span {
   case rest {
     [#(_, at), ..] -> at
     [] -> fallback
@@ -430,42 +426,39 @@ fn next_pos(rest, fallback) {
 // every integer is exact so this always succeeds; on JavaScript `int.parse`
 // has already rounded an out-of-range literal to the nearest double, so we
 // fail loudly instead of keeping the corrupted value.
-fn in_range(value: Int, raw: String, position: Int) -> Result(Int, Reason) {
+fn in_range(value: Int, raw: String, span: Span) -> Result(Int, Reason) {
   case integer.is_safe(value) {
     True -> Ok(value)
-    False -> Error(IntegerLiteralOutOfRange(raw, position))
+    False -> Error(IntegerLiteralOutOfRange(raw, span))
   }
 }
 
 // this supports trailing comma
-fn do_list(tokens, start, acc) {
-  // use #(t,rest)
+fn do_list(tokens: List(#(t.Token, Span)), opener: Span, from: Span, acc) {
   case tokens {
-    [] -> Error(UnexpectEnd)
-    [#(t.RightSquare, end), ..rest] -> {
-      let span = #(start, end + 1)
+    [] -> Error(UnclosedBracket("list", "[", opener))
+    [#(t.RightSquare, close), ..rest] -> {
+      let span = #(opener.0, close.1)
       Ok(#(build_list(acc, #(ir.Tail, span)), rest))
     }
     _ -> {
       use #(item, rest) <- try(expression(tokens))
-      let acc = [#(start, item), ..acc]
+      let acc = [#(from, item), ..acc]
       case rest {
         [#(t.Comma, _), #(t.DotDot, _), ..rest] -> {
           use #(tail, rest) <- try(expression(rest))
-          use #(#(token, start), rest) <- try(pop(rest))
+          use #(#(token, at), rest) <- try(pop(rest))
           case token {
             t.RightSquare -> Ok(#(build_list(acc, tail), rest))
-            _ -> Error(UnexpectedToken(token, start))
+            _ -> Error(UnexpectedToken(token, at))
           }
         }
-        [#(t.Comma, start), ..rest] -> do_list(rest, start, acc)
+        [#(t.Comma, comma), ..rest] -> do_list(rest, opener, comma, acc)
 
-        [#(t.RightSquare, start), ..rest] -> {
-          let span = #(start, start + 1)
-          Ok(#(build_list(acc, #(ir.Tail, span)), rest))
-        }
-        [#(t, start), ..] -> Error(UnexpectedToken(t, start))
-        [] -> Error(UnexpectEnd)
+        [#(t.RightSquare, close), ..rest] ->
+          Ok(#(build_list(acc, #(ir.Tail, close)), rest))
+        [#(tok, at), ..] -> Error(UnexpectedToken(tok, at))
+        [] -> Error(UnclosedBracket("list", "[", opener))
       }
     }
   }
@@ -478,89 +471,77 @@ pub fn build_list(reversed, acc) {
       let #(_, #(_, b)) = item
 
       build_list(rest, #(
-        ir.Apply(
-          #(ir.Apply(#(ir.Cons, #(from, from + 1)), item), #(from, b)),
-          acc,
-        ),
-        #(from, c),
+        ir.Apply(#(ir.Apply(#(ir.Cons, from), item), #(from.0, b)), acc),
+        #(from.0, c),
       ))
     }
     [] -> acc
   }
 }
 
-fn do_record(rest, start, acc) {
-  use #(#(token, kstart), rest) <- try(pop(rest))
-  case token {
-    t.RightBrace ->
-      // in the empty case the finishing span covers the whole record `{}`
-      // in the field case the finishing span covers only the closing `}`
-      case acc {
-        [] -> Ok(#(#(ir.Empty, #(start, kstart + 1)), rest))
-        _ -> {
-          let span = #(kstart, kstart + 1)
-          Ok(#(build_record(acc, #(ir.Empty, span)), rest))
-        }
-      }
-    t.Name(label) -> {
-      use #(#(token, next), rest) <- try(pop(rest))
+// `opener` is the `{` that must be closed, `from` is the separator (`{` or `,`)
+// that introduced the field currently being read.
+fn do_record(tokens: List(#(t.Token, Span)), opener: Span, from: Span, acc) {
+  case tokens {
+    [] -> Error(UnclosedBracket("record", "{", opener))
+    [#(token, at), ..rest] ->
       case token {
-        t.Colon -> {
-          use #(value, rest) <- try(expression(rest))
-          let acc = [#(#(start, next + 1), label, value), ..acc]
-
-          // replace above with field function
-
-          case rest {
-            [#(t.Comma, start), ..rest] -> do_record(rest, start, acc)
-
-            [#(t.RightBrace, start), ..rest] -> {
-              let span = #(start, start + 1)
-              Ok(#(build_record(acc, #(ir.Empty, span)), rest))
-            }
-            _ -> fail(rest)
+        t.RightBrace ->
+          // in the empty case the finishing span covers the whole record `{}`
+          // in the field case the finishing span covers only the closing `}`
+          case acc {
+            [] -> Ok(#(#(ir.Empty, #(opener.0, at.1)), rest))
+            _ -> Ok(#(build_record(acc, #(ir.Empty, at)), rest))
           }
-        }
-        t.Comma -> {
-          let acc = [
-            #(
-              // kstart is the label starting position
-              #(start, kstart + string.length(label)),
-              label,
-              #(ir.Variable(label), #(kstart, kstart + string.length(label))),
-            ),
-            ..acc
-          ]
-          do_record(rest, next, acc)
-        }
-        t.RightBrace -> {
-          let acc = [
-            #(
-              #(start, kstart + string.length(label)),
-              label,
-              #(ir.Variable(label), #(kstart, kstart + string.length(label))),
-            ),
-            ..acc
-          ]
-          let span = #(next, next + 1)
+        t.Name(label) ->
+          case rest {
+            [] -> Error(UnclosedBracket("record", "{", opener))
+            [#(separator, sep), ..after] ->
+              case separator {
+                t.Colon -> {
+                  use #(value, rest) <- try(expression(after))
+                  let acc = [#(#(from.0, sep.1), label, value), ..acc]
 
-          Ok(#(build_record(acc, #(ir.Empty, span)), rest))
+                  case rest {
+                    [#(t.Comma, comma), ..more] ->
+                      do_record(more, opener, comma, acc)
+
+                    [#(t.RightBrace, close), ..more] ->
+                      Ok(#(build_record(acc, #(ir.Empty, close)), more))
+                    [] -> Error(UnclosedBracket("record", "{", opener))
+                    [#(bad, bad_at), ..] -> Error(UnexpectedToken(bad, bad_at))
+                  }
+                }
+                t.Comma -> {
+                  let acc = [
+                    #(#(from.0, at.1), label, #(ir.Variable(label), at)),
+                    ..acc
+                  ]
+                  do_record(after, opener, sep, acc)
+                }
+                t.RightBrace -> {
+                  let acc = [
+                    #(#(from.0, at.1), label, #(ir.Variable(label), at)),
+                    ..acc
+                  ]
+                  Ok(#(build_record(acc, #(ir.Empty, sep)), after))
+                }
+                _ -> Error(UnexpectedToken(separator, sep))
+              }
+          }
+        t.DotDot if acc == [] -> Error(UnexpectedToken(token, at))
+        t.DotDot -> {
+          use #(value, rest) <- try(expression(rest))
+          use #(#(closer, close_at), rest) <- try(pop(rest))
+          use rest <- try(case closer {
+            // could include right brace in the tail for editing
+            t.RightBrace -> Ok(rest)
+            _ -> Error(UnexpectedToken(closer, close_at))
+          })
+          Ok(#(build_overwrite(acc, value), rest))
         }
-        _ -> Error(UnexpectedToken(token, start))
+        _ -> Error(UnexpectedToken(token, at))
       }
-    }
-    t.DotDot if acc == [] -> Error(UnexpectedToken(token, kstart))
-    t.DotDot -> {
-      use #(value, rest) <- try(expression(rest))
-      use #(#(token, start), rest) <- try(pop(rest))
-      use rest <- try(case token {
-        // could include right brace in the tail for editing
-        t.RightBrace -> Ok(rest)
-        _ -> Error(UnexpectedToken(token, start))
-      })
-      Ok(#(build_overwrite(acc, value), rest))
-    }
-    _ -> Error(UnexpectedToken(token, start))
   }
 }
 
@@ -596,31 +577,28 @@ pub fn build_overwrite(reversed, acc) {
   }
 }
 
-fn clauses(tokens, start) {
-  use #(clauses, tail, rest) <- try(do_clauses(tokens, start, []))
+fn clauses(tokens, opener) {
+  use #(clauses, tail, rest) <- try(do_clauses(tokens, opener, []))
   let #(_, #(_, end)) = tail
   let exp =
     list.fold(clauses, tail, fn(exp, clause) {
-      let #(start, label, cspan, branch) = clause
+      let #(from, label, cspan, branch) = clause
       let case_ = #(ir.Case(label), cspan)
       let #(_, #(_, branch_end)) = branch
       let inner = #(ir.Apply(case_, branch), #(cspan.0, branch_end))
       let #(_, #(_, final)) = tail
-      #(ir.Apply(inner, exp), #(start, final))
+      #(ir.Apply(inner, exp), #(from.0, final))
     })
   Ok(#(exp, end, rest))
 }
 
-fn do_clauses(tokens, start, acc) {
-  use #(#(token, clause), rest) <- try(pop(tokens))
+fn do_clauses(tokens: List(#(t.Token, Span)), from: Span, acc) {
+  use #(#(token, at), rest) <- try(pop(tokens))
   case token {
-    t.RightBrace -> Ok(#(acc, #(ir.NoCases, #(start, clause + 1)), rest))
+    t.RightBrace -> Ok(#(acc, #(ir.NoCases, #(from.0, at.1)), rest))
     t.Uppername(label) -> {
       use #(branch, rest) <- try(expression(rest))
-      let acc = [
-        #(start, label, #(clause, clause + string.length(label)), branch),
-        ..acc
-      ]
+      let acc = [#(from, label, at, branch), ..acc]
       case rest {
         [#(_, last), ..] -> do_clauses(rest, last, acc)
         [] -> Error(UnexpectEnd)
@@ -635,7 +613,7 @@ fn do_clauses(tokens, start, acc) {
         _ -> fail(rest)
       }
     }
-    _ -> Error(UnexpectedToken(token, clause))
+    _ -> Error(UnexpectedToken(token, at))
   }
 }
 

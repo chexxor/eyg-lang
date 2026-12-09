@@ -12,4 +12,4 @@ Error("error: expected an uppercase effect name after `perform` at position 8
 hint: effect names must start with an uppercase letter, e.g. `perform Log`
 
  1 | perform log
-             ^")
+             ^^^")
