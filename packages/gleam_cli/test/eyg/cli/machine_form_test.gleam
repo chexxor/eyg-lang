@@ -234,9 +234,71 @@ pub fn words_encode_as_one_host_diagnostic_test() {
   assert string.contains(text, "\"hint\":null")
 }
 
+/// A `.eyg.json` document is text the reader can open, so a node read from it is
+/// blamed at the bytes it was written with. The document carries no position; the
+/// span is recovered from its layout, so a tool gets the failing node's own line,
+/// column and byte span rather than the whole file or nothing.
+pub fn a_json_document_blames_the_bytes_of_its_node_test() {
+  let document =
+    [
+      "{",
+      "  \"0\": \"l\",",
+      "  \"l\": \"noop\",",
+      "  \"v\": { \"0\": \"i\", \"v\": 1 },",
+      "  \"t\": { \"0\": \"a\", \"f\": { \"0\": \"p\", \"l\": \"Log\" }, \"a\": { \"0\": \"s\", \"v\": \"x\" } }",
+      "}",
+    ]
+    |> string.join("\n")
+    <> "\n"
+  let sandbox =
+    sandbox.sandbox() |> sandbox.with_files([#("/program.eyg.json", document)])
+  let assert #(sandbox.Returned(return), sandbox) =
+    run.execute(source.File("/program.eyg.json"), helpers.config, report.Json)
+    |> sandbox.run(sandbox)
+  assert Ok(1) == return
+  let assert [text] = sandbox.stderr
+  let assert Ok([diagnostic]) = json.parse(text, decode.list(reported()))
+  let assert [At("primary", "/program.eyg.json", start, end, "text", 5, 8)] =
+    diagnostic.sites
+  // The span is the apply node that failed - the object on line 5 - not the
+  // document around it.
+  assert #(65, 137) == #(start, end)
+  assert string.contains(text, "unhandled effect")
+}
+
+/// The checker blames a node of a JSON document the same way: the offending
+/// argument, not the file, with a real byte span and real line and column -
+/// where the same term read from a hub body, text the tool does not hold, is
+/// reported unmapped instead.
+pub fn a_check_on_a_json_document_reports_a_position_test() {
+  let document =
+    [
+      "{",
+      "  \"0\": \"l\",",
+      "  \"l\": \"noop\",",
+      "  \"v\": { \"0\": \"i\", \"v\": 1 },",
+      "  \"t\": { \"0\": \"a\", \"f\": { \"0\": \"b\", \"l\": \"int_add\" }, \"a\": { \"0\": \"s\", \"v\": \"x\" } }",
+      "}",
+    ]
+    |> string.join("\n")
+    <> "\n"
+  let sandbox =
+    sandbox.sandbox() |> sandbox.with_files([#("/program.eyg.json", document)])
+  let assert #(sandbox.Returned(return), sandbox) =
+    check.execute(source.File("/program.eyg.json"), helpers.config, report.Json)
+    |> sandbox.run(sandbox)
+  assert Ok(1) == return
+  let assert [text] = sandbox.stderr
+  let assert Ok([Reported("check", _, [site])]) =
+    json.parse(text, decode.list(reported()))
+  // The string node passed to `int_add`: bytes 117..139 of the document, which
+  // sit on line 5 at character column 60.
+  assert At("primary", "/program.eyg.json", 117, 139, "text", 5, 60) == site
+}
+
 /// A site whose text the tool does not hold says so: the position is a label,
-/// not a caret. This is IR JSON read from disk, where the span was thrown away
-/// by whoever wrote the file.
+/// not a caret. This is a term whose text no reader holds - a body fetched from
+/// a hub - where the span was thrown away by whoever wrote the file.
 pub fn a_site_without_text_claims_no_line_test() {
   let failure =
     diagnostic.Diagnostic(

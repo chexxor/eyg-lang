@@ -1,5 +1,7 @@
+import eyg/ir/tree as ir
 import eyg/parser/diagnostic
 import gleam/json
+import gleam/list
 import gleam/option.{Some}
 import gleam/string
 import touch_grass/source
@@ -106,4 +108,74 @@ pub fn parse_failure_text_for_effects_is_unchanged_test() {
   assert string.contains(text, " 1 | let x 5")
   // No file row: the effect surface has no file to name.
   assert !string.contains(text, "→ in")
+}
+
+/// The source each node of a parsed document carries, in the order a reader meets
+/// the term: the node, then its children as the term has them.
+fn node_sources(node: ir.Node(source.Location)) -> List(source.Source) {
+  let #(expression, meta) = node
+  case expression {
+    ir.Lambda(_, body) -> [meta.source, ..node_sources(body)]
+    ir.Apply(function, argument) -> [
+      meta.source,
+      ..list.append(node_sources(function), node_sources(argument))
+    ]
+    ir.Let(_, value, then) -> [
+      meta.source,
+      ..list.append(node_sources(value), node_sources(then))
+    ]
+    _ -> [meta.source]
+  }
+}
+
+/// A `.eyg.json` document is text a reader can open, so a node read from it is
+/// blamed at the bytes it was written with. The document carries no position: the
+/// tool recovers it from the document it read.
+pub fn a_json_document_blames_each_node_where_it_was_written_test() {
+  let text =
+    "{\"0\":\"a\",\"f\":{\"0\":\"p\",\"l\":\"Log\"},\"a\":{\"0\":\"s\",\"v\":\"x\"}}"
+  let assert Ok(tree) =
+    source.parse(text, source.Host("D1.bad_effect.eyg.json"))
+  let func_at = 13
+  let argument_at = 37
+  assert node_sources(tree)
+    == [
+      source.Text(text, #(0, string.byte_size(text))),
+      source.Text(text, #(func_at, 32)),
+      source.Text(text, #(argument_at, 54)),
+    ]
+}
+
+/// A document written over several lines: the line the frame header prints is the
+/// line the blamed node is actually on.
+pub fn a_multiline_document_blames_the_line_its_node_is_on_test() {
+  let text =
+    "{\n  \"0\": \"a\",\n  \"f\": {\"0\": \"p\", \"l\": \"Log\"},\n  \"a\": {\"0\": \"s\", \"v\": \"x\"}\n}"
+  let assert Ok(tree) = source.parse(text, source.Host("D1.pretty.eyg.json"))
+  // Term, then the effect, then the string argument: the argument is what a check
+  // failure blames, and it sits on the fourth line of this file.
+  let assert [_, _, source.Text(code, span)] = node_sources(tree)
+  assert code == text
+  assert source.line_at(text, span.0) == 4
+}
+
+/// A document whose shape is not the shape of the term it decodes to is still
+/// read, and keeps no position: its bytes are not the bytes of the term, so no
+/// byte of it is a fair thing to point at.
+pub fn a_document_that_is_not_the_term_keeps_no_position_test() {
+  let text = "{\"0\":\"u\",\"zzz\":1}"
+  let assert Ok(tree) = source.parse(text, source.Host("extra_member.eyg.json"))
+  assert node_sources(tree) == [source.Json]
+}
+
+/// Text that is not a document is still a syntax error named by the file, which
+/// is what it was before any span was recovered.
+pub fn text_that_is_not_a_document_is_still_a_parse_failure_test() {
+  // An envelope with a brace left off: not JSON, not EYG text.
+  let text = "{\"0\":\"a\",\"f\":{\"0\":\"p\",\"l\":\"Log\"}"
+  let assert Error(failure) =
+    source.parse_diagnostic(text, source.File("/work/broken.eyg.json"), "/work")
+  assert failure.stage == diagnostic.Parse
+  let assert Some(site) = diagnostic.primary(failure)
+  assert site.label == "broken.eyg.json"
 }

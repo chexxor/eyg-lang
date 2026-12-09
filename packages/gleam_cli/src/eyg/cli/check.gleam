@@ -63,9 +63,13 @@ pub fn execute(
 }
 
 /// This type checks input within a location
-/// 
-/// The source location is taken from the top level meta data.
-/// TODO extract the source location metadata to something outside the tree
+///
+/// Every node carries the place its own bytes were read from, so a diagnostic
+/// raised here gets its position out of the tree it is reported on: text from
+/// a file, and a `.eyg.json` document read from a file, both blame real bytes.
+/// What the tree cannot say is where a body fetched from the hub was written -
+/// those nodes keep `Json` and are reported as unmapped; that needs the source
+/// bridge, not a change here.
 /// TODO move this loop to touch grass
 pub fn check_from(
   source: ir.Node(source.Location),
