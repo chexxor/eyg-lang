@@ -252,6 +252,44 @@ pub fn words_encode_as_one_host_diagnostic_test() {
   assert string.contains(text, "\"hint\":null")
 }
 
+/// The pair the platform renders - an `error:` row and a `hint:` row - decodes
+/// into the container's own fields: the message without the decoration, the
+/// hint in a field of its own.
+pub fn a_rendered_host_pair_decodes_into_its_fields_test() {
+  let effect =
+    report.write(
+      report.words("error: no such file: /missing.eyg\nhint: check the path"),
+      report.Json,
+      fn(_) { system.Done(Ok(0)) },
+    )
+  let assert #(sandbox.Returned(return), sandbox) =
+    effect |> sandbox.run(sandbox.sandbox())
+  assert Ok(0) == return
+  let assert [text] = sandbox.stderr
+  let assert Ok([Reported("host", "no such file: /missing.eyg", [])]) =
+    json.parse(text, decode.list(reported()))
+  assert string.contains(text, "\"hint\":\"check the path\"")
+}
+
+/// The decoding guard: words that happen to carry a hint-shaped row - a path
+/// with a newline in it, a boundary's own multi-line words - are not decoded
+/// into the wrong fields. The decode only accepts the shape the producer
+/// renders, and the hint is its last line; anything else stays one message.
+pub fn hint_shaped_words_that_are_not_a_pair_stay_one_message_test() {
+  let words = "error: could not read \"a\nhint: not really\nb\nhint: also not"
+  let effect =
+    report.write(report.words(words), report.Json, fn(_) {
+      system.Done(Ok(0))
+    })
+  let assert #(sandbox.Returned(return), sandbox) =
+    effect |> sandbox.run(sandbox.sandbox())
+  assert Ok(0) == return
+  let assert [text] = sandbox.stderr
+  let assert Ok([Reported("host", words, [])]) =
+    json.parse(text, decode.list(reported()))
+  assert string.contains(text, "\"hint\":null")
+}
+
 /// A `.eyg.json` document is text the reader can open, so a node read from it is
 /// blamed at the bytes it was written with. The document carries no position; the
 /// span is recovered from its layout, so a tool gets the failing node's own line,
