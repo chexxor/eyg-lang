@@ -2,6 +2,10 @@
 version: 2.0.2
 title: corpus C3
 ---
+input C3.eyg:
+<<<
+{}.nope
+>>>
 exit 1
 stdout:
 (empty)

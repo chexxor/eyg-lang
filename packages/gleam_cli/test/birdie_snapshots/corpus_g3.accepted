@@ -2,6 +2,14 @@
 version: 2.0.2
 title: corpus G3
 ---
+input G3.heavy_multibyte.eyg:
+<<<
+let x = "👋👋→→→→"
+
+let c = 1
+
+unused_value
+>>>
 exit 1
 stdout:
 (empty)

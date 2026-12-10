@@ -2,6 +2,10 @@
 version: 2.0.2
 title: corpus A7
 ---
+input A7.eyg:
+<<<
+perfom log
+>>>
 exit 1
 stdout:
 (empty)

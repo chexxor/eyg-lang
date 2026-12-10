@@ -2,6 +2,10 @@
 version: 2.0.2
 title: corpus B1
 ---
+input B1.eyg:
+<<<
+missing_thing
+>>>
 exit 1
 stdout:
 (empty)

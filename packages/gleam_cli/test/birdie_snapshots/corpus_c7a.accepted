@@ -2,6 +2,10 @@
 version: 2.0.2
 title: corpus C7a
 ---
+input C7a.eyg:
+<<<
+!int_add(1)(2)
+>>>
 exit 1
 stdout:
 (empty)

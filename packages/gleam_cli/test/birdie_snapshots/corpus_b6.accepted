@@ -2,6 +2,10 @@
 version: 2.0.2
 title: corpus B6
 ---
+input B6.eyg:
+<<<
+import "./nope.eyg"
+>>>
 exit 1
 stdout:
 (empty)

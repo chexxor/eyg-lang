@@ -2,6 +2,12 @@
 version: 2.0.2
 title: corpus G4
 ---
+input G4.two_unclosed_brackets.eyg:
+<<<
+let a = [1, 2
+let b = {x: 1
+a
+>>>
 exit 1
 stdout:
 (empty)
