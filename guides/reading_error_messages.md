@@ -849,7 +849,11 @@ hint: check that the module exists and the import path is correct
 ```
 
 Both exit `1`. The `caused by:` row is the cause layer: the message says what stopped in the
-vocabulary the author wrote the program in, and the cause says what broke under it. An abort the
-author performed themselves has no deeper cause, so it carries no `caused by:` row - the reason is
-quoted as written. In the machine form the cause is a `cause` field beside `message`, null when
-there is none.
+vocabulary the author wrote the program in, and the cause says what broke under it. In the machine
+form the cause is a `cause` field beside `message`, null when there is none.
+
+One caveat: the abort channel is overloaded, and the tool cannot tell who performed the abort.
+An abort you write yourself is quoted as written - no `caused by:` row - *unless* its text starts
+with one of the loader's prefixes (`failed to read module from location: `,
+`failed to parse source from location: `, `module not found for package: @`,
+`failed to load module #`), which is translated the same way as a genuine loader failure.
