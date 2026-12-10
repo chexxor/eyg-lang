@@ -40,7 +40,7 @@ message, hint, and the sites to look at with a byte span plus a character line a
 and a human are reading one thing:
 
 ```sh
-eyg check --format json spec/error_corpus/fixtures/B3.eyg 2>&1 1>/dev/null
+eyg check --format json prog.eyg 2>&1 1>/dev/null
 # [{"stage":"check","message":"type mismatch given: Integer expected: String", ... }]
 ```
 
