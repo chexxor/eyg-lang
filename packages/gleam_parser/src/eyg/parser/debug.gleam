@@ -192,7 +192,7 @@ pub fn report(reason) -> Report {
         t.Let ->
           "the previous expression already completed the block. If you meant the block to continue, bind that expression to `let _ = ...` first."
         _ ->
-          "EYG uses function calls for operations (e.g. !int_add(a, b)), not infix operators"
+          "write the operation as a call (e.g. !int_add(a, b)), or declare the operator with `let infix` to write it between operands"
       }
       #(
         "unexpected `"
