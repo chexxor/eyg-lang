@@ -16,7 +16,9 @@ fn parse_diagnostic() -> diagnostic.Diagnostic {
     stage: diagnostic.Parse,
     message: "unexpected `)` at position 9",
     cause: None,
-    hint: Some("view the syntax guide"),
+    hint: Some(
+      "view the syntax guide at https://eyg.run/guides/eyg-syntax-guide",
+    ),
     sites: [
       diagnostic.Site(
         role: diagnostic.Primary,

@@ -3,7 +3,7 @@ version: 2.0.2
 title: match bar clause not followed by closing brace
 ---
 error: expected `}` to close the match clauses, found `3` at position 31; still open: the match clauses opened at position 8
-hint: view the syntax guide
+hint: view the syntax guide at https://eyg.run/guides/eyg-syntax-guide
 
  1 | match x { Zero(_) -> { 1 } | 2 3 }
                                     ^
