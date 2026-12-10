@@ -14,6 +14,10 @@
 # Bash rather than EYG because this has to start the real CLI process and, for one
 # entry, `bun` on the emitted file; EYG has no effect that runs a program.
 #
+# The inputs are inline below, written to the scratch directory at check time -
+# there is no fixture file to read (the corpus retired them: every other entry's
+# input lives in its snapshot test and is echoed into its pin).
+#
 # Usage: spec/error_corpus/reproduce.sh [id ...]      (no ids: run all three)
 # EYG=/path/to/eyg spec/error_corpus/reproduce.sh     (default: eyg on PATH)
 #
@@ -24,7 +28,6 @@ set -u
 
 EYG="${EYG:-eyg}"
 cd "$(dirname "$0")/../.." || exit 2
-F="spec/error_corpus/fixtures"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -55,11 +58,13 @@ run_entry() {
       # and nothing said. The program performed no effect of its own, so the
       # rule for "the program produced nothing" reports it: a warning on the
       # one channel and a non-zero exit, so a script can notice.
-      out=$("$EYG" run "$F/C7b.eyg" 2>&1); code=$?
+      printf '@standard\n' >"$work/C7b.eyg"
+      out=$("$EYG" run "$work/C7b.eyg" 2>&1); code=$?
       expect C7b 1 'warning: the program produced nothing' "$code" "$out"
       ;;
     D5)
-      out=$("$EYG" run "$F/D5.eyg" 2>&1); code=$?
+      printf '@standard:3\n' >"$work/D5.eyg"
+      out=$("$EYG" run "$work/D5.eyg" 2>&1); code=$?
       expect D5 1 'version undefined: @standard:3' "$code" "$out"
       ;;
     E3)
@@ -69,7 +74,8 @@ run_entry() {
       # performs a label outside it is refused at compile time (what `E2` used to
       # reach as a raw `TypeError`), and `Log` - a label the table really does
       # perform - prints the value it was given when the emitted file runs.
-      "$EYG" compile "$F/E3.eyg" >"$work/e3.mjs" 2>/dev/null
+      printf 'let boom = (x) -> { perform Log(x) } boom(1)\n' >"$work/E3.eyg"
+      "$EYG" compile "$work/E3.eyg" >"$work/e3.mjs" 2>/dev/null
       if grep -qF '=> 10' "$work/e3.mjs"; then
         printf 'FAIL E3: the emitted table carries a stub value again\n'
         fails=$((fails + 1))
