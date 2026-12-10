@@ -81,14 +81,27 @@ pub fn write(
 /// The platform pair (`loam/system.file_error`) renders its failure in the
 /// shape the container's text encoding produces - an `error:` row and a
 /// `hint:` row - so the machine form can decode it: the message without the
-/// decoration, the hint in a field of its own. Words that are not in that
-/// shape stay one message with no hint, which is what a boundary with only
-/// words always was.
+/// decoration, the hint in a field of its own.
+///
+/// The decode only accepts the shape the producer renders and no other: one
+/// `hint:` row, and the hint is the last line with no newline in it (every
+/// hint the tools have is a single line). A collision - a file path or a
+/// boundary's own words that happen to carry a hint-shaped row - stays one
+/// message with no hint rather than being mis-decoded into the wrong fields.
+/// The channel between a boundary and this report is still words on a string;
+/// carrying the pair typed would mean changing every command's error channel,
+/// which is a larger refactor than this decoding guard needs.
 fn split_host_words(reason: String) -> #(String, Option(String)) {
   case reason {
     "error: " <> rest ->
       case string.split(rest, "\nhint: ") {
-        [message, hint] -> #(message, Some(hint))
+        [message, hint] ->
+          // The hint must be the last line: a newline in it means the words
+          // are not the shape the producer renders.
+          case string.contains(hint, "\n") {
+            False -> #(message, Some(hint))
+            True -> #(reason, None)
+          }
         _ -> #(reason, None)
       }
     _ -> #(reason, None)
