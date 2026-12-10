@@ -236,8 +236,9 @@ error: expected a string path after `import` at position 7
 hint: import paths must be string literals, e.g. `import "./module.eyg.json"`
 ```
 
-**`TrailingTokens`** - the expression is complete and tokens remain; EYG has no infix operators and
-no statements, so this is usually a missing function call.
+**`TrailingTokens`** - the expression is complete and tokens remain; EYG has no statements, so this
+is usually a missing function call. A bare name between operands is a leftover token unless a
+`let infix` declaration made it an operator (the syntax guide's *Infix Operators* section).
 
 ```sh
 eyg eval -c '5 6'
@@ -272,6 +273,23 @@ eyg eval -c 'import "./lib.eyg" let go = (x) -> { x }  go(1)'
 ```text
 error: the import `./lib.eyg` at position 0 completed the block - `let` cannot follow an expression
 hint: bind the import: `let lib = import "./lib.eyg"` - the lets that follow chain into one expression
+```
+
+**`InfixChain`** - a non-associative (`infix`) operator followed by another operator of the same
+precedence: `a op b op c` has no single grouping, so the parse stops and names both operators.
+Operators of different precedence nest by strength as usual, and a `name(` is a prefix application,
+not an operator, so it never chains.
+
+```sh
+eyg eval -c 'let infix 6 add = (x, y) -> { !int_add(x, y) }  let infix 6 sub = (x, y) -> { !int_subtract(x, y) }  1 add 2 sub 3'
+```
+```text
+error: `add` is non-associative, so `sub` (precedence 6) cannot follow it at position 109
+hint: declare the two operators at different precedences, or group the expression with parentheses
+
+→ in <inline>:1
+ 1 | let infix 6 add = (x, y) -> { !int_add(x, y) }  let infix 6 sub = (x, y) -> { !int_subtract(x, y) }  1 add 2 sub 3
+                                                                                                                  ^^^
 ```
 
 **`InvalidCharacter`** - a character the lexer does not know, such as a backtick.

@@ -171,6 +171,18 @@ pub fn report(reason) -> Report {
       "keywords start a call, e.g. `perform Log(\"x\")`; a bare name reads as an expression",
       span,
     )
+    parser.InfixChain(op:, next_op:, precedence:, span:) -> #(
+      "`"
+        <> op
+        <> "` is non-associative, so `"
+        <> next_op
+        <> "` (precedence "
+        <> int.to_string(precedence)
+        <> ") cannot follow it at position "
+        <> int.to_string(span.0),
+      "declare the two operators at different precedences, or group the expression with parentheses",
+      span,
+    )
     parser.TrailingTokens(token:, span:) -> {
       let token_str = case token {
         t.UnexpectedGrapheme(raw) -> string.slice(raw, 0, 1)
