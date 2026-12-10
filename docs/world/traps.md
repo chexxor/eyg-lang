@@ -1,0 +1,42 @@
+# Traps - what looks right and is wrong
+
+Append-only. One entry per trap, three lines at most, naming the wrong path taken and the
+command that proves the trap still applies. Earn an entry only after losing at least five
+tool calls to a wrong assumption.
+
+Ported from `modula` at commit `2d646cc` on 2026-12-07: only the entries whose `verify`
+command still exits 0 on this branch were carried. The `spike/eyg2llvm`, `formal/lean` and
+`switch_doc` entries were left behind because those paths do not exist here. The port log that
+records the move (`notes/porting-modula-world-model.md`) stays local to `error-reporting-p0`.
+
+- 2026-11-21 — a fresh `docs/world/` still fails `world_lint` with `purpose-missing` for
+  every git-tracked top-level directory, so the gate is red until each one has a `PURPOSE`
+  file. verify: `test -f spec/PURPOSE && test -f guides/PURPOSE && test -f packages/PURPOSE`
+
+- 2026-11-21 — the map's generated footer names `npm run world`, `world:lint` and `world:map`,
+  which come from the package template; there is no root `package.json` here, so they fail
+  and the commands in AGENTS.md are the real ones. verify: `test ! -f package.json && grep -q 'npm run world:map' docs/world/00-map.md`
+
+- 2026-11-21 — the BEAM half of the CONTRIBUTING gate cannot run on this host: no `erl`, `erlc`
+  or `escript`, so use the container invocation given there. Never `,z`/`,Z` on a bind mount (it
+  relabels the tree to `container_file_t`), never `-u 1000:1000` (rootless maps a subuid). verify: `test -z "$(command -v escript)" && podman images --format '{{.Repository}}:{{.Tag}}' | grep -qx 'docker.io/library/erlang:27-slim'`
+
+- 2026-12-03 — a slow `eyg run` is not the parser. Parsing an 88-line program is 99 ms and
+  inference of a 400-node program is ~2 ms; the ~1 s is the first *applied* hub reference, fetched
+  again every run because the cache is built per process. verify: `grep -q 'cache.empty()' packages/gleam_cli/src/eyg/cli/run.gleam && grep -q 'pub type Cache' packages/gleam_hub/src/eyg/hub/cache.gleam`
+
+- 2026-12-04 — the release ledger is not one chain per package. An entry's `entity` is inherited
+  from its `previous`, and `version` is set equal to `sequence`, so a release can join another
+  package's chain and inherit that chain's version number. verify: `grep -q 'NEW.entity := parent_record.entity' packages/hub/priv/migrations/20260404073658-create_package_entries_table.sql && grep -q 'version = sequence' packages/gleam_cli/src/eyg/cli/internal/client.gleam`
+
+- 2026-12-07 — `eyg script entry.eyg` is the repo gate but not a world-model `verify`: 87 EYG tests
+  in ~5 s on this branch (149 in ~21 s on `modula` at `2d646cc`), hub fetches, and the gate kills any
+  verify at 20 seconds. The invariant checks the wiring; CI runs the suite. verify: `grep -q 'eyg script entry.eyg' .github/workflows/test.yml && ! grep -q 'verify: .eyg script entry.eyg' docs/world/invariants.md`
+
+- 2026-12-08 — there is no per-stage string renderer left to add a message to (supersedes the
+  2026-12-07 entry): each stage builds an `eyg/parser/diagnostic.Diagnostic`; `diagnostic.render` is the only
+  renderer, `diagnostic.to_json` the only encoder (`--format` picks one), both written by `report.write`, stderr only. verify: `grep -q 'pub fn render(' packages/gleam_parser/src/eyg/parser/diagnostic.gleam && grep -q 'pub fn to_json(' packages/gleam_parser/src/eyg/parser/diagnostic.gleam && grep -q 'diagnostic.render' packages/loam/src/loam/execute.gleam && grep -q 'diagnostic.render' packages/gleam_cli/src/eyg/cli/report.gleam && grep -q 'diagnostic.to_json' packages/gleam_cli/src/eyg/cli/report.gleam && ! grep -rn 'system.stdout' packages/gleam_cli/src/eyg/cli/report.gleam`
+
+- 2026-12-08 — `json.parse(text, dag_json.decoder(..))` does not *fail* on a document whose node is missing
+  a required child member: it recurses until the runtime throws, because `dynamic/decode.subfield` builds the
+  missing field's default by running the child decoder on the parent data and the IR decoder is recursive. verify: `eyg eval -c '{"0":"f","l":"x"}' 2>&1 | grep -q 'Maximum call stack size exceeded'`

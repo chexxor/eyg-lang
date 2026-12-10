@@ -1,0 +1,12 @@
+# roster.yaml - who may write which page
+#
+# Every `owner` named in a record's front-matter must appear here, or the lint stops
+# the write. Add a row per agent; every entity id is owned by exactly one.
+version: 1
+librarian: rotating
+
+human:
+  human: [invariants, 00-map, decisions, runbooks]
+
+agents:
+  delegate: [formal.lean-proof, formal.ir-mirror, formal.proof-guide, formal.mirror-coverage, formal.corpus, formal.audit-register, guide.fence-gate, guide.compilation-pipeline, guide.ir-interpreter, guide.ffi-overview, analysis.reentrancy-check, compiler.guard-discharge, spike.ffi-mechanism, ADR-002-ffi-two-axes, ADR-003-capability-ffi, ADR-004-performance-ffi, ADR-005-grant-precedence, ADR-006-host-binding-audit]
