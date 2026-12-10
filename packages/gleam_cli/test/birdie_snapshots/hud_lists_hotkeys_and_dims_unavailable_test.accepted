@@ -26,5 +26,5 @@ test_name: hud_lists_hotkeys_and_dims_unavailable_test
 [90m[2mx spread                         [0m[1mc[0m[90m call function                  [0m[1mC[0m[90m call                           [0m 
 [1mb[0m[90m create list                    [0m[1mn[0m[90m insert integer                 [0m[1mm[0m[90m insert match                   [0m 
 [1mv[0m[90m insert variable                [0m[90m[2m< insert before                  > insert after                   [0m 
-[1menter[0m[90m run                        [0m[1m [0m[90m jump to vacant                 [0m                                  
+[1menter[0m[90m run                        [0m[1m [0m[90m jump to vacant                 [0m[90m[2mtab fill suggestion              [0m 
 [31m!1 [0m·                                                                                                

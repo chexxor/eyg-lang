@@ -3,7 +3,7 @@ import eyg/analysis/type_/isomorphic as t
 import eyg/cli/tui/helpers as h
 import eyg/cli/tui/state
 import eyg/interpreter/value
-import gleam/option.{Some}
+import gleam/option.{None, Some}
 import loam/system
 import morph/buffer
 import morph/repl/history
@@ -71,4 +71,40 @@ pub fn edits_are_checked_before_returning_to_the_view_test() {
   assert buffer.source(initial.buffer) == buffer.source(undone.buffer)
   let assert #(redone, []) = h.key(undone, "Z")
   assert Ok(t.Integer) == buffer.target_type(redone.buffer)
+}
+
+pub fn hole_suggestions_for_integer_hole_test() {
+  let #(state, _) =
+    state.init([], h.execute_state())
+    |> h.with_code("!int_add(2, todo)")
+    |> state.update(state.Input(backend.KeyPress(" ")))
+  assert ["0", "1"] == state.hole_suggestions(state)
+}
+
+pub fn hole_suggestions_include_matching_scope_variables_test() {
+  let #(state, _) =
+    state.init([], h.execute_state())
+    |> h.with_code("let n = 42 !int_add(n, todo)")
+    |> state.update(state.Input(backend.KeyPress(" ")))
+  assert ["n", "0", "1"] == state.hole_suggestions(state)
+}
+
+pub fn tab_opens_suggestions_and_chosen_value_fills_the_hole_test() {
+  let #(state, _) =
+    state.init([], h.execute_state())
+    |> h.with_code("!int_add(2, todo)")
+    |> state.update(state.Input(backend.KeyPress(" ")))
+  let #(picked, _) = state.update(state, state.Input(backend.KeyPress("tab")))
+  let assert state.PickSingle(_, _) = picked.mode
+  let #(selected, _) = h.key(picked, "down")
+  let #(filled, _) = h.key(selected, "enter")
+  assert state.Navigating == filled.mode
+  assert None == filled.message
+  assert Ok(t.Integer) == buffer.target_type(filled.buffer)
+}
+
+pub fn tab_outside_a_hole_reports_no_suggestion_test() {
+  let initial = h.with_code(state.init([], h.execute_state()), "42")
+  let #(edited, _) = h.key(initial, "tab")
+  assert Some("No suggestion for this hole") == edited.message
 }
