@@ -158,6 +158,20 @@ pub fn a_script_keeps_its_other_arguments_test() {
     == args.Script(source.File("prog.eyg"), ["--name", "x"])
 }
 
+/// A duplicated `--format` is refused, not consumed: the first one taken and
+/// a second one further along would otherwise hand the flag - and the words
+/// around it - to a program that never asked for it.
+pub fn a_duplicated_format_is_refused_test() {
+  let assert args.InvalidArguments(message) =
+    command(["--format", "json", "--format", "text", "check", "-c", "1"])
+  assert string.contains(message, "straight after the command")
+  let assert args.InvalidArguments(_) =
+    command(["check", "--format", "json", "--format", "text", "-c", "1"])
+  // The refusal does not silence the encoding question for the report itself.
+  assert args.parse(["--format", "json", "--format", "text", "check", "-c", "1"]).1 ==
+    report.Text
+}
+
 pub fn help_documents_the_format_flag_test() {
   assert string.contains(args.help_text, "--format json")
   assert string.contains(args.help_text, "--format text")

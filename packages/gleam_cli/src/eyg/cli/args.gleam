@@ -53,14 +53,27 @@ fn take_format(
   case arguments {
     ["--format"] -> Error("--format needs a value: text or json")
     ["--format", value, ..rest] ->
-      value |> format_value |> result.map(fn(format) { #(format, rest) })
+      // A second `--format` is refused, not consumed: the flag is on the tool,
+      // and one that silently means something else is the failure mode this
+      // whole rule is about.
+      case duplicated_format(rest) {
+        True -> Error(flag_usage)
+        False ->
+          value
+          |> format_value
+          |> result.map(fn(format) { #(format, rest) })
+      }
     [command, "--format", value, ..rest] ->
       case list.contains(commands, command) {
         // `check --format json -c 'x'`: the flag is on the tool.
         True ->
-          value
-          |> format_value
-          |> result.map(fn(format) { #(format, [command, ..rest]) })
+          case duplicated_format(rest) {
+            True -> Error(flag_usage)
+            False ->
+              value
+              |> format_value
+              |> result.map(fn(format) { #(format, [command, ..rest]) })
+          }
         // `prog.eyg --format json`: past the command position that token is one
         // of the script's own arguments, so it is refused rather than handed to
         // a program that never asked for it.
@@ -83,6 +96,12 @@ fn format_value(value: String) -> Result(Format, String) {
     "json" -> Ok(Json)
     other -> Error("unknown format '" <> other <> "', expected text or json")
   }
+}
+
+/// A `--format` still in the words after the tool's own flag was taken: a
+/// duplicated flag is refused, not consumed into the program's arguments.
+fn duplicated_format(words: List(String)) -> Bool {
+  list.contains(words, "--format")
 }
 
 fn command(args) {
