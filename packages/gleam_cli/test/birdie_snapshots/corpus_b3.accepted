@@ -2,6 +2,10 @@
 version: 2.0.2
 title: corpus B3
 ---
+input B3.eyg:
+<<<
+let n = 1 !int_add(n, "str")
+>>>
 exit 1
 stdout:
 (empty)

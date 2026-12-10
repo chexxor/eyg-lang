@@ -2,6 +2,10 @@
 version: 2.0.2
 title: corpus B2
 ---
+input B2.eyg:
+<<<
+todo
+>>>
 exit 1
 stdout:
 (empty)

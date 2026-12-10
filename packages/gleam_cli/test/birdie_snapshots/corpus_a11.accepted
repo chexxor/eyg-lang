@@ -2,6 +2,21 @@
 version: 2.0.2
 title: corpus A11
 ---
+input A11/main.eyg:
+<<<
+import "./lib.eyg"
+let go = (x) -> {
+  x
+}
+go(1)
+>>>
+input A11/lib.eyg:
+<<<
+let bad = (x) -> {
+  match x {}
+}
+bad
+>>>
 exit 1
 stdout:
 (empty)

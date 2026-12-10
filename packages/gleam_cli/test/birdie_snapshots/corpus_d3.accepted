@@ -2,6 +2,9 @@
 version: 2.0.2
 title: corpus D3
 ---
+input D3.missing_import.eyg.json:
+<<<
+{"0":".","i":"./missing.eyg.json"}>>>
 exit 1
 stdout:
 (empty)

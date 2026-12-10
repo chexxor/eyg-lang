@@ -2,6 +2,11 @@
 version: 2.0.2
 title: corpus G2
 ---
+input G2.four_byte_multibyte.eyg:
+<<<
+let x = "😀😀"
+u
+>>>
 exit 1
 stdout:
 (empty)

@@ -2,6 +2,10 @@
 version: 2.0.2
 title: corpus A3
 ---
+input A3.eyg:
+<<<
+[1, 2
+>>>
 exit 1
 stdout:
 (empty)

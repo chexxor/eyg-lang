@@ -2,6 +2,10 @@
 version: 2.0.2
 title: corpus B5
 ---
+input B5.eyg:
+<<<
+let a = missing_x  let b = missing_y  a
+>>>
 exit 1
 stdout:
 (empty)

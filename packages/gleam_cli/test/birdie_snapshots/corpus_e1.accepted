@@ -2,6 +2,10 @@
 version: 2.0.2
 title: corpus E1
 ---
+input E1.eyg:
+<<<
+match 5 {}
+>>>
 exit 1
 stdout:
 (empty)

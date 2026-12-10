@@ -2,6 +2,9 @@
 version: 2.0.2
 title: corpus D1.run
 ---
+input D1.bad_effect.eyg.json:
+<<<
+{"0":"a","f":{"0":"p","l":"Log"},"a":{"0":"s","v":"x"}}>>>
 exit 1
 stdout:
 (empty)
