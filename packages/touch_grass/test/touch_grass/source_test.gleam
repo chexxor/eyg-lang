@@ -108,7 +108,7 @@ pub fn near_ir_input_says_it_read_as_ir_json_test() {
   let assert Error(failure) =
     source.parse_diagnostic("{\"a\": 1}", source.Code("{\"a\": 1}"), "/work")
   let assert Some(
-    "view the syntax guide; this input also reads as IR JSON, but it has no `0` field",
+    "view the syntax guide at https://eyg.run/guides/eyg-syntax-guide; this input also reads as IR JSON, but it has no `0` field",
   ) = failure.hint
 }
 
@@ -143,7 +143,9 @@ pub fn json_input_that_is_not_ir_says_the_shape_test() {
 pub fn input_that_is_not_json_keeps_its_own_hint_test() {
   let assert Error(failure) =
     source.parse_diagnostic("{\"a\": 1", source.Code("{\"a\": 1"), "/work")
-  let assert Some("view the syntax guide") = failure.hint
+  let assert Some(
+    "view the syntax guide at https://eyg.run/guides/eyg-syntax-guide",
+  ) = failure.hint
 }
 
 /// A running program's `!parse(...)` failure keeps the text it had: the effect

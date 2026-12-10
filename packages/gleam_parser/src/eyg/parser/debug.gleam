@@ -26,7 +26,7 @@ pub fn report(reason) -> Report {
         <> t.to_string(token)
         <> "` at position "
         <> int.to_string(span.0),
-      "view the syntax guide",
+      "view the syntax guide at https://eyg.run/guides/eyg-syntax-guide",
       span,
     )
     parser.Expected(expected:, found:, span:) -> #(
@@ -36,7 +36,7 @@ pub fn report(reason) -> Report {
         <> t.to_string(found)
         <> "` at position "
         <> int.to_string(span.0),
-      "view the syntax guide",
+      "view the syntax guide at https://eyg.run/guides/eyg-syntax-guide",
       span,
     )
     parser.UnexpectEnd -> #(
