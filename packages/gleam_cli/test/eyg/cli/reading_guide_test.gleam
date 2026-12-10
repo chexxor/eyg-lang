@@ -5,6 +5,10 @@
 // message line and exit code are asserted. The guide cannot drift from what the
 // CLI prints without this suite going red: an example that no longer produces its
 // recorded first line, or an example this test cannot parse, fails the suite.
+//
+// A file-path example runs against the input files the guide prints inline -
+// every ```eyg block whose first line is `-- <path>` - so a multi-file program
+// is shown and pinned without a fixture directory.
 import eyg/cli/check
 import eyg/cli/compile
 import eyg/cli/eval
@@ -22,8 +26,6 @@ import touch_grass/source
 
 const guide_path = "../../guides/reading_error_messages.md"
 
-const fixtures_prefix = "spec/error_corpus/fixtures/"
-
 /// One documented example: the command line as the guide writes it, the inline
 /// code it carries (`-c`), the file path it names, the format it asks for, and
 /// the first line of its recorded output - the message the reader sees first.
@@ -39,15 +41,63 @@ type Example {
 
 pub fn reading_guide_examples_test() {
   let assert Ok(guide) = simplifile.read(guide_path)
+  let files = guide_files(guide)
   let failures =
     list.filter_map(pairs(guide), fn(pair) {
-      case check_example(pair.0, pair.1) {
+      case check_example(pair.0, pair.1, files) {
         Some(failure) -> Ok(failure)
         None -> Error(Nil)
       }
     })
   // Each failure names the example that drifted, so the first one is actionable.
   assert failures == []
+}
+
+/// The input files the guide prints inline: every ```eyg block whose first line
+/// is `-- <path>`, the source verbatim below it (a trailing newline added, so a
+/// program ends the way a file does). A file-path example runs against these.
+/// The sandbox needs absolute paths, so the guide's relative labels are mounted
+/// under `/`; the command resolves its relative path against the sandbox cwd
+/// (`/`), landing on the same file.
+fn guide_files(guide: String) -> List(#(String, String)) {
+  do_guide_files(string.split(guide, "\n"), [])
+}
+
+fn do_guide_files(
+  lines: List(String),
+  acc: List(#(String, String)),
+) -> List(#(String, String)) {
+  case lines {
+    [] -> list.reverse(acc)
+    [line, ..rest] ->
+      case string.trim(line) {
+        "```eyg" -> {
+          let #(block, rest) = until_fence(rest, [])
+          case string.split(block, "\n") {
+            [first, ..body] ->
+              case string.starts_with(string.trim(first), "-- ") {
+                True -> {
+                  let label =
+                    string.trim(string.slice(
+                      string.trim(first),
+                      3,
+                      string.length(string.trim(first)),
+                    ))
+                  let content = string.join(list.append(body, [""]), "\n")
+                  do_guide_files(rest, [#("/" <> label, content), ..acc])
+                }
+                False -> {
+                  let message =
+                    "the guide has an input block without a `-- <path>` label"
+                  panic as message
+                }
+              }
+            [] -> do_guide_files(rest, acc)
+          }
+        }
+        _ -> do_guide_files(rest, acc)
+      }
+  }
 }
 
 /// Every ```sh block together with the ```text block that follows it. A command
@@ -116,7 +166,11 @@ fn until_fence(
 }
 
 /// Run one example and compare its message line. `None` means the example held.
-fn check_example(line: String, recorded: String) -> Option(String) {
+fn check_example(
+  line: String,
+  recorded: String,
+  files: List(#(String, String)),
+) -> Option(String) {
   let expected = first_line(recorded)
   case parse(line) {
     Error(_) ->
@@ -124,9 +178,13 @@ fn check_example(line: String, recorded: String) -> Option(String) {
     Ok(command) -> {
       let input = case command.code {
         Some(code) -> source.Code(code)
-        None -> source.File(virtual_path(command.path))
+        None ->
+          case command.path {
+            Some(path) -> source.File(path)
+            None -> panic as "an example without code must name a path"
+          }
       }
-      let sandbox = fixture_sandbox(command.path)
+      let sandbox = sandbox.with_files(sandbox.sandbox(), files)
       let effect = case command.command {
         "eval" -> eval.execute(input, helpers.config, command.format)
         "check" -> check.execute(input, helpers.config, command.format)
@@ -232,82 +290,6 @@ fn parse(line: String) -> Result(Example, Nil) {
             format:,
           ))
       }
-    }
-  }
-}
-
-/// A fixture path becomes a virtual path so relative imports resolve the way
-/// they do on disk; an absolute path (a file that does not exist) stays as it is.
-fn virtual_path(path: Option(String)) -> String {
-  case path {
-    Some(path) ->
-      case string.starts_with(path, fixtures_prefix) {
-        True -> "/corpus/" <> string.replace(path, fixtures_prefix, "")
-        False -> path
-      }
-    None -> panic as "an example without code must name a path"
-  }
-}
-
-/// The sandbox an example runs in: the fixture and everything it imports, for
-/// fixture paths; an empty sandbox otherwise.
-fn fixture_sandbox(path: Option(String)) -> sandbox.Sandbox(Nil) {
-  case path {
-    Some(path) ->
-      case string.starts_with(path, fixtures_prefix) {
-        True -> sandbox.with_files(sandbox.sandbox(), fixture_files(path))
-        False -> sandbox.sandbox()
-      }
-    None -> sandbox.sandbox()
-  }
-}
-
-fn fixture_files(fixture: String) -> List(#(String, String)) {
-  let virtual = "/corpus/" <> string.replace(fixture, fixtures_prefix, "")
-  let contents = read_fixture(fixture)
-  let imports =
-    list.map(import_targets(contents), fn(target) {
-      let target = string.replace(target, "./", "")
-      #(
-        directory_of(virtual) <> "/" <> target,
-        read_fixture(directory_of(fixture) <> "/" <> target),
-      )
-    })
-  [#(virtual, contents), ..imports]
-}
-
-/// The string literals after `import "` in a program. `list.drop` removes the
-/// text before the first import, so every remaining part carries one target.
-fn import_targets(contents: String) -> List(String) {
-  case list.drop(string.split(contents, "import \""), 1) {
-    [] -> []
-    parts ->
-      list.filter_map(parts, fn(part) {
-        case string.split(part, "\"") {
-          [target, ..] -> Ok(target)
-          [] -> Error(Nil)
-        }
-      })
-  }
-}
-
-fn directory_of(path: String) -> String {
-  case list.reverse(string.split(path, "/")) {
-    [_, ..rest] -> string.join(list.reverse(rest), "/")
-    _ -> ""
-  }
-}
-
-fn read_fixture(path: String) -> String {
-  case simplifile.read("../../" <> path) {
-    Ok(contents) -> contents
-    Error(err) -> {
-      let message =
-        "the guide documents a fixture that is missing: "
-        <> path
-        <> ": "
-        <> simplifile.describe_error(err)
-      panic as message
     }
   }
 }
