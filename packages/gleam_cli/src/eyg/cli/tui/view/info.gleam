@@ -11,6 +11,7 @@ import eyg/ir/tree
 import gleam/int
 import gleam/list
 import gleam/option.{None}
+import gleam/string
 import morph/buffer
 import morph/projection
 
@@ -136,7 +137,18 @@ pub fn status(state: state.State) -> List(span.Line) {
                 style.default_style() |> style.with_fg(style.Indexed(1)),
               )
           }
-          span.line_new([infer, space, focus])
+          let suggestions = case state.hole_suggestions(state) {
+            [] -> []
+            suggestions -> [
+              space,
+              span.span_styled(
+                "tab: " <> string.join(suggestions, " · "),
+                style.default_style()
+                |> style.add_modifier(style.dim()),
+              ),
+            ]
+          }
+          span.line_new(list.append([infer, space, focus], suggestions))
         }
         option.Some(message), _ ->
           span.line_new([
