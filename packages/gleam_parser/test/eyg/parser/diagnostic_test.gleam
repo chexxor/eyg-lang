@@ -335,6 +335,23 @@ pub fn machine_form_of_an_unmapped_site_test() {
   assert string.contains(encoded, "\"line\":0,\"column\":0")
 }
 
+/// An info message: the command completed and simply tells the reader a fact.
+/// The text form prefixes `info:`; the machine form says `info`.
+pub fn info_severity_is_rendered_and_encoded_test() {
+  let info =
+    diagnostic.Diagnostic(
+      severity: diagnostic.Info,
+      stage: diagnostic.Run,
+      message: "the program produced nothing",
+      cause: None,
+      hint: None,
+      sites: [],
+    )
+  assert diagnostic.render([info]) == "info: the program produced nothing"
+  let encoded = json.to_string(diagnostic.to_json([info]))
+  assert string.contains(encoded, "\"severity\":\"info\"")
+}
+
 /// A host failure has words and no position, and is encoded as one diagnostic
 /// rather than as a different kind of message.
 pub fn machine_form_of_a_host_failure_test() {

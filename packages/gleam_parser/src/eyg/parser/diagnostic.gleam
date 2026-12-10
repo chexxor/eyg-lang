@@ -32,17 +32,21 @@ pub type Stage {
   Host
 }
 
-/// How serious the report is. `Warning` does not mean the command crashed or
-/// produced a wrong result: `eyg run` of a program that performed no effect at
-/// all exits non-zero so a script can notice, and the report says what
-/// happened without crying error (corpus `C7`, `E3`, bottleneck `bn15`). The
-/// severity is an addition to the one-report shape of ADR-007; the encoding is
-/// a CLI contract, not a wire format, so the field is additive.
+/// How serious the message is. `Warning` does not mean the command crashed or
+/// produced a wrong result, and `Info` is less still: a fact the command chose
+/// to state, with nothing to fix and nothing to weigh (`eyg run` of a program
+/// that performed no effect at all is one, and still exits non-zero so a script
+/// can notice - corpus `C7`, `E3`, bottleneck `bn15`). The severity is an
+/// addition to the one-report shape of ADR-007; the encoding is a CLI contract,
+/// not a wire format, so the field is additive.
 pub type Severity {
   /// Something went wrong: the command could not do what the reader asked.
   Error
   /// The command completed, but the result deserves the reader's attention.
   Warning
+  /// The command completed and has a fact to tell the reader: nothing went
+  /// wrong and nothing needs the reader's attention, only knowing.
+  Info
 }
 
 /// The state of the mapping from a site's span to source text the reader can
@@ -230,6 +234,7 @@ fn severity_json(severity: Severity) -> json.Json {
   json.string(case severity {
     Error -> "error"
     Warning -> "warning"
+    Info -> "info"
   })
 }
 
@@ -258,6 +263,7 @@ fn severity_prefix(severity: Severity) -> String {
   case severity {
     Error -> "error: "
     Warning -> "warning: "
+    Info -> "info: "
   }
 }
 

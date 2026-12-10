@@ -1,6 +1,6 @@
 ---
 name: reading_error_messages
-description: How to read an EYG failure report, and every message family the tools produce - parser, checker, compiler, runtime, host - each with a runnable example and its recorded output.
+description: How to read an EYG error message, and every message family the tools produce - parser, checker, compiler, runtime, host - each with a runnable example and its recorded output.
 ---
 
 # Reading error messages
@@ -15,9 +15,39 @@ The messages were recorded from the development build on 2026-12-08; a released 
 differently until it carries these fixes. Where a message quotes a position, it is a **byte** offset
 into the source; `line` and `column` in the machine form are 1-based character positions.
 
-## How to read a report
+## Common confusions
 
-A report is a list of diagnostics; a single failure usually prints as one block:
+The failures readers mix up most, each answered where it is explained:
+
+- **Which half of a type mismatch is the requirement?** The first. `Integer required, String
+  supplied` means the position needs an `Integer` and the value at the caret is a `String`. The
+  frame site at the bottom says where the requirement came from.
+- **Is `?a.element` an inference number?** No. `?` names a type the checker cannot pin down, and
+  `.element` says what owns it: the element type of `a`. The hint glosses every name it uses.
+  A number in a type position is a leak this guide does not carry.
+- **Why does `let todo = 1 todo` complain about a keyword?** `todo` is reserved. It is never a name,
+  so a declaration never shadows it and a use always reads as the keyword.
+- **Is `missing variable '!no_such_thing'` about a variable?** It reads that way on purpose: a
+  `!name` the builtins do not have is a `MissingBuiltin`, and the message says which builtins it
+  checked. The name shape is the builtin's, not a variable's.
+- **Did my program exit non-zero because it printed nothing?** Only `eyg run` applies the rule, and
+  it is about the program's own effects, not its output: a program that performs no effect of its
+  own gets `the program produced nothing` and exit `1`; `perform StandardOut("hi")` prints and exits
+  `0`. `eval` always prints the inspected value, and `script` keeps its own exit-code protocol.
+- **`error:` or `info:`?** The `severity` prefix says how to weigh it: `error:` means the command
+  could not do what you asked; `info:` means the command completed and simply has a fact to tell -
+  nothing went wrong and nothing needs fixing, though `eyg run` of a program that did nothing still
+  exits `1` so a script can notice.
+- **The caret is under the wrong token.** The caret sits on the construct to fix; the last frame
+  line says where the requirement came from when the two differ. If the caret and the frame disagree
+  about which line you should edit, the frame wins for the *why*, the caret for the *what*.
+- **My input looks like JSON and was refused as code.** Near-IR input is refused with a message that
+  says it read as IR JSON and why it failed - that is the IR-JSON fallback, not a text-syntax claim
+  about your program.
+
+## How to read a message
+
+Every message the tools print is one entry in a list; a single failure usually prints as one block:
 
 ```sh
 eyg check -c '!int_add(1, "2")'
@@ -63,7 +93,7 @@ hint: program must end with valid expression
 → in <inline>
 ```
 
-The same list, as data, is `--format json` on standard error: one object per diagnostic with `stage`,
+The same list, as data, is `--format json` on standard error: one object per message with `stage`,
 `severity`, `message`, `cause`, `hint`, and `sites` - each site with `role` (`primary` or `frame`),
 `label`, byte `span`, `mapping`, `detail`, and 1-based `line`/`column`. [The command line guide](cli.md)
 has the field table and how to read it from a program.
@@ -115,7 +145,7 @@ hint: view the syntax guide
 as data, and the message names both the missing construct and the token found in its place. The
 shared raise sites attach it - a pattern position wants a name, a destructuring field wants a comma
 or `}`, an argument list wants a comma or `)`, a match subject wants `{`, and so on. Reserved words
-make the case clearest: `todo` is a keyword, not a name, so `let todo = 1 todo` reports that the
+make the case clearest: `todo` is a keyword, not a name, so `let todo = 1 todo` says that the
 pattern position needed a name, with `todo` named as what was found.
 
 ```sh
@@ -331,15 +361,15 @@ hint: every `[` must be closed with a `]`
 ```
 
 Any failure inside an open construct carries the stack, not only the unclosed ones: a `let` where a
-list element belongs is reported as `unexpected `let` at position 14; still open: the list opened at
+list element belongs gets the message `unexpected `let` at position 14; still open: the list opened at
 position 8`, so the message for the two-unclosed-brackets file (`G4` in the corpus) names the
 bracket that was open instead of staying silent about it. The file's second bracket was never
 reached by the parser; naming it needs a recovered parse, which EYG does not do yet.
 
 The tool tries to read input as IR JSON first - the format published modules are written in - and
 falls back to the text parser when that fails. When the input is valid JSON but not a valid IR term,
-the report says so and why that reading failed; otherwise a hand-written IR document that is nearly
-valid would be reported as a text syntax error with nothing saying it looks like IR JSON:
+the message says so and why that reading failed; otherwise a hand-written IR document that is nearly
+valid would be refused as a text syntax error with nothing saying it looks like IR JSON:
 
 ```sh
 eyg eval -c '{"a": 1}'
@@ -357,7 +387,7 @@ fail, and the hint is the parser's own.
 
 ## Check failures
 
-The checker runs on `eyg check` (and inside `eyg overlay`). It reports every error it can in one
+The checker runs on `eyg check` (and inside `eyg overlay`). It prints every error it can in one
 batch, each at the construct the reader has to fix: an argument that disagrees, not the whole call.
 The vocabulary is eight reasons; the first is the type mismatch this page opened with.
 
@@ -512,7 +542,7 @@ program produces this; it comes from the unifier when programs are checked at th
 
 `eyg compile` produces a JavaScript program that runs on its own: there is no EYG host under it.
 Two things follow, and the compiler says both before it emits anything - a failing compile writes
-the report and leaves standard output empty, so a captured program is never half-written.
+the messages and leaves standard output empty, so a captured program is never half-written.
 
 **`EmptyMatch`** - a `match` with no branch has no shape in the backend. The caret covers the whole
 `match`, the construct you have to fix.
@@ -654,7 +684,7 @@ hint: add a matching case branch or an otherwise branch for this tag
 ```
 
 **`UnhandledEffect`** - an effect performed with no handler (`unhandled effect <Label>(<value>)`).
-The checker reports the same clash at check time in the same vocabulary - `MissingEffect` in
+The checker raises the same clash at check time in the same vocabulary - `MissingEffect` in
 [check failures](#check-failures) - so a program fails both stages in the same words. The `Abort`
 label is the exception: it reads `Aborted with reason: <value>` - see
 [host failures and aborts](#host-failures-and-aborts).
@@ -678,7 +708,7 @@ hint: handle this effect or run the program in a runtime that supports it
 ```
 
 **`IncorrectTerm`** - a value of the wrong shape for an operation (`unexpected term, expected: <t>
-got: <value>`). The value the operation received is named, so the report points at the term that
+got: <value>`). The value the operation received is named, so the message points at the term that
 broke:
 
 ```sh
@@ -700,7 +730,7 @@ hint: check the value passed to this operation has the expected shape
 ```
 
 **`MissingField`** - selecting or overwriting a record field that is not there
-(`record <value> has no field: <label>`). The report names the record that broke, not only the
+(`record <value> has no field: <label>`). The message names the record that broke, not only the
 missing field, so you can see what the record actually holds:
 
 ```sh
@@ -734,24 +764,25 @@ hint: on the JavaScript target integers must be within the safe range (-(2^53-1)
 
 `eyg run` exits non-zero even when the program did not crash: a program that ran to completion
 without performing one effect of its own had nothing to show, and a silent success is indistinguishable
-from a program that was compiled down to nothing. The report is a `warning`, not an `error` - the
-program did not fail - but the exit code is non-zero, so a script can notice.
+from a program that was compiled down to nothing. The message is an `info`, not an `error` - nothing
+went wrong and nothing needs attention, the program did not fail - but the exit code is non-zero, so a
+script can notice.
 
 ```sh
 eyg run -c '!int_add(1)(2)'
 ```
 ```text
-warning: the program produced nothing
+info: the program produced nothing
 hint: the program performed no effect, so it had nothing to show - print a value with perform StandardOut, or perform another effect
 ```
 
-The same report as data:
+The same message as data:
 
 ```sh
 eyg run --format json -c '!int_add(1)(2)'
 ```
 ```text
-[{"stage":"run","severity":"warning","message":"the program produced nothing","cause":null,"hint":"the program performed no effect, so it had nothing to show - print a value with perform StandardOut, or perform another effect","sites":[]}]
+[{"stage":"run","severity":"info","message":"the program produced nothing","cause":null,"hint":"the program performed no effect, so it had nothing to show - print a value with perform StandardOut, or perform another effect","sites":[]}]
 ```
 
 The rule is about the program's own effects, not about what reached standard output: a program that
@@ -766,7 +797,7 @@ abort channel.
 **Host failures** are words from a boundary with no position to name - reading a file, a hub call.
 They carry the boundary's own `error:` and `hint:` rows, with no caret. The hint is chosen per cause:
 a file that exists but is not valid UTF-8 is told to save it as UTF-8, not to check the path. In the
-machine form they are one `host` stage diagnostic with `sites: []`, and the boundary's words are
+machine form they are one `host`-stage message with `sites: []`, and the boundary's words are
 decoded back into the container's own fields - the message without its `error:` decoration, the hint
 in a field of its own - so a tool reads one kind of thing:
 
@@ -797,7 +828,7 @@ hint: handle the abort effect or avoid performing it in this runtime
 ```
 
 When the runtime aborts for a failure of its own - a module the program imports could not be
-loaded - the report translates the loader's words into the author's vocabulary and sets them under
+loaded - the message translates the loader's words into the author's vocabulary and sets them under
 a `caused by:` layer. A missing import reaches the same channel:
 
 ```sh
@@ -814,32 +845,3 @@ vocabulary the author wrote the program in, and the cause says what broke under 
 author performed themselves has no deeper cause, so it carries no `caused by:` row - the reason is
 quoted as written. In the machine form the cause is a `cause` field beside `message`, null when
 there is none.
-
-## Common confusions
-
-The failures readers mix up most, each answered where it is explained:
-
-- **Which half of a type mismatch is the requirement?** The first. `Integer required, String
-  supplied` means the position needs an `Integer` and the value at the caret is a `String`. The
-  frame site at the bottom says where the requirement came from.
-- **Is `?a.element` an inference number?** No. `?` names a type the checker cannot pin down, and
-  `.element` says what owns it: the element type of `a`. The hint glosses every name it uses.
-  A number in a type position is a leak this guide does not carry.
-- **Why does `let todo = 1 todo` complain about a keyword?** `todo` is reserved. It is never a name,
-  so a declaration never shadows it and a use always reports the keyword.
-- **Is `missing variable '!no_such_thing'` about a variable?** It reads that way on purpose: a
-  `!name` the builtins do not have is a `MissingBuiltin`, and the message says which builtins it
-  checked. The name shape is the builtin's, not a variable's.
-- **Did my program exit non-zero because it printed nothing?** Only `eyg run` applies the rule, and
-  it is about the program's own effects, not its output: a program that performs no effect of its
-  own gets `the program produced nothing` and exit `1`; `perform StandardOut("hi")` prints and exits
-  `0`. `eval` always prints the inspected value, and `script` keeps its own exit-code protocol.
-- **`warning:` or `error:`?** The `severity` prefix says how to weigh it: a warning is a report the
-  tool still considers a failed exit (`1`), with a softer word because the program did what it
-  asked and had nothing to show.
-- **The caret is under the wrong token.** The caret sits on the construct to fix; the last frame
-  line says where the requirement came from when the two differ. If the caret and the frame disagree
-  about which line you should edit, the frame wins for the *why*, the caret for the *what*.
-- **My input looks like JSON and was refused as code.** Near-IR input is refused with a report that
-  says it read as IR JSON and why it failed - that is the IR-JSON fallback, not a text-syntax claim
-  about your program.
