@@ -28,7 +28,8 @@ eyg check -c 'missing_thing' 1>/dev/null   # prints the report
 - A command that fails produces **nothing** on standard output. Capturing `compile` on a program it
   refuses gives an empty file and a report, never half a program.
 - The exit status is the failure signal: `0` produced something, `1` reported something, and the
-  report is already on the channel.
+  report is already on the channel. `eyg script` is the exception: it exits with the program's own
+  integer, whatever that is.
 
 ## `--format text|json`
 
@@ -74,7 +75,7 @@ error it can, so a batch is several objects):
 | `message` | the stage's own words; wording stays per stage |
 | `cause` | what broke under the message, in the author's vocabulary, or `null` when the message is the whole story - today only the runtime's loader aborts carry one |
 | `hint` | what to do about it, or `null` when there is no action to suggest |
-| `sites` | the places to look, first one first; `role` is `primary` (the failure) then `frame` (each call that led to it) |
+| `sites` | the places to look, innermost first; each has a `role`: `primary` marks the construct to fix and `frame` the calls that led to it - the primary is marked, not put first, so it is not necessarily `sites[0]` |
 | `label` | the file the reader would type, or `<inline>` for `-c` source |
 | `span` | `[start, end]` **byte** offsets into that file, half open: the bytes of the construct to fix |
 | `mapping` | `text` (the tool has that file's text, so `line`, `column` and a caret are real), `no_text` (it does not - a body fetched by CID), `no_position` (nothing to point at) |
@@ -118,7 +119,7 @@ The report is on standard error, so redirect stdout away to keep the array clean
 eyg --format json run some.eyg 2>&1 1>/dev/null | bun -e '
   const report = JSON.parse(await Bun.stdin.text());
   for (const d of report) {
-    const site = d.sites[0];
+    const site = d.sites.find((s) => s.role === "primary") ?? d.sites[0];
     console.log(`${d.stage}: ${d.message}`);
     if (site) console.log(`  ${site.label}:${site.line}:${site.column} bytes ${site.span}`);
   }
@@ -131,8 +132,8 @@ kind of thing rather than JSON sometimes and prose other times.
 
 ## A failure of each stage, as data
 
-Parse (`eyg eval --format json -c 'let x 5'`) - a parse site carries no file label, because the parser
-knows offsets and not files:
+Parse (`eyg eval --format json -c 'let x 5'`) - the parser knows offsets and not files, so it
+leaves the site label empty and the reader that read the source fills it in:
 
 ```json
 [{"stage":"parse","severity":"error","message":"expected `=` after let binding name at position 6",
