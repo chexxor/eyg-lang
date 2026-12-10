@@ -4,6 +4,12 @@ title: corpus G1 frame and excerpt agree
 file: ./test/error_corpus_test.gleam
 test_name: corpus_g1_frame_and_excerpt_agree_test
 ---
+input G1.multiline_multibyte.eyg:
+<<<
+let x = "ééééé"
+let y = 1
+u
+>>>
 error: variable undefined: u
 hint: check the variable name or add a `let` binding before it is used
 

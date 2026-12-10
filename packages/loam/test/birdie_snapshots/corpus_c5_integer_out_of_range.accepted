@@ -4,6 +4,10 @@ title: corpus C5 integer out of range
 file: ./test/error_corpus_test.gleam
 test_name: corpus_c5_integer_out_of_range_test
 ---
+input C5.eyg:
+<<<
+!int_multiply(4503599627370496, 2)
+>>>
 error: integer out of range
 hint: on the JavaScript target integers must be within the safe range (-(2^53-1) to 2^53-1)
 
