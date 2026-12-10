@@ -214,8 +214,9 @@ pub fn deep_values_elide_at_the_cap_test() {
 
 // The abort channel's cause layer: a loader failure is translated into the
 // author's vocabulary, with a `caused by` cause and a hint matched to it. An
-// abort the author performed matches none of the loader's prefixes and is
-// quoted as written, with no cause.
+// abort the author performed is quoted as written, with no cause - unless its
+// text starts with a loader prefix, which the tool cannot tell apart from a
+// genuine loader failure (the channel is overloaded; the guide says so).
 
 fn abort(text: String) -> break.Reason(Nil, Nil) {
   break.UnhandledEffect("Abort", v.String(text))
@@ -278,6 +279,22 @@ pub fn author_abort_is_quoted_without_a_cause_test() {
   assert simple_debug.cause(reason) == None
   assert simple_debug.hint(reason)
     == "handle the abort effect or avoid performing it in this runtime"
+}
+
+/// The overload, pinned: an author-written reason that starts with a loader
+/// prefix is indistinguishable from a genuine loader failure, so it is
+/// translated too. The guide says so; a future fix that separates the two
+/// channels must change this test with it.
+pub fn author_abort_with_a_loader_prefix_is_translated_test() {
+  let reason = abort(simple_debug.abort_fetch_prefix <> "bafyabc")
+  assert simple_debug.describe(reason)
+    == "the program could not load a module it depends on"
+  assert simple_debug.cause(reason)
+    == Some(
+      "the module #bafyabc or one of its dependencies could not be fetched",
+    )
+  assert simple_debug.hint(reason)
+    == "check that the module is published and can be reached"
 }
 
 // Causal focus: the report names the record that broke, not only the field
