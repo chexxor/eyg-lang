@@ -10,7 +10,7 @@
 // The sandbox sees the files under /corpus/<label> so that a relative
 // `import "./lib.eyg"` resolves the way it does on disk. Entries that reach
 // the hub (C7b, D5) or the emitted JavaScript (E3) cannot be held in a unit
-// test - they live in spec/error_corpus/reproduce.sh.
+// test - they live in spec/error_corpus/reproduce.mjs.
 import birdie
 import eyg/cli/check
 import eyg/cli/compile
@@ -133,7 +133,7 @@ fn ir_entries() -> List(Entry) {
 
 /// `E1` and `E2` sit here now because the compile path no longer crashes: the
 /// failure is a diagnostic a snapshot can hold. `E3` is about the JavaScript the
-/// compiler emits, which this suite does not run, so it stays in reproduce.sh.
+/// compiler emits, which this suite does not run, so it stays in reproduce.mjs.
 fn compile_entries() -> List(Entry) {
   [
     one("E1", Compile, "match 5 {}\n"),
