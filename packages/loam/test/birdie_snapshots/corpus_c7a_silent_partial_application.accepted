@@ -4,4 +4,8 @@ title: corpus C7a silent partial application
 file: ./test/error_corpus_test.gleam
 test_name: corpus_c7a_silent_partial_test
 ---
+input C7a.eyg:
+<<<
+!int_add(1)(2)
+>>>
 3

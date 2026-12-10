@@ -4,6 +4,10 @@ title: corpus C2 not a function
 file: ./test/error_corpus_test.gleam
 test_name: corpus_c2_not_a_function_test
 ---
+input C2.eyg:
+<<<
+1(2)
+>>>
 error: function expected got: 1
 hint: only functions, builtins, and partially applied operations can be called
 
