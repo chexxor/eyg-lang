@@ -1,1 +1,0 @@
-let boom = (x) -> { perform Log(x) } boom(1)

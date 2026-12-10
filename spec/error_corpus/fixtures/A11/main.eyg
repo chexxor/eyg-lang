@@ -1,5 +1,0 @@
-import "./lib.eyg"
-let go = (x) -> {
-  x
-}
-go(1)

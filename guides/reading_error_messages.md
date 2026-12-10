@@ -561,19 +561,37 @@ operation the program wrote (`!int_add(1)`), and a value nested deeper than the 
 elides with `…`. These reasons come from the runtime itself: `eyg run` evaluates without a prior type
 check, so a program `eyg check` would refuse still reaches this vocabulary here.
 
-The shape of a run failure with frames, from an imported module that matched nothing:
+The shape of a run failure with frames, from an imported module that matched
+nothing. The two programs are printed inline - a file-path example runs against
+the input files the guide carries, so nothing outside this page is needed:
+
+```eyg
+-- c6/caller.eyg
+let lib = import "./lib.eyg"
+let go = (x) -> {
+  lib(1)
+}
+go(1)
+```
+```eyg
+-- c6/lib.eyg
+let bad = (x) -> {
+  match x {}
+}
+bad
+```
 
 ```sh
-eyg run spec/error_corpus/fixtures/C6/caller.eyg
+eyg run c6/caller.eyg
 ```
 ```text
 error: no cases matched for: 1
 hint: add a matching case branch or an otherwise branch for this tag
 
-→ in spec/error_corpus/fixtures/C6/lib.eyg:2
+→ in c6/lib.eyg:2
  2 |   match x {}
        ^^^^^^^^^^
-  in spec/error_corpus/fixtures/C6/caller.eyg:3 (1)
+  in c6/caller.eyg:3 (1)
 ```
 
 Every reason the runtime raises:

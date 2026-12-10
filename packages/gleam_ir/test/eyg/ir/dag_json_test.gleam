@@ -109,17 +109,20 @@ pub fn reject_pinned_reference_without_version_test() {
 // written with. The wire is unchanged - these tests are about a tool that has the
 // text in hand and has to say where the node it blames sits in it.
 
-/// The documents the error corpus keeps as IR, read exactly as they are written.
+/// The documents the error corpus keeps as IR, inline exactly as they are
+/// written (the corpus retired its fixture files; each document lives here).
 fn corpus_documents() -> List(#(String, String)) {
   [
-    #("D1", "../../spec/error_corpus/fixtures/D1.bad_effect.eyg.json"),
-    #("D2", "../../spec/error_corpus/fixtures/D2.bad_builtin_arg.eyg.json"),
-    #("D3", "../../spec/error_corpus/fixtures/D3.missing_import.eyg.json"),
+    #(
+      "D1",
+      "{\"0\":\"a\",\"f\":{\"0\":\"p\",\"l\":\"Log\"},\"a\":{\"0\":\"s\",\"v\":\"x\"}}",
+    ),
+    #(
+      "D2",
+      "{\"0\":\"a\",\"f\":{\"0\":\"p\",\"l\":\"Log\"},\"a\":{\"0\":\"a\",\"f\":{\"0\":\"b\",\"l\":\"int_add\"},\"a\":{\"0\":\"i\",\"v\":1}}}",
+    ),
+    #("D3", "{\"0\":\".\",\"i\":\"./missing.eyg.json\"}"),
   ]
-  |> list.map(fn(where) {
-    let #(name, path) = where
-    #(name, read_document(path))
-  })
 }
 
 /// Every document these tests read: the corpus as written, and every shape the
@@ -157,10 +160,6 @@ fn walked(node: tree.Node(#(Int, Int))) -> List(tree.Node(#(Int, Int))) {
     ]
     _ -> [node]
   }
-}
-
-fn read_document(path: String) -> String {
-  simplifile.read(path) |> should.be_ok
 }
 
 /// The bytes a span covers, cut out of the document.
@@ -219,15 +218,10 @@ pub fn spanned_nodes_are_their_own_bytes_test() {
 }
 
 pub fn spanned_d1_node_spans_test() {
-  let text =
-    read_document("../../spec/error_corpus/fixtures/D1.bad_effect.eyg.json")
   let func = "{\"0\":\"p\",\"l\":\"Log\"}"
   let argument = "{\"0\":\"s\",\"v\":\"x\"}"
   // The document this pins, byte for byte: the effect applied to a string.
-  should.equal(
-    text,
-    "{\"0\":\"a\",\"f\":" <> func <> ",\"a\":" <> argument <> "}",
-  )
+  let text = "{\"0\":\"a\",\"f\":" <> func <> ",\"a\":" <> argument <> "}"
 
   let func_at = string.byte_size("{\"0\":\"a\",\"f\":")
   let argument_at =
@@ -241,16 +235,12 @@ pub fn spanned_d1_node_spans_test() {
 }
 
 pub fn spanned_d2_node_spans_test() {
-  let text =
-    read_document(
-      "../../spec/error_corpus/fixtures/D2.bad_builtin_arg.eyg.json",
-    )
   let func = "{\"0\":\"p\",\"l\":\"Log\"}"
   let inner =
     "{\"0\":\"a\",\"f\":{\"0\":\"b\",\"l\":\"int_add\"},\"a\":{\"0\":\"i\",\"v\":1}}"
   let inner_func = "{\"0\":\"b\",\"l\":\"int_add\"}"
   let inner_argument = "{\"0\":\"i\",\"v\":1}"
-  should.equal(text, "{\"0\":\"a\",\"f\":" <> func <> ",\"a\":" <> inner <> "}")
+  let text = "{\"0\":\"a\",\"f\":" <> func <> ",\"a\":" <> inner <> "}"
 
   let func_at = string.byte_size("{\"0\":\"a\",\"f\":")
   let inner_at = func_at + string.byte_size(func) + string.byte_size(",\"a\":")
