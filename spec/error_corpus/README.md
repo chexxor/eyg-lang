@@ -21,17 +21,17 @@ through the file that imports it (`A11/main.eyg`, `C6/caller.eyg`), not on its o
 
 | id | command | exit | label | pinned by |
 | --- | --- | --- | --- | --- |
-| A1 | `eval fixtures/A1.eyg` | 1 | clear | snapshot (parser, CLI) |
-| A2 | `eval fixtures/A2.eyg` | 1 | clear | snapshot (parser, CLI) |
-| A3 | `eval fixtures/A3.eyg` | 1 | unlocatable | snapshot (parser, CLI) |
-| A4 | `eval fixtures/A4.eyg` | 1 | unlocatable | snapshot (parser, CLI) |
-| A5 | `eval fixtures/A5.eyg` | 1 | clear | snapshot (parser, CLI) |
-| A6 | `eval fixtures/A6.eyg` | 1 | clear | snapshot (parser, CLI) |
-| A7 | `eval fixtures/A7.eyg` | 1 | clear | snapshot (parser, CLI) |
-| A8 | `eval fixtures/A8.eyg` | 1 | clear | snapshot (parser, CLI) |
-| A9 | `eval fixtures/A9.eyg` | 1 | clear | snapshot (parser, CLI) |
-| A10 | `eval fixtures/A10.eyg` | 1 | clear | snapshot (parser, CLI) |
-| A11 | `eval fixtures/A11/main.eyg` | 1 | clear | snapshot (parser, CLI) |
+| A1 | `eval fixtures/A1.eyg` | 1 | clear | snapshot (CLI) |
+| A2 | `eval fixtures/A2.eyg` | 1 | clear | snapshot (CLI) |
+| A3 | `eval fixtures/A3.eyg` | 1 | unlocatable | snapshot (CLI) |
+| A4 | `eval fixtures/A4.eyg` | 1 | unlocatable | snapshot (CLI) |
+| A5 | `eval fixtures/A5.eyg` | 1 | clear | snapshot (CLI) |
+| A6 | `eval fixtures/A6.eyg` | 1 | clear | snapshot (CLI) |
+| A7 | `eval fixtures/A7.eyg` | 1 | clear | snapshot (CLI) |
+| A8 | `eval fixtures/A8.eyg` | 1 | clear | snapshot (CLI) |
+| A9 | `eval fixtures/A9.eyg` | 1 | clear | snapshot (CLI) |
+| A10 | `eval fixtures/A10.eyg` | 1 | clear | snapshot (CLI) |
+| A11 | `eval fixtures/A11/main.eyg` | 1 | clear | snapshot (CLI) |
 | B1 | `check fixtures/B1.eyg` | 1 | clear | snapshot (CLI) |
 | B2 | `check fixtures/B2.eyg` | 1 | clear | snapshot (CLI) |
 | B3 | `check fixtures/B3.eyg` | 1 | clear, whole-call span | snapshot (CLI) |
@@ -57,7 +57,7 @@ through the file that imports it (`A11/main.eyg`, `C6/caller.eyg`), not on its o
 | G1 | `eval fixtures/G1.multiline_multibyte.eyg` | 1 | bn6 geometry | snapshot (loam, CLI) |
 | G2 | `eval fixtures/G2.four_byte_multibyte.eyg` | 1 | bn6 geometry | snapshot (loam, CLI) |
 | G3 | `eval fixtures/G3.heavy_multibyte.eyg` | 1 | bn6 geometry | snapshot (loam, CLI) |
-| G4 | `eval fixtures/G4.two_unclosed_brackets.eyg` | 1 | bn7, bn10 | snapshot (parser, CLI) |
+| G4 | `eval fixtures/G4.two_unclosed_brackets.eyg` | 1 | bn7, bn10 | snapshot (CLI) |
 
 Thirty-two corpus entries, 33 commands: `D4` is `check` run on the `D1` input, the same failing
 block seen by a second command. `G1`-`G4` are the extra reproductions recorded in
@@ -66,29 +66,52 @@ geometry ones - the frame line (4, 3, 6) and the excerpt line (3, 2, 5) disagree
 and character counts are mixed - and `G4` is two unclosed brackets producing one message that names
 neither. 38 files: `A11/lib.eyg` and `C6/lib.eyg` are imported helpers, the rest are entries.
 
-## The three layers
+## The two layers
 
-- `packages/gleam_parser/test/eyg/parser/corpus_test.gleam` - the parse reason rendered by
-  `parser.format_error`. Where caret geometry and bracket spans live.
 - `packages/loam/test/error_corpus_test.gleam` - the runtime failure rendered by
   `execute.render_error`. Where the frame line, the excerpt line and the caret column are
-  computed.
+  computed. Pins C1-C5, C7a and G1-G3 at the renderer level.
 - `packages/gleam_cli/test/eyg/cli/error_corpus_test.gleam` - the whole command, driven
   through the loam sandbox: the text, the stream each line landed on, and the exit status.
+  Pins every entry except the three below, parse errors included: the corpus once had a
+  parser-level layer, but it was folded into this one, so a single entry drives the real
+  command end to end.
 
-Each entry in the CLI layer is a birdie snapshot in `test/birdie_snapshots/`. A completeness
-test in each of the parser and CLI suites fails if a fixture appears in this directory
-without a snapshot, so the corpus cannot drift silently. The parser suite pins exactly the
-fixtures the parser itself rejects; the CLI suite pins everything else except the three below.
+Each entry in the CLI layer is a birdie snapshot in `test/birdie_snapshots/`. The
+completeness test at the bottom of the CLI suite fails if a fixture appears in `fixtures/`
+without an entry here or in `pinned_elsewhere`, so the corpus cannot drift silently.
 
-Three entries are pinned by `spec/error_corpus/reproduce.sh` instead, and the reasons are
-listed in that file and in `pinned_elsewhere` in the CLI suite: one defect lives in the
-JavaScript the compiler emits (the suite does not run emitted programs), and two entries
-resolve a named package against the configured hub (a unit test must not depend on the
-network). `E1` and `E2` moved out of this list on 2026-12-08: they were here because the
-compile path crashed, and a panicking test fails the suite instead of snapshotting. The
-compiler reports now, so they are snapshots like everything else - which is also why
-`reproduce.sh` no longer mentions a Gleam panic.
+## Division of labour with `reproduce.sh`
+
+`spec/error_corpus/reproduce.sh` is not a second driver of the corpus - it pins exactly the
+three entries a snapshot test structurally cannot hold, and its header states the rule:
+
+- `E3`: the defect is in the JavaScript the compiler emits - the suite does not run emitted
+  programs, so the script compiles the fixture, greps the emitted effects table and runs the
+  result with `bun`;
+- `C7b` and `D5`: a named package reference reaches the configured hub - a unit test must not
+  depend on the network, so the script drives the real CLI instead.
+
+The CLI suite's `pinned_elsewhere` list mirrors those three ids, and the drift guard excludes
+eactly them. The split moves in one direction: `E1` and `E2` left the script on 2026-12-08
+when the compiler started reporting instead of crashing, and became snapshots like everything
+else. An entry leaves `reproduce.sh` as soon as it becomes snapshotable.
+
+## Adding a new entry
+
+A new entry is a **self-contained snapshot entry**, and all of its pieces land in one commit:
+
+1. the input under `fixtures/` - a single `<id>.eyg`, a directory for a multi-file program
+   (`A11/`, `C6/`), or a `.eyg.json` for IR input;
+2. the entry wired by id in the CLI suite (and in the loam suite when the defect is a runtime
+   rendering one);
+3. its birdie pin, accepted from the real output.
+
+The drift guard fails the suite if a fixture appears without an entry, so the pieces cannot
+land apart. The one exception: an entry that is structurally unsnapshotable may live in
+`reproduce.sh`, and its case comment must cite which of the two reasons above applies. There
+is no third placement, and no expected-output file beside a fixture - fixtures are inputs,
+the expectation lives with the test that pins it.
 
 ## Re-baselining deliberately
 
