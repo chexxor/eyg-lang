@@ -144,7 +144,7 @@ pub fn status(state: state.State) -> List(span.Line) {
               span.span_styled(
                 "tab: " <> string.join(suggestions, " · "),
                 style.default_style()
-                |> style.add_modifier(style.dim()),
+                  |> style.add_modifier(style.dim()),
               ),
             ]
           }

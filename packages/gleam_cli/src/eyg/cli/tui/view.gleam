@@ -24,7 +24,20 @@ import morph/projection
 import morph/repl/history
 
 pub fn render(state: state.State, screen: geometry.Rect) {
-  let status_lines = info.status(state)
+  // While the window is scrolled away from the live end, say so in the
+  // status area; any key press returns to the end.
+  let status_lines = case state.scroll, state.mode {
+    _, state.Navigating if state.scroll > 0 -> [
+      span.line_new([
+        span.span_styled(
+          "▲ scrolled · any key returns to the end",
+          style.default_style() |> style.add_modifier(style.dim()),
+        ),
+      ]),
+    ]
+    _, _ -> []
+  }
+  let status_lines = list.append(status_lines, info.status(state))
   let hud_lines = hud.lines(state, screen.size.width)
   // The HUD gives way to the status line and the editor on small screens.
   let hud_height =
@@ -108,14 +121,20 @@ pub fn render(state: state.State, screen: geometry.Rect) {
       visible_height,
     )
   // Like a shell, keep the end of the program visible as it grows upward,
-  // or while browsing, the end of the selected entry.
+  // or while browsing, the end of the selected entry. The mouse wheel lifts
+  // the window off the end; it is clamped to what is actually hidden.
+  let scrolled = case state.mode {
+    state.Navigating ->
+      int.min(state.scroll, int.max(0, line_count - visible_height))
+    _ -> 0
+  }
   let end = case selected {
     Some(selected) ->
       list.take(groups, list.length(groups) - selected)
       |> list.map(list.length)
       |> int.sum
       |> int.max(visible_height)
-    None -> line_count
+    None -> line_count - scrolled
   }
   let lines = list.take(lines, end) |> list.drop(end - visible_height)
 

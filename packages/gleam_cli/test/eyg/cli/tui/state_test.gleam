@@ -108,3 +108,47 @@ pub fn tab_outside_a_hole_reports_no_suggestion_test() {
   let #(edited, _) = h.key(initial, "tab")
   assert Some("No suggestion for this hole") == edited.message
 }
+
+pub fn mouse_wheel_scrolls_the_window_and_keys_return_it_test() {
+  let initial = h.with_code(state.init([], h.execute_state()), "let x = 1")
+  assert 0 == initial.scroll
+  let #(scrolled, _) =
+    state.update(
+      initial,
+      state.Input(backend.MouseScroll(x: 0, y: 0, up: True)),
+    )
+  let #(scrolled, _) =
+    state.update(
+      scrolled,
+      state.Input(backend.MouseScroll(x: 0, y: 0, up: True)),
+    )
+  assert 2 == scrolled.scroll
+  let #(back, _) =
+    state.update(
+      scrolled,
+      state.Input(backend.MouseScroll(x: 0, y: 0, up: False)),
+    )
+  assert 1 == back.scroll
+  // Scrolling down past the pinned end clamps at 0.
+  let #(bottom, _) =
+    state.update(back, state.Input(backend.MouseScroll(x: 0, y: 0, up: False)))
+  assert 0 == bottom.scroll
+  // Any key press returns the view to the live end.
+  let #(scrolled, _) =
+    state.update(bottom, state.Input(backend.MouseScroll(x: 0, y: 0, up: True)))
+  let #(returned, _) =
+    state.update(scrolled, state.Input(backend.KeyPress("esc")))
+  assert 0 == returned.scroll
+}
+
+pub fn mouse_wheel_is_ignored_outside_navigating_test() {
+  let initial = h.with_code(state.init([], h.execute_state()), "42")
+  let #(editing, _) = h.key(initial, "n")
+  let assert state.FreeInput(_, _) = editing.mode
+  let #(edited, _) =
+    state.update(
+      editing,
+      state.Input(backend.MouseScroll(x: 0, y: 0, up: True)),
+    )
+  assert 0 == edited.scroll
+}
