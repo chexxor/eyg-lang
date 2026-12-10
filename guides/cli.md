@@ -70,7 +70,7 @@ error it can, so a batch is several objects):
 | field | meaning |
 | --- | --- |
 | `stage` | `parse`, `check`, `run`, `compile` or `host` - which part of the pipeline failed |
-| `severity` | `error` when the command could not do what the reader asked, `warning` when it completed but the result deserves attention - today `eyg run` of a program that performed no effect (`warning: the program produced nothing`, exit non-zero) |
+| `severity` | `error` when the command could not do what the reader asked, `info` when the command completed and simply has a fact to tell, `warning` for a completed command whose result deserves attention (no message uses it today) - `eyg run` of a program that performed no effect says `info: the program produced nothing` and exits non-zero |
 | `message` | the stage's own words; wording stays per stage |
 | `cause` | what broke under the message, in the author's vocabulary, or `null` when the message is the whole story - today only the runtime's loader aborts carry one |
 | `hint` | what to do about it, or `null` when there is no action to suggest |

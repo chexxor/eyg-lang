@@ -5,8 +5,8 @@
 //// so the position, the reason and what each unresolved type is called all
 //// travel together. This module is where that report becomes the container the
 //// CLI carries, with the words the checker's own vocabulary supplies. It also
-//// builds the one report no stage raised from a reason: the run-time
-//// "produced nothing" warning (`produced_nothing`).
+//// builds the one message no stage raised from a reason: the run-time
+//// "produced nothing" info (`produced_nothing`).
 
 import eyg/analysis/inference/levels_j/contextual as infer
 import eyg/analysis/type_/binding/debug
@@ -115,14 +115,15 @@ fn source_site(location: source.Location, cwd: String) -> diagnostic.Site {
 ///
 /// Exiting 0 here is silent success: nothing tells the reader a program that
 /// did nothing apart from one that was compiled down to nothing (corpus `C7`,
-/// `E3`, bottleneck `bn15`). The report is a warning, not an error - the
-/// program did not fail - and `eyg run` exits non-zero so a script can notice.
+/// `E3`, bottleneck `bn15`). The message is info, not even a warning - nothing
+/// went wrong and nothing needs attention, the reader just deserves to know -
+/// and `eyg run` exits non-zero so a script can notice.
 /// There is no site: the program has no position to blame; it ran, to the end,
 /// and did nothing observable.
 pub fn produced_nothing() -> diagnostic.Diagnostic {
   diagnostic.Diagnostic(
     stage: diagnostic.Run,
-    severity: diagnostic.Warning,
+    severity: diagnostic.Info,
     message: "the program produced nothing",
     cause: None,
     hint: Some(

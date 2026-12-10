@@ -2,4 +2,4 @@
 version: 2.0.2
 title: program produced nothing json
 ---
-[{"stage":"run","severity":"warning","message":"the program produced nothing","cause":null,"hint":"the program performed no effect, so it had nothing to show - print a value with perform StandardOut, or perform another effect","sites":[]}]
+[{"stage":"run","severity":"info","message":"the program produced nothing","cause":null,"hint":"the program performed no effect, so it had nothing to show - print a value with perform StandardOut, or perform another effect","sites":[]}]

@@ -34,9 +34,10 @@ pub fn execute(
     // output: a program that read the clock and dropped the value did something,
     // while one that only computed a value did nothing observable, and exiting 0
     // here is silent success - nothing tells the two apart afterwards (corpus
-    // `C7`, `E3`, bottleneck `bn15`). The warning is not a failure - the program
-    // did not crash - but the command exits non-zero so a script can notice, and
-    // the report travels on the one channel, in whichever encoding was asked for.
+    // `C7`, `E3`, bottleneck `bn15`). The message is info, not a failure - the
+    // program did not crash - but the command exits non-zero so a script can
+    // notice, and the report travels on the one channel, in whichever encoding
+    // was asked for.
     Ok(_) ->
       case produced {
         True -> system.Done(Ok(0))

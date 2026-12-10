@@ -10,7 +10,7 @@ exit 1
 stdout:
 (empty)
 stderr:
-warning: the program produced nothing
+info: the program produced nothing
 hint: the program performed no effect, so it had nothing to show - print a value with perform StandardOut, or perform another effect
 returned:
 Ok(1)

@@ -109,7 +109,7 @@ pub fn inline_absolute_import_works_test() {
   let assert Ok(cwd) = simplifile.current_directory()
   let path = cwd <> "/test/fixtures/source_relative/value.eyg"
   // The True branch performs an effect: a program that performed none would
-  // exit non-zero with the produced-nothing warning, and the exit code alone
+  // exit non-zero with the produced-nothing info, and the exit code alone
   // would no longer say whether the import worked.
   let code = "let value = import \"" <> path <> "\"
 match !equal(value, 5) {
@@ -124,7 +124,7 @@ match !equal(value, 5) {
 
 pub fn a_program_that_produced_nothing_is_not_a_silent_success_test() {
   // Corpus C7: a partially applied builtin applied to a second value runs to
-  // completion and shows nothing. The warning goes on the one channel, the
+  // completion and shows nothing. The info goes on the one channel, the
   // command exits non-zero so a script can notice, and standard output stays
   // empty - the program did not fail, it did nothing observable.
   let sandbox =
@@ -134,12 +134,12 @@ pub fn a_program_that_produced_nothing_is_not_a_silent_success_test() {
     run.execute(source.Code("!int_add(1)(2)"), helpers.config, report.Text)
     |> sandbox.run(sandbox)
   let assert Ok(1) = return
-  let assert [warning] = sandbox.stderr
+  let assert [info] = sandbox.stderr
   let assert [] = sandbox.stdout
-  birdie.snap(warning |> string.trim_end, title: "program produced nothing")
+  birdie.snap(info |> string.trim_end, title: "program produced nothing")
 }
 
-pub fn the_same_warning_in_machine_form_test() {
+pub fn the_same_message_in_machine_form_test() {
   // The severity is an addition to the one-report shape: the machine form
   // carries it beside the stage, and the encoding stays one object per
   // diagnostic.
