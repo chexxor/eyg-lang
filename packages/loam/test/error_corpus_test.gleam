@@ -22,13 +22,21 @@ import loam/execute
 import touch_grass/source
 
 const c1 = "match 5 {}\n"
+
 const c2 = "1(2)\n"
+
 const c3 = "{}.nope\n"
+
 const c4 = "perform Log(\"x\")\n"
+
 const c5 = "!int_multiply(4503599627370496, 2)\n"
+
 const c7a = "!int_add(1)(2)\n"
+
 const g1 = "let x = \"ééééé\"\nlet y = 1\nu\n"
+
 const g2 = "let x = \"😀😀\"\nu\n"
+
 const g3 = "let x = \"👋👋→→→→\"\n\nlet c = 1\n\nunused_value\n"
 
 /// The origin the frame label should show. `origin_label` strips the cwd prefix, so
@@ -46,16 +54,16 @@ fn snap_fixture(id: String, code: String) -> String {
     source.parse_input(code, source.File(origin_dir <> "/" <> id))
   let assert Error(#(reason, location, _env, k)) = expression.execute(node, [])
   input_block(id, code)
-    <> "\n"
-    <> execute.render_error(reason, location, k, origin_dir)
+  <> "\n"
+  <> execute.render_error(reason, location, k, origin_dir)
 }
 
 fn snap_text_only(code: String) -> String {
   let assert Ok(node) = source.parse_input(code, source.Code(code))
   let assert Error(#(reason, location, _env, k)) = expression.execute(node, [])
   input_block("G1.multiline_multibyte.eyg", code)
-    <> "\n"
-    <> execute.render_error(reason, location, k, "")
+  <> "\n"
+  <> execute.render_error(reason, location, k, "")
 }
 
 pub fn corpus_c1_no_case_matched_test() {
@@ -67,7 +75,8 @@ pub fn corpus_c2_not_a_function_test() {
 }
 
 pub fn corpus_c3_missing_record_field_test() {
-  snap_fixture("C3.eyg", c3) |> birdie.snap(title: "corpus C3 missing record field")
+  snap_fixture("C3.eyg", c3)
+  |> birdie.snap(title: "corpus C3 missing record field")
 }
 
 pub fn corpus_c4_unhandled_effect_test() {
@@ -75,7 +84,8 @@ pub fn corpus_c4_unhandled_effect_test() {
 }
 
 pub fn corpus_c5_integer_out_of_range_test() {
-  snap_fixture("C5.eyg", c5) |> birdie.snap(title: "corpus C5 integer out of range")
+  snap_fixture("C5.eyg", c5)
+  |> birdie.snap(title: "corpus C5 integer out of range")
 }
 
 /// SILENT: a partially applied builtin applied to a second value reports nothing, so
@@ -84,7 +94,8 @@ pub fn corpus_c5_integer_out_of_range_test() {
 pub fn corpus_c7a_silent_partial_test() {
   let assert Ok(node) = source.parse_input(c7a, source.Code(c7a))
   let assert Ok(value) = expression.execute(node, [])
-  let pinned = input_block("C7a.eyg", c7a) <> "\n" <> simple_debug.inspect(value)
+  let pinned =
+    input_block("C7a.eyg", c7a) <> "\n" <> simple_debug.inspect(value)
   pinned
   |> birdie.snap(title: "corpus C7a silent partial application")
 }
