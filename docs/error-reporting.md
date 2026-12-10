@@ -139,5 +139,5 @@ added (severity and cause were), the JSON shape is not promised stable across ve
 gates that keep the user docs true - `guides/coverage.eyg` and the reading-guide drift test - run
 in the normal suite, so a new reason that reaches the user cannot land without a guide entry in the
 same change. The corpus is packaged as fixtures under `spec/error_corpus/` with two snapshot
-layers and `spec/error_corpus/reproduce.sh`, and `eyg script entry.eyg` runs every package suite
+layers and `spec/error_corpus/reproduce.mjs`, and `eyg script entry.eyg` runs every package suite
 from the repository root.

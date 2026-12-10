@@ -42,15 +42,15 @@ entry should not.
 | C5 | `run` | 1 | clear | snapshot (loam, CLI) |
 | C6 | `run` | 1 | clear | snapshot (CLI) |
 | C7a | `run` | 1 | clear, was **silent** | snapshot (loam, CLI) |
-| C7b | `run` | 1 | clear, was **silent** | `reproduce.sh` |
+| C7b | `run` | 1 | clear, was **silent** | `reproduce.mjs` |
 | D1 | `run` | 1 | unlocatable | snapshot (CLI) |
 | D2 | `run` | 1 | unlocatable + dump | snapshot (CLI) |
 | D3 | `run` | 1 | misleading + unlocatable | snapshot (CLI) |
 | D4 | `check` | 1 | unlocatable | snapshot (CLI) |
-| D5 | `run` | 1 | clear | `reproduce.sh` |
+| D5 | `run` | 1 | clear | `reproduce.mjs` |
 | E1 | `compile` | 1 | clear, was a **crash** | snapshot (CLI) |
 | E2 | `compile` | 1 | clear | snapshot (CLI) |
-| E3 | `compile` then `bun` the output | 0 | clear, was **silent** | `reproduce.sh` |
+| E3 | `compile` then `bun` the output | 0 | clear, was **silent** | `reproduce.mjs` |
 | G1 | `eval` | 1 | geometry guard | snapshot (loam, CLI) |
 | G2 | `eval` | 1 | geometry guard | snapshot (loam, CLI) |
 | G3 | `eval` | 1 | geometry guard | snapshot (loam, CLI) |
@@ -82,9 +82,9 @@ Each entry in either layer is a birdie snapshot in that package's `test/birdie_s
 The pin carries the input and the output together, so the pin is the drift guard: change an
 input in the test and the pin fails, change the tool's message and the pin fails.
 
-## Division of labour with `reproduce.sh`
+## Division of labour with `reproduce.mjs`
 
-`spec/error_corpus/reproduce.sh` is not a second driver of the corpus - it pins exactly the
+`spec/error_corpus/reproduce.mjs` is not a second driver of the corpus - it pins exactly the
 three entries a snapshot test structurally cannot hold, and its header states the rule:
 
 - `E3`: the defect is in the JavaScript the compiler emits - the suite does not run emitted
@@ -95,7 +95,7 @@ three entries a snapshot test structurally cannot hold, and its header states th
 
 The split moves in one direction: `E1` and `E2` left the script on 2026-12-08 when the compiler
 started reporting instead of crashing, and became snapshots like everything else. An entry
-leaves `reproduce.sh` as soon as it becomes snapshotable.
+leaves `reproduce.mjs` as soon as it becomes snapshotable.
 
 ## Adding a new entry
 
@@ -108,7 +108,7 @@ A new entry is a **self-contained snapshot entry**, and all of its pieces land i
 3. its birdie pin, accepted from the real output - the pin echoes the input, so pieces 1 and 3
    cannot land apart.
 
-The one exception: an entry that is structurally unsnapshotable may live in `reproduce.sh`,
+The one exception: an entry that is structurally unsnapshotable may live in `reproduce.mjs`,
 with its input inline there, and its case comment must cite which of the two reasons above
 applies. There is no other placement, and no expected-output file beside a pin - the pin is
 the expectation, and it says what the tool says today.
@@ -125,5 +125,5 @@ cd packages/loam && gleam run --target javascript --runtime bun -m birdie accept
 
 A pin records what the tool says today, and the table above says what was wrong with it when it
 was captured. A snapshot going green again after a fix is only meaningful together with that
-history - "unlocatable" becoming "clear" is the point, and `reproduce.sh` fails on purpose when
+history - "unlocatable" becoming "clear" is the point, and `reproduce.mjs` fails on purpose when
 a pinned defect stops reproducing.
