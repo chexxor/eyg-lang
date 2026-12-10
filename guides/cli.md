@@ -50,6 +50,10 @@ output and exits `0`. `--format json` changes the shape of a failure only.
 
 ## The machine form
 
+The file-path examples in this guide name programs the corpus pins:
+`packages/gleam_cli/test/eyg/cli/error_corpus_test.gleam` holds each entry's input inline (B3, C6,
+E1), so the transcripts below are reproducible from the test.
+
 The array holds one object per diagnostic, in the order the stage found them (the checker reports every
 error it can, so a batch is several objects):
 
@@ -57,9 +61,9 @@ error it can, so a batch is several objects):
 [{"stage":"check","severity":"error","message":"type mismatch: Integer required, String supplied",
  "cause":null,
  "hint":"the value at the caret is not the type this position needs",
- "sites":[{"role":"primary","label":"spec/error_corpus/fixtures/B3.eyg",
+ "sites":[{"role":"primary","label":"prog.eyg",
            "span":[22,27],"mapping":"text","detail":null,"line":1,"column":23},
-          {"role":"frame","label":"spec/error_corpus/fixtures/B3.eyg",
+          {"role":"frame","label":"prog.eyg",
            "span":[10,18],"mapping":"text","detail":"needs Integer","line":1,"column":11}]}]
 ```
 
@@ -137,7 +141,7 @@ knows offsets and not files:
   "sites":[{"role":"primary","label":"<inline>","span":[6,7],"mapping":"text","detail":null,"line":1,"column":7}]}]
 ```
 
-Run, with the frame that led to it (`eyg run --format json spec/error_corpus/fixtures/C6/caller.eyg`) -
+Run, with the frame that led to it (`eyg run --format json c6/caller.eyg`) -
 the failure is in the imported file, and the frame names the call that reached it:
 
 ```json
@@ -145,18 +149,18 @@ the failure is in the imported file, and the frame names the call that reached i
   "cause":null,
   "hint":"add a matching case branch or an otherwise branch for this tag",
   "sites":[
-   {"role":"primary","label":"spec/error_corpus/fixtures/C6/lib.eyg","span":[21,31],"mapping":"text","detail":null,"line":2,"column":3},
-   {"role":"frame","label":"spec/error_corpus/fixtures/C6/caller.eyg","span":[49,55],"mapping":"text","detail":"1","line":3,"column":3}]}]
+   {"role":"primary","label":"c6/lib.eyg","span":[21,31],"mapping":"text","detail":null,"line":2,"column":3},
+   {"role":"frame","label":"c6/caller.eyg","span":[49,55],"mapping":"text","detail":"1","line":3,"column":3}]}]
 ```
 
-Compile (`eyg compile --format json spec/error_corpus/fixtures/E1.eyg`) - the construct the compiler
+Compile (`eyg compile --format json e1.eyg`) - the construct the compiler
 has no shape for, blamed at the whole `match`, and nothing written to standard output:
 
 ```json
 [{"stage":"compile","severity":"error","message":"this match has no branch",
   "cause":null,
   "hint":"add a branch, e.g. `match x { Ok(a) -> { a } }`",
-  "sites":[{"role":"primary","label":"spec/error_corpus/fixtures/E1.eyg","span":[0,10],"mapping":"text","detail":null,"line":1,"column":1}]}]
+  "sites":[{"role":"primary","label":"e1.eyg","span":[0,10],"mapping":"text","detail":null,"line":1,"column":1}]}]
 ```
 
 ## What pins this

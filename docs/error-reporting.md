@@ -18,7 +18,8 @@ voice: the parser said `unexpected )`, the checker dumped an internal type index
 printed a `Partial(...)` structure, and some failures were not failures at all - a program that
 produced nothing exited `0` in silence, and a loader abort said `failed to ...` in a quoted internal
 string. The starting point of the work was a corpus, not a theory: the corpus under
-`spec/error_corpus/fixtures/` checks in 32 real failing programs with the verbatim message each one
+`spec/error_corpus/` (every entry's input inline in its snapshot test) checks in 32 real failing
+programs with the verbatim message each one
 produced, classified clear / misleading / unlocatable / crash / silent, and a bottleneck list (bn1-
 bn15) ties each bottleneck to the captured message and the line of code that produces it. A working
 table pairs every row with the current behaviour, the ideal, a cost and a status.
