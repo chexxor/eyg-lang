@@ -41,7 +41,7 @@ Five decisions carry the whole design, each with a world-model claim and a verif
 1. **One report, two encodings.** Every failing command writes one report to standard error, in
    whichever encoding `--format` asks for (text or json) - ADR-007, `ADR-007-one-report-two-encodings`
    on the world-model branch. The report is a `Diagnostic` container: `stage`, `severity`
-   (`error`/`warning`), `message`, `cause`, `hint`, `sites`.
+   (`error`/`warning`/`info`), `message`, `cause`, `hint`, `sites`.
 2. **Bytes in, characters out.** Spans are byte offsets everywhere inside the tools; one walk
    converts them to the line and character column a reader sees (ADR-008).
 3. **One diagnostic shape, one renderer.** Every stage - parser, check, compile, run, host - hands
@@ -50,9 +50,10 @@ Five decisions carry the whole design, each with a world-model claim and a verif
    and exactly one code path prints it ([report.gleam](../packages/gleam_cli/src/eyg/cli/report.gleam)).
 4. **The required type before the supplied one.** A type mismatch names the type the position needs
    before the type the value has, and every side carries what set it (a frame site).
-5. **Every reason the tools produce is explained.** Two gates keep the guide honest:
-   [guides/coverage.eyg](../guides/coverage.eyg) fails if a reason constructor is unexplained, and
-   the drift test runs every example in the reading guide and pins its exit code and first line.
+5. **Every reason the tools produce is explained.** The gate that runs in the normal suite is the
+   drift test, which runs every example in the reading guide and pins its exit code and first line.
+   A second gate - a script that fails if a reason constructor is unexplained by the guide - exists
+   but is kept as an internal note (branch `notes/coverage-guide`), not run in the suite yet.
 
 ## How an error is calculated
 
@@ -78,7 +79,8 @@ The bottleneck notes are the honest list. The ones that shaped the work:
   tool had to reverse-engineer blame. Reasons now carry spans where the raise site has them, and
   the checker blames the child the reader has to fix.
 - **Silence was a success code** (bn15): `eyg run` tracked whether the program performed an effect
-  of its own; a program that produced nothing now warns and exits non-zero. The compiled-dead-code
+  of its own; a program that produced nothing now tells the reader with an `info` message and exits
+  non-zero. The compiled-dead-code
   case stays open as a wire-format question (see Open problems).
 - **The abort channel is overloaded**: the runtime aborts a dependency that could not load *and* an
   author can `perform Abort(...)`, and the TUI decodes the flat string. The loader's reasons are
@@ -135,9 +137,10 @@ The shared container lives in the parser package
 ([diagnostic.gleam](../packages/gleam_parser/src/eyg/parser/diagnostic.gleam)) so every stage can
 build one and the CLI renders one; the reason vocabularies stay in their own packages and are
 converted, not merged. The machine form is a **CLI contract, not a wire format**: fields may be
-added (severity and cause were), the JSON shape is not promised stable across versions. The two
-gates that keep the user docs true - `guides/coverage.eyg` and the reading-guide drift test - run
-in the normal suite, so a new reason that reaches the user cannot land without a guide entry in the
-same change. The corpus is packaged as fixtures under `spec/error_corpus/` with two snapshot
-layers and `spec/error_corpus/reproduce.mjs`, and `eyg script entry.eyg` runs every package suite
-from the repository root.
+added (severity and cause were), the JSON shape is not promised stable across versions. The
+drift test that keeps the user docs true - every example in the reading guide, run with its exit
+code and first line pinned - runs in the normal suite, so an example that drifts cannot land
+without the guide changing in the same change; the reason-coverage script is an internal note for
+now (branch `notes/coverage-guide`). The corpus entries carry their input inline in the Gleam
+tests, with two snapshot layers and `spec/error_corpus/reproduce.mjs`, and `eyg script entry.eyg`
+runs every package suite from the repository root.

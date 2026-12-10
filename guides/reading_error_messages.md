@@ -825,6 +825,10 @@ eyg run -c 'perform Abort("boom")'
 ```text
 error: Aborted with reason: "boom"
 hint: handle the abort effect or avoid performing it in this runtime
+
+→ in <inline>:1
+ 1 | perform Abort("boom")
+     ^^^^^^^^^^^^^^^^^^^^^
 ```
 
 When the runtime aborts for a failure of its own - a module the program imports could not be
@@ -838,6 +842,10 @@ eyg run -c 'import "./missing.eyg"'
 error: the program could not load a module it depends on
 caused by: ./missing.eyg could not be read
 hint: check that the module exists and the import path is correct
+
+→ in <inline>:1
+ 1 | import "./missing.eyg"
+     ^^^^^^^^^^^^^^^^^^^^^^
 ```
 
 Both exit `1`. The `caused by:` row is the cause layer: the message says what stopped in the
