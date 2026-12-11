@@ -5,9 +5,9 @@ group: Start here
 order: 30
 ---
 
-Make sure you hace the cli installed.
+Make sure you have the cli installed.
 
-Save the hello world example bellow as `hello.eyg`
+Save the hello world example below as `hello.eyg`
 
 ```eyg
 #!/usr/bin/env eyg
