@@ -84,11 +84,13 @@ function runEntry(id) {
     case "C7b": {
       // Was SILENT: a bare unpinned package reference "succeeded" with exit 0
       // and nothing said. The program performed no effect of its own, so the
-      // rule for "the program produced nothing" reports it: a warning on the
-      // one channel and a non-zero exit, so a script can notice.
+      // rule for "the program produced nothing" reports it: an info message on
+      // the one channel (nothing went wrong) and a non-zero exit, so a script
+      // can notice. The severity moved warning -> info with the message family
+      // rework; the pin follows the property, not the byte.
       const file = write("C7b.eyg", "@standard\n");
       const r = run(["run", file]);
-      expect(id, 1, "warning: the program produced nothing", r.code, r.out);
+      expect(id, 1, "info: the program produced nothing", r.code, r.out);
       break;
     }
     case "D5": {
