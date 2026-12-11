@@ -1,6 +1,8 @@
 ---
 name: github
 description: Work with the GitHub API to manage repositories, issues, and other resources.
+group: Integrations
+order: 500
 ---
 
 The GitHub API is documented at https://docs.github.com/llms.txt

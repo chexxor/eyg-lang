@@ -1,6 +1,8 @@
 ---
 name: http fetch
 description: Create and dispatch HTTP requests.
+group: Effects
+order: 260
 ---
 # Fetch resources via HTTP
 
