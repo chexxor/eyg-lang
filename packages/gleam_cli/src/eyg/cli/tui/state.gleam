@@ -2,6 +2,9 @@ import etui/backend
 import etui/style
 import etui/widgets/input
 import eyg/analysis/inference/levels_j/contextual as infer
+import eyg/analysis/type_/binding
+import eyg/analysis/type_/binding/debug
+import eyg/analysis/type_/isomorphic
 import eyg/cli/etui/widgets/combobox
 import eyg/cli/tui/files
 import eyg/cli/tui/references
@@ -512,6 +515,7 @@ fn command_key_press(
     ">" -> edit(state, m.insert_after())
     "enter" -> confirm(state)
     " " -> navigate(state, "Jump to vacant", buffer.next_vacant)
+    "tab" -> suggest_input(state)
     _ -> #(fail(state, command.fail_message(command.NoKeyBinding(key))), [])
   }
 }
@@ -827,6 +831,77 @@ pub fn packages(state: State) {
   |> dict.to_list
   |> list.map(fn(entry) { #(entry.0, entry.1.version) })
   |> list.sort(fn(a, b) { string.compare(a.0, b.0) })
+}
+
+/// Concrete values to fill the hole under the cursor, from its inferred type
+/// and the bindings in scope there. Context variables come first, then the
+/// literal defaults for the type class.
+pub fn hole_suggestions(state: State) -> List(String) {
+  case state.buffer.projection, buffer.target_type(state.buffer) {
+    #(projection.Exp(e.Vacant), _), Ok(type_) ->
+      list.append(scope_variables(state, type_), literals_for(type_))
+    _, _ -> []
+  }
+}
+
+fn literals_for(type_: isomorphic.Type(Int)) -> List(String) {
+  case type_ {
+    isomorphic.Integer -> ["0", "1"]
+    isomorphic.String -> ["\"\""]
+    isomorphic.Binary -> ["<<>>"]
+    isomorphic.List(_) -> ["[]"]
+    isomorphic.Record(_) -> ["{}"]
+    isomorphic.Empty -> ["{}"]
+    isomorphic.Union(isomorphic.RowExtend(
+      "True",
+      _,
+      isomorphic.RowExtend("False", _, isomorphic.Empty),
+    )) -> ["True", "False"]
+    // Functions, promises, effects and unresolved types have no concrete
+    // value to offer without more context.
+    _ -> []
+  }
+}
+
+/// Scope variables whose instantiated type renders exactly like the hole's.
+/// Conservative on purpose: generic types that do not render identically are
+/// left out rather than guessed at.
+fn scope_variables(state: State, type_: isomorphic.Type(Int)) -> List(String) {
+  case buffer.target_info(state.buffer) {
+    Error(Nil) -> []
+    Ok(info) -> {
+      let want = debug.mono(type_)
+      info.scope
+      |> list.filter(fn(entry) {
+        let #(_, poly) = entry
+        let #(mono, _) = binding.instantiate(poly, 0, dict.new())
+        debug.mono(mono) == want
+      })
+      |> list.map(fn(entry) { entry.0 })
+    }
+  }
+}
+
+/// `tab` on a hole: offer the suggestions in the combobox dialog; choosing
+/// one fills the hole the way a paste does.
+fn suggest_input(state: State) {
+  case hole_suggestions(state) {
+    [] -> #(fail(state, "No suggestion for this hole"), [])
+    suggestions -> {
+      let items = list.map(suggestions, fn(suggestion) { #(suggestion, suggestion) })
+      let rebuild = fn(text: String) {
+        case buffer.set_expression(state.buffer), source.parse(text, source.Inline) {
+          Ok(set), Ok(parsed) -> set(e.from_annotated(parsed) |> e.open_all)
+          Error(Nil), _ -> state.buffer
+          _, Error(_) -> state.buffer
+        }
+      }
+      #(
+        State(..state, mode: PickSingle(combobox.new(items), rebuild)),
+        [],
+      )
+    }
+  }
 }
 
 fn check_buffer(state: State, retry) {
