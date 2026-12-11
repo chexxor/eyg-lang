@@ -1,0 +1,20 @@
+---
+version: 2.0.2
+title: corpus A4
+---
+input A4.eyg:
+<<<
+{a: 1
+>>>
+exit 1
+stdout:
+(empty)
+stderr:
+error: unclosed record — expected `}` to close the `{` opened at position 0
+hint: every `{` must be closed with a `}`
+
+→ in /corpus/A4.eyg:1
+ 1 | {a: 1
+     ^
+returned:
+Ok(1)

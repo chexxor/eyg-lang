@@ -15,8 +15,40 @@ fn assign_to(source: ir.Node(Nil), label) {
   }
 }
 
-pub const basic =
-  "(label, value) => ({Alert: (x) => window.alert(x), Ask: (_) => 10, Log: (x) => console.log(x)})[label](value)"
+/// The effects the compiled runtime performs, as Gleam text: a label and the
+/// JavaScript that performs it. `eyg/compiler/capability` reports every other
+/// label before a program is compiled, so a compiled program cannot reach the
+/// lookup guard below - it is defence in depth for IR that skips that check.
+///
+/// There is no host under compiled code, so this table is short on purpose. It
+/// used to carry `Ask: (_) => 10`, a stub that made a compiled program that
+/// performed `Ask` report the number 10 for an effect nobody implemented
+/// (corpus `E3`).
+pub const effects = [
+  #("Alert", "(x) => window.alert(x)"),
+  #("Log", "(x) => console.log(x)"),
+]
+
+/// The labels of `effects`, in the order they are emitted.
+pub fn supported_effects() -> List(String) {
+  list.map(effects, fn(effect) { effect.0 })
+}
+
+/// The `extrinsic` the compiled program calls for an effect: look the label up
+/// in `effects`, and when this runtime does not perform it, throw in the same
+/// vocabulary the rest of the emitted code uses.
+pub fn basic() -> String {
+  let table =
+    effects
+    |> list.map(fn(effect) { effect.0 <> ": " <> effect.1 })
+    |> list.intersperse(", ")
+    |> string.concat
+  string.concat([
+    "(label, value) => {\n", "  const effects = {", table, "};\n",
+    "  if (!Object.hasOwn(effects, label)) throw {eygBreak: {UnsupportedEffect: label}};\n",
+    "  return effects[label](value);\n", "}",
+  ])
+}
 
 pub fn render(exp: ir.Node(Nil), handler: String) -> String {
   let used = ir.list_builtins(exp)
@@ -72,7 +104,11 @@ fn do_render(source) {
       case tail.0 {
         // Wrap in brackets because sometimes the thing is treated as a block
         ir.Empty -> string.concat(["({", fields, "})"])
-        _ -> panic as "improper record"
+        // `capability.unsupported` reports this as `ImproperRecord` before a
+        // program is compiled; the break is what IR that skipped the check gets
+        // instead of the panic it used to raise here.
+        _ ->
+          render_break("ImproperRecord", "extended onto " <> shape_name(tail.0))
       }
     }
     ir.Apply(#(ir.Apply(#(ir.Overwrite(label), _), value), _), rest) -> {
@@ -124,9 +160,40 @@ fn do_render(source) {
         _ -> identifier
       }
     ir.Vacant -> render_break("NotImplemented", "")
-    _ -> {
-      panic as "unsupported compilation expression"
-    }
+    // A shape this backend has no clause for. `capability.unsupported` names the
+    // user construct for the shapes it knows (a `match` with no branch is an
+    // `Apply` over `NoCases`); this break is what the rest get, and it says which
+    // shape it tripped on instead of dying in the compiler's own code (corpus
+    // `E1`).
+    _ -> render_break("UnsupportedExpression", shape_name(exp))
+  }
+}
+
+/// The name of an IR shape. Exhaustive on purpose: a new shape in `ir.Expression`
+/// has to be thought about here too.
+fn shape_name(exp: ir.Expression(Nil)) -> String {
+  case exp {
+    ir.Variable(_) -> "Variable"
+    ir.Lambda(_, _) -> "Lambda"
+    ir.Apply(_, _) -> "Apply"
+    ir.Let(_, _, _) -> "Let"
+    ir.Binary(_) -> "Binary"
+    ir.Integer(_) -> "Integer"
+    ir.String(_) -> "String"
+    ir.Tail -> "Tail"
+    ir.Cons -> "Cons"
+    ir.Vacant -> "Vacant"
+    ir.Empty -> "Empty"
+    ir.Extend(_) -> "Extend"
+    ir.Select(_) -> "Select"
+    ir.Overwrite(_) -> "Overwrite"
+    ir.Tag(_) -> "Tag"
+    ir.Case(_) -> "Case"
+    ir.NoCases -> "NoCases"
+    ir.Perform(_) -> "Perform"
+    ir.Handle(_) -> "Handle"
+    ir.Builtin(_) -> "Builtin"
+    ir.Reference(_) -> "Reference"
   }
 }
 

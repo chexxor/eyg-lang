@@ -4,28 +4,70 @@ import gleam/list
 
 pub type Reason {
   Todo
-  MissingVariable(String)
-  MissingBuiltin(String)
+  /// A name that is not in scope. `candidates` are the near-miss names that
+  /// were in scope when the error was stamped - ranked, thresholded, and
+  /// empty when nothing in scope is close enough to be worth a guess.
+  MissingVariable(label: String, candidates: List(String))
+  /// A `!name` the builtins do not have. `candidates` are the near-miss
+  /// builtin names, ranked at the stamp site where the builtin list is in
+  /// scope - the same thresholding as `MissingVariable`, rendered with the
+  /// `!` prefix the reader types. Empty when nothing is close enough.
+  MissingBuiltin(label: String, candidates: List(String))
   MissingReference(reference: ir.Reference)
-  TypeMismatch(binding.Mono, binding.Mono)
+  /// A disagreement between two types at one construct, in the order a report
+  /// reads it: `supplied` is the type the reader's own expression has at the
+  /// place being pointed at, `required` is the type the surrounding construct
+  /// demands of that place.
+  ///
+  /// `unify` itself is symmetric - a failed pair has no polarity - so the order
+  /// is decided where the pair is *made*. `contextual` calls it with the pair
+  /// built from the argument first and the callee's type second, and every
+  /// structural branch of `do_unify` keeps that lineage (a `Fun` vs `Fun` failure
+  /// pushes `#(argument, parameter)`, a `List` vs `List` failure pushes the two
+  /// element types in the same order). That is the right order whenever the
+  /// argument is the thing to fix; when the callee is, `swap` flips it so
+  /// `supplied` still names what the reader wrote.
+  TypeMismatch(supplied: binding.Mono, required: binding.Mono)
   MissingRow(String)
+  /// An effect the program performs and nothing in scope handles. The same
+  /// clash a `MissingRow` names, in the vocabulary the reader wrote `perform`
+  /// in - the runtime reports the same clash as `unhandled effect`. `candidates`
+  /// are the near-miss effect labels the checker knew about when the error was
+  /// stamped - ranked, thresholded, and empty when nothing is close enough to
+  /// be worth a guess.
+  MissingEffect(label: String, candidates: List(String))
   Recursive
-  SameTail(binding.Mono, binding.Mono)
+  /// Two row tails that must not be the same. Symmetric, so neither side is the
+  /// offending one.
+  SameTail(first: binding.Mono, second: binding.Mono)
 }
 
 /// Resolves the types embedded in a diagnostic using the retained bindings.
 pub fn resolve(reason: Reason, bindings) -> Reason {
   case reason {
-    TypeMismatch(expected, given) ->
+    TypeMismatch(supplied: supplied, required: required) ->
       TypeMismatch(
-        binding.resolve(expected, bindings),
-        binding.resolve(given, bindings),
+        supplied: binding.resolve(supplied, bindings),
+        required: binding.resolve(required, bindings),
       )
-    SameTail(expected, given) ->
+    SameTail(first: first, second: second) ->
       SameTail(
-        binding.resolve(expected, bindings),
-        binding.resolve(given, bindings),
+        first: binding.resolve(first, bindings),
+        second: binding.resolve(second, bindings),
       )
+    _ -> reason
+  }
+}
+
+/// Turn a disagreement around so `supplied` is still the type of the construct
+/// the reader has to change. `contextual.blame` uses it when a failed
+/// application belongs to the callee rather than to the argument: the pair was
+/// built from the argument, so its first side is the wrong one to call supplied.
+/// `SameTail` is symmetric, so it needs no flipping.
+pub fn swap(reason: Reason) -> Reason {
+  case reason {
+    TypeMismatch(supplied: supplied, required: required) ->
+      TypeMismatch(supplied: required, required: supplied)
     _ -> reason
   }
 }

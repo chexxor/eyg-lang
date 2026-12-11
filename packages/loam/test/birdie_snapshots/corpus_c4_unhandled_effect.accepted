@@ -1,0 +1,16 @@
+---
+version: 2.0.2
+title: corpus C4 unhandled effect
+file: ./test/error_corpus_test.gleam
+test_name: corpus_c4_unhandled_effect_test
+---
+input C4.eyg:
+<<<
+perform Log("x")
+>>>
+error: unhandled effect Log("x")
+hint: handle this effect or run the program in a runtime that supports it
+
+→ in C4.eyg:1
+ 1 | perform Log("x")
+     ^^^^^^^^^^^^^^^^

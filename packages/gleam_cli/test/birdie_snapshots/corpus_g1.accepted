@@ -1,0 +1,22 @@
+---
+version: 2.0.2
+title: corpus G1
+---
+input G1.multiline_multibyte.eyg:
+<<<
+let x = "ééééé"
+let y = 1
+u
+>>>
+exit 1
+stdout:
+(empty)
+stderr:
+error: variable undefined: u
+hint: check the variable name or add a `let` binding before it is used
+
+→ in /corpus/G1.multiline_multibyte.eyg:3
+ 3 | u
+     ^
+returned:
+Ok(1)

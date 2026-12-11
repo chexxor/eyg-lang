@@ -1,0 +1,26 @@
+---
+version: 2.0.2
+title: corpus B5
+---
+input B5.eyg:
+<<<
+let a = missing_x  let b = missing_y  a
+>>>
+exit 1
+stdout:
+(empty)
+stderr:
+error: missing variable 'missing_x'
+hint: check 'missing_x' is defined
+
+→ in /corpus/B5.eyg:1
+ 1 | let a = missing_x  let b = missing_y  a
+             ^^^^^^^^^
+error: missing variable 'missing_y'
+hint: check 'missing_y' is defined
+
+→ in /corpus/B5.eyg:1
+ 1 | let a = missing_x  let b = missing_y  a
+                                ^^^^^^^^^
+returned:
+Ok(1)

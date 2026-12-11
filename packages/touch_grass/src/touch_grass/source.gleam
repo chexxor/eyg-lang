@@ -3,8 +3,10 @@
 import eyg/ir/dag_json
 import eyg/ir/tree as ir
 import eyg/parser
+import eyg/parser/diagnostic
 import eyg/parser/location
 import filepath
+import gleam/dynamic/decode
 import gleam/int
 import gleam/json
 import gleam/list
@@ -59,20 +61,117 @@ pub fn parse(
   code: String,
   origin: Origin,
 ) -> Result(ir.Node(Location), String) {
+  // The effect surface encodes a String, so this is the rendered text. A tool
+  // that reports failures reports `parse_diagnostic` instead.
+  parse_checked(code, origin)
+  |> result.map_error(fn(diagnostic) { diagnostic.render([diagnostic]) })
+}
+
+/// Parse code for input, reporting a failure as a diagnostic.
+///
+/// `parse` reports its failure as text because that is what a running program
+/// sees when `!parse(...)` fails. This is the form a *tool* reports: the
+/// stage's words, the bytes the parser blamed, and the name of the text it
+/// read, so a syntax error carries the same shape as a check failure or a
+/// runtime failure and can be printed as text or as the machine form.
+pub fn parse_diagnostic(
+  code: String,
+  input: Input,
+  cwd: String,
+) -> Result(ir.Node(Location), diagnostic.Diagnostic) {
+  let origin = input_origin(input)
+  parse_checked(code, origin)
+  |> result.map_error(fn(failure) {
+    diagnostic.with_label(failure, origin_label(origin, cwd))
+  })
+}
+
+/// Text or the IR JSON envelope the text may already be; otherwise the parse
+/// failure, unlabeled - a parse failure knows offsets, the reader of the file
+/// gives it a name.
+///
+/// A `.eyg.json` document is text the reader can open, so a node read from it is
+/// blamed at the bytes it was written with: the spans are recovered from the
+/// document, which carries none. A document whose shape is not the shape of the
+/// term it decodes to is still read, and keeps no position - it is not the bytes
+/// of the node, so no byte of it is a fair thing to point at.
+fn parse_checked(
+  code: String,
+  origin: Origin,
+) -> Result(ir.Node(Location), diagnostic.Diagnostic) {
   let code = strip_shebang(code)
-  case json.parse(code, dag_json.decoder(Location(origin, Json))) {
+  case
+    dag_json.decode_spanned(code, fn(span) {
+      Location(origin, Text(code, span))
+    })
+  {
     Ok(source) -> Ok(source)
     Error(_) ->
-      case parser.all_from_string(code) {
-        Ok(source) -> {
-          let source =
-            ir.map_annotation(source, fn(span) {
-              Location(origin, Text(code, span))
-            })
-          Ok(source)
-        }
-        Error(reason) -> Error(parser.format_error(reason, code))
+      case json.parse(code, dag_json.decoder(Location(origin, Json))) {
+        Ok(source) -> Ok(source)
+        Error(decode_error) ->
+          case parser.all_from_string(code) {
+            Ok(source) -> {
+              let source =
+                ir.map_annotation(source, fn(span) {
+                  Location(origin, Text(code, span))
+                })
+              Ok(source)
+            }
+            Error(reason) ->
+              Error(with_ir_reading(
+                parser.from_reason(reason, code),
+                decode_error,
+              ))
+          }
       }
+  }
+}
+
+/// Say so when the input also reads as a JSON document: the tool tries the IR
+/// JSON decoder before the text parser, and a silent fallback used to report
+/// the text syntax error as if the IR reading had never happened (corpus A10).
+/// The sentence goes on the hint, after the hint the failure already has -
+/// the text error keeps its message and its caret, because it is the reading
+/// the position belongs to.
+fn with_ir_reading(
+  failure: diagnostic.Diagnostic,
+  decode_error: json.DecodeError,
+) -> diagnostic.Diagnostic {
+  case ir_reading(decode_error), failure.hint {
+    Some(sentence), Some(hint) ->
+      diagnostic.Diagnostic(
+        ..failure,
+        hint: Some(
+          hint <> "; this input also reads as IR JSON, but " <> sentence,
+        ),
+      )
+    _, _ -> failure
+  }
+}
+
+/// Why the IR JSON reading failed, in the author's vocabulary. Only a document
+/// that *is* valid JSON has an IR reading to fail: the other decode errors are
+/// the JSON syntax failing, and there the text error is the whole story.
+fn ir_reading(decode_error: json.DecodeError) -> Option(String) {
+  case decode_error {
+    json.UnableToDecode([first, ..]) -> Some(ir_term_failure(first))
+    json.UnableToDecode([]) -> None
+    json.UnexpectedEndOfInput
+    | json.UnexpectedByte(_)
+    | json.UnexpectedSequence(_) -> None
+  }
+}
+
+/// The first decode error, as the author reads it. A missing field names the
+/// field the document is written without, along its path; the decoder's own
+/// expected/found words for anything else are internal vocabulary, so the
+/// shape of the document is all that is claimed.
+fn ir_term_failure(error: decode.DecodeError) -> String {
+  case error {
+    decode.DecodeError("Field", "Nothing", path) if path != [] ->
+      "it has no `" <> string.join(path, ".") <> "` field"
+    _ -> "it is not the shape of an IR term"
   }
 }
 
@@ -151,9 +250,10 @@ pub fn span(location: Location) {
 
 /// 1-based line number for a byte offset into `code`. Returns 0 when
 /// `code` is empty.
+///
+/// The walk lives in `eyg/parser/location` next to the caret geometry: this is
+/// the same byte walk the excerpt rows are cut from, which is why a frame
+/// header naming a line and the excerpt under it agree.
 pub fn line_at(code: String, offset: Int) -> Int {
-  case code {
-    "" -> 0
-    _ -> string.slice(code, 0, offset) |> string.split("\n") |> list.length
-  }
+  location.line_at(code, offset)
 }

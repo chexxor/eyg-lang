@@ -1,11 +1,11 @@
 import eyg/analysis/inference/levels_j/contextual as infer
 import eyg/analysis/type_/binding
 import eyg/analysis/type_/binding/debug
-import eyg/analysis/type_/binding/error
+import eyg/cli/diagnostics
 import eyg/cli/internal/config
+import eyg/cli/report
 import eyg/hub/cache
 import eyg/ir/tree as ir
-import eyg/parser
 import filepath
 import gleam/list
 import gleam/option.{Some}
@@ -20,13 +20,17 @@ import touch_grass/source
 pub fn execute(
   input: source.Input,
   config: config.Config,
+  format: report.Format,
 ) -> system.Effect(Result(Int, String)) {
   use cwd <- system.then(system.cwd())
   use cwd <- system.try(cwd)
   use input <- system.try(source.normalize_input(cwd, input))
   use code <- system.then(source_io.read_input(input))
   use code <- system.try(code)
-  use source <- system.try(source.parse_input(code, input))
+  use source <- report.try_parse(
+    source.parse_diagnostic(code, input, cwd),
+    format,
+  )
 
   let context =
     infer.pure() |> infer.with_effects(interface.types(computer.effects()))
@@ -39,12 +43,6 @@ pub fn execute(
     state,
   ))
 
-  use Nil <- system.then(
-    system.each(
-      list.map(errors, fn(error) { render_error(error) |> system.stdout() }),
-    ),
-  )
-
   case errors {
     [] -> {
       let type_ = debug.render_type(type_)
@@ -52,16 +50,25 @@ pub fn execute(
       system.Done(Ok(0))
     }
     _ -> {
-      Error("")
-      |> system.Done
+      // The whole batch through the one renderer, in one write, on the
+      // diagnostic channel. stdout keeps the type a successful check reports.
+      use Nil <- report.write(
+        report.diagnostics(diagnostics.from_analysis(errors, cwd)),
+        format,
+      )
+      system.Done(Ok(1))
     }
   }
 }
 
 /// This type checks input within a location
-/// 
-/// The source location is taken from the top level meta data.
-/// TODO extract the source location metadata to something outside the tree
+///
+/// Every node carries the place its own bytes were read from, so a diagnostic
+/// raised here gets its position out of the tree it is reported on: text from
+/// a file, and a `.eyg.json` document read from a file, both blame real bytes.
+/// What the tree cannot say is where a body fetched from the hub was written -
+/// those nodes keep `Json` and are reported as unmapped; that needs the source
+/// bridge, not a change here.
 /// TODO move this loop to touch grass
 pub fn check_from(
   source: ir.Node(source.Location),
@@ -69,7 +76,7 @@ pub fn check_from(
   context: infer.Context,
   state: execute.State,
 ) -> system.Effect(
-  #(binding.Poly, binding.Mono, List(#(source.Location, error.Reason)), _),
+  #(binding.Poly, binding.Mono, List(infer.Report(source.Location)), _),
 ) {
   let #(dir, path) = case source.1.origin {
     source.Host(path:) -> #(filepath.directory_name(path), path)
@@ -85,22 +92,13 @@ pub fn check_from(
   check_loop(step, dependency_context, dir, state, [], [path])
 }
 
-pub fn render_error(error) {
-  let #(location, reason) = error
-  parser.render_error(
-    debug.render_reason(reason),
-    debug.hint(reason),
-    source.code(location),
-    source.span(location),
-  )
-}
-
+/// A diagnostic is the shape; the text is the renderer's. See `eyg/cli/diagnostics`.
 fn check_loop(
   step: infer.Step(infer.Analysis(source.Location)),
   context: infer.Context,
   directory: String,
   state: execute.State,
-  errors: List(#(source.Location, error.Reason)),
+  errors: List(infer.Report(source.Location)),
   visited: List(String),
 ) -> system.Effect(#(binding.Poly, binding.Mono, _, _)) {
   case step {
@@ -108,7 +106,7 @@ fn check_loop(
       system.Done(#(
         infer.poly_type(analysis),
         infer.type_(analysis),
-        list.append(errors, infer.all_errors(analysis)),
+        list.append(errors, infer.all_reports(analysis)),
         analysis,
       ))
     infer.Lookup(reference:, resume:) -> {

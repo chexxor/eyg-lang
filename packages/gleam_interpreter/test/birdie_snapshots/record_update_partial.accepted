@@ -1,0 +1,5 @@
+---
+version: 1.5.5
+title: record update partial
+---
+{name: ..., ..record}

@@ -1,0 +1,9 @@
+---
+version: 2.0.2
+title: empty lambda parameter list
+---
+error: expected a name or `{` to destructure, found `)` at position 9
+hint: view the syntax guide at https://eyg.run/guides/eyg-syntax-guide
+
+ 1 | let f = () -> { 1 } f(1)
+              ^

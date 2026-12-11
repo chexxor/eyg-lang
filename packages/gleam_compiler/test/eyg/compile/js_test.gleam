@@ -6,6 +6,7 @@ import gleam/dynamic.{type Dynamic}
 import gleam/javascript/array.{type Array}
 import gleam/list
 import gleam/pair
+import gleam/string
 import gleeunit/should
 import plinth/browser/window.{eval}
 
@@ -44,7 +45,7 @@ fn test_compilation(source, js, evaled) {
     |> parser.from_string()
     |> should.be_ok()
     |> pair.first()
-    |> compiler.to_js(dict.new(), js.basic)
+    |> compiler.to_js(dict.new(), js.basic())
   generated
   |> should.equal(js)
   generated
@@ -59,7 +60,7 @@ fn test_eval(source, evaled) {
     |> parser.from_string()
     |> should.be_ok()
     |> pair.first()
-    |> compiler.to_js(dict.new(), js.basic)
+    |> compiler.to_js(dict.new(), js.basic())
   generated
   |> eval()
   |> should.be_ok()
@@ -283,12 +284,38 @@ pub fn first_class_case_test() {
 }
 
 pub fn effect_test() {
-  test_eval(
-    "let x = perform Ask({})
-    let y = perform Ask({})
-    !int_add(x, y)",
-    dynamic.int(20),
+  // What an effect compiles to. The handler used to be a fixed three-effect table
+  // indexed straight off an object: a label outside it failed in the host as a
+  // `TypeError` that printed the table (`E2`), and `Ask: (_) => 10` in that table
+  // made `perform Ask` report the number 10 for an effect nothing implements
+  // (`E3`). The table now says what it performs and throws in EYG words when the
+  // label is not in it; `eyg compile` reports such a label before it emits
+  // anything, which is the half the reader ever sees.
+  let generated =
+    "let x = perform Log({})\nx"
+    |> parser.from_string()
+    |> should.be_ok()
+    |> pair.first()
+    |> compiler.to_js(dict.new(), js.basic())
+  generated
+  |> string.contains(
+    "const effects = {Alert: (x) => window.alert(x), Log: (x) => console.log(x)}",
   )
+  |> should.be_true()
+  generated |> string.contains("UnsupportedEffect") |> should.be_true()
+  generated |> string.contains("Ask") |> should.be_false()
+
+  // A label the table does not have reaches the throw, and the value it returns
+  // is a failure rather than a number nobody asked for.
+  let escaping =
+    "let x = perform Ask({})\nx"
+    |> parser.from_string()
+    |> should.be_ok()
+    |> pair.first()
+    |> compiler.to_js(dict.new(), js.basic())
+  escaping
+  |> eval()
+  |> should.be_error()
 }
 
 pub fn compile_builtin_test() {

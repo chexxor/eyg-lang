@@ -1,0 +1,5 @@
+---
+version: 1.5.5
+title: deep values elide at the cap
+---
+[1, [1, [1, [1, [1, [1, [1, […, …]]]]]]]]

@@ -1,0 +1,20 @@
+---
+version: 2.0.2
+title: corpus B6
+---
+input B6.eyg:
+<<<
+import "./nope.eyg"
+>>>
+exit 1
+stdout:
+(empty)
+stderr:
+error: missing reference ./nope.eyg
+hint: the referenced module is not available
+
+→ in /corpus/B6.eyg:1
+ 1 | import "./nope.eyg"
+     ^^^^^^^^^^^^^^^^^^^
+returned:
+Ok(1)

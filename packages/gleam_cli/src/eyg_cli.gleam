@@ -9,6 +9,7 @@ import eyg/cli/overlay
 import eyg/cli/parse
 import eyg/cli/policy_runner
 import eyg/cli/publish
+import eyg/cli/report
 import eyg/cli/run
 import eyg/cli/script
 import eyg/cli/share
@@ -28,25 +29,31 @@ pub fn main() -> promise.Promise(Nil) {
 
 /// Run CLI arguments, including output and process exit, through system effects.
 pub fn start(arguments: List(String)) -> promise.Promise(Nil) {
-  use result <- promise.await(execute(args.parse(arguments)))
+  let #(parsed, format) = args.parse(arguments)
+  use result <- promise.await(execute(parsed, format))
   case result {
     Ok(n) -> system.exit(n)
+    // Words from a command that has no position to name: the same channel as
+    // every diagnostic, and the same encoding the caller asked for.
     Error(reason) -> {
-      use Nil <- system.then(system.write_stderr(reason <> "\n"))
+      use Nil <- report.write(report.words(reason), format)
       system.exit(1)
     }
   }
   |> system.run
 }
 
-fn execute(parsed: args.Args) -> promise.Promise(Result(Int, String)) {
+fn execute(
+  parsed: args.Args,
+  format: report.Format,
+) -> promise.Promise(Result(Int, String)) {
   case parsed {
     args.Help -> help() |> system.run()
     args.Version -> version() |> system.run()
     args.InvalidArguments(message) ->
       system.Done(Error(message)) |> system.run()
 
-    _ -> with_config(parsed)
+    _ -> with_config(parsed, format)
   }
 }
 
@@ -60,7 +67,10 @@ fn version() {
   Ok(0)
 }
 
-fn with_config(parsed: args.Args) -> promise.Promise(Result(Int, String)) {
+fn with_config(
+  parsed: args.Args,
+  format: report.Format,
+) -> promise.Promise(Result(Int, String)) {
   use config <- promise.await(config.load() |> system.run())
   use config <- promisex.try_sync(
     config |> result.replace_error("failed to load config"),
@@ -72,18 +82,20 @@ fn with_config(parsed: args.Args) -> promise.Promise(Result(Int, String)) {
     args.Tui(input) -> tui.execute(input, config)
     args.Run(input:, policy: Some(policy)) ->
       policy_runner.run(input, policy, config) |> system.run()
-    args.Run(input:, policy: None) -> run.execute(input, config) |> system.run()
+    args.Run(input:, policy: None) ->
+      run.execute(input, config, format) |> system.run()
     args.Script(input:, arguments:, policy: Some(policy)) ->
       policy_runner.script(input, arguments, policy, config) |> system.run()
     args.Script(input:, arguments:, policy: None) ->
-      script.execute(input, arguments, config) |> system.run()
+      script.execute(input, arguments, config, format) |> system.run()
     args.Eval(input:, policy: Some(policy)) ->
-      policy_runner.eval(input, policy, config) |> system.run()
+      policy_runner.eval(input, policy, config, format) |> system.run()
     args.Eval(input:, policy: None) ->
-      eval.execute(input, config) |> system.run()
-    args.Check(input:) -> check.execute(input, config) |> system.run()
-    args.Compile(input:) -> compile.execute(input, config) |> system.run()
-    args.Parse(input:) -> parse.execute(input, config) |> system.run()
+      eval.execute(input, config, format) |> system.run()
+    args.Check(input:) -> check.execute(input, config, format) |> system.run()
+    args.Compile(input:) ->
+      compile.execute(input, config, format) |> system.run()
+    args.Parse(input:) -> parse.execute(input, config, format) |> system.run()
     args.Share(input:) -> share.execute(input, config) |> system.run()
     args.Fetch(cid:) -> fetch.execute(cid, config) |> system.run()
     args.Publish(package:, file:) ->
@@ -92,6 +104,7 @@ fn with_config(parsed: args.Args) -> promise.Promise(Result(Int, String)) {
       signatory.initial(name, config) |> system.run()
     args.SignatoryList -> signatory.list(config) |> system.run()
     args.SignatoryShow(alias:) -> signatory.show(alias, config) |> system.run()
-    args.Overlay(input:) -> overlay.execute(input, config) |> system.run()
+    args.Overlay(input:) ->
+      overlay.execute(input, config, format) |> system.run()
   }
 }

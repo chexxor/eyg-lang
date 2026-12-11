@@ -15,6 +15,7 @@ import eyg/cli/eval as pure_eval
 import eyg/cli/internal/arguments as cli_arguments
 import eyg/cli/internal/config
 import eyg/cli/overlay as gate
+import eyg/cli/report
 import eyg/hub/cache
 import eyg/interpreter/block
 import eyg/interpreter/cast
@@ -182,12 +183,13 @@ pub fn eval(
   input: source.Input,
   policy_input: source.Input,
   config: config.Config,
+  format: report.Format,
 ) -> system.Effect(Result(Int, String)) {
   use cwd <- system.then(system.cwd())
   use cwd <- system.try(cwd)
   use loaded <- system.then(load(policy_input, cwd, config))
   case loaded {
-    Ok(_) -> pure_eval.execute(input, config)
+    Ok(_) -> pure_eval.execute(input, config, format)
     Error(reason) -> system.Done(Error(reason))
   }
 }

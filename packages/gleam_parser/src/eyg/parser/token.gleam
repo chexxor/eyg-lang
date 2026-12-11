@@ -58,6 +58,13 @@ pub fn drop_comments(tokens) {
   })
 }
 
+/// The word keywords, in declaration order. The table a bare name is ranked
+/// against at parse time (`nearby.nearby`): the words a mistyped keyword
+/// produces as a `Name`.
+pub fn keywords() {
+  ["let", "match", "perform", "deep", "handle", "import", "todo"]
+}
+
 pub fn to_string(token) {
   case token {
     Comment(content) -> "//" <> content

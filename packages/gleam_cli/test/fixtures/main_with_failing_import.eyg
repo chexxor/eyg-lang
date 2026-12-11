@@ -1,0 +1,2 @@
+let lib = import "./failing_import.eyg"
+lib

@@ -13,6 +13,7 @@ import gleam/bit_array
 import gleam/dict
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/string
 import multiformats/cid/v1
 
@@ -42,11 +43,11 @@ pub fn describe(reason) -> String {
       "relative location undefined: " <> location
     break.IncorrectTerm(expected, got) ->
       "unexpected term, expected: " <> expected <> " got: " <> inspect(got)
-    break.MissingField(field) -> "missing record field: " <> field
+    break.MissingField(field, record) ->
+      "record " <> inspect(record) <> " has no field: " <> field
     break.NoMatch(term) -> "no cases matched for: " <> inspect(term)
     break.NotAFunction(term) -> "function expected got: " <> inspect(term)
-    break.UnhandledEffect("Abort", reason) ->
-      "Aborted with reason: " <> inspect(reason)
+    break.UnhandledEffect("Abort", value) -> abort_message(value)
     break.UnhandledEffect(effect, lift) ->
       "unhandled effect " <> effect <> "(" <> inspect(lift) <> ")"
     break.Vacant -> "tried to run a todo"
@@ -71,14 +72,13 @@ pub fn hint(reason) -> String {
       "run the program from the directory that contains the relative module"
     break.IncorrectTerm(_, _) ->
       "check the value passed to this operation has the expected shape"
-    break.MissingField(_) ->
+    break.MissingField(_, _) ->
       "check the record contains this field before selecting or overwriting it"
     break.NoMatch(_) ->
       "add a matching case branch or an otherwise branch for this tag"
     break.NotAFunction(_) ->
       "only functions, builtins, and partially applied operations can be called"
-    break.UnhandledEffect("Abort", _) ->
-      "handle the abort effect or avoid performing it in this runtime"
+    break.UnhandledEffect("Abort", value) -> abort_hint(value)
     break.UnhandledEffect(_, _) ->
       "handle this effect or run the program in a runtime that supports it"
     break.Vacant ->
@@ -86,6 +86,134 @@ pub fn hint(reason) -> String {
     break.Unrepresentable(..) ->
       "on the JavaScript target integers must be within the safe range (-(2^53-1) to 2^53-1)"
   }
+}
+
+/// The underlying cause of a reason, when the reason is the surface of a
+/// deeper failure. The runtime aborts a dependency that could not load; this is
+/// the translation of that abort into what the author wrote, so the report can
+/// say what stopped (`message`) and what broke under it (`cause`). Reasons with
+/// no deeper cause carry `None`.
+pub fn cause(reason) -> Option(String) {
+  case reason {
+    break.UnhandledEffect("Abort", value) ->
+      case classify_abort(value) {
+        Some(abort) -> Some(abort.cause)
+        None -> None
+      }
+    _ -> None
+  }
+}
+
+/// An abort the runtime raised for a failure of its own - a dependency that
+/// could not be loaded - translated into the vocabulary the author wrote the
+/// program in. `message` is the surface, `cause` what broke under it, `hint`
+/// what the reader can do.
+type AbortReport {
+  AbortReport(message: String, cause: String, hint: String)
+}
+
+/// The prefixes of the reasons the loader aborts with. They are shared with
+/// the abort sites in `loam/execute`, which build the strings from them, so the
+/// producer and the translation cannot drift apart. An abort that matches none
+/// of these is one the author performed, quoted as written.
+pub const abort_read_prefix = "failed to read module from location: "
+
+pub const abort_parse_prefix = "failed to parse source from location: "
+
+pub const abort_package_prefix = "module not found for package: @"
+
+pub const abort_fetch_prefix = "failed to load module #"
+
+fn abort_message(value: v.Value(_, _)) -> String {
+  case classify_abort(value) {
+    Some(abort) -> abort.message
+    None -> "Aborted with reason: " <> inspect(value)
+  }
+}
+
+fn abort_hint(value: v.Value(_, _)) -> String {
+  case classify_abort(value) {
+    Some(abort) -> abort.hint
+    None -> "handle the abort effect or avoid performing it in this runtime"
+  }
+}
+
+fn classify_abort(value: v.Value(_, _)) -> Option(AbortReport) {
+  case value {
+    v.String(text) -> classify_abort_text(text)
+    _ -> None
+  }
+}
+
+fn classify_abort_text(text: String) -> Option(AbortReport) {
+  classify_with(text, [
+    #(abort_read_prefix, read_abort),
+    #(abort_parse_prefix, parse_abort),
+    #(abort_package_prefix, package_abort),
+    #(abort_fetch_prefix, fetch_abort),
+  ])
+}
+
+fn classify_with(
+  text: String,
+  remaining: List(#(String, fn(String) -> Option(AbortReport))),
+) -> Option(AbortReport) {
+  case remaining {
+    [] -> None
+    [#(prefix, build), ..rest] ->
+      case string.starts_with(text, prefix) {
+        True -> build(text)
+        False -> classify_with(text, rest)
+      }
+  }
+}
+
+/// The rest of the reason after a known prefix, as its first token: the module
+/// location, package name or content identifier the abort is about.
+fn after_prefix(text: String, prefix: String) -> String {
+  let rest = string.slice(text, string.length(prefix), string.length(text))
+  case string.split(rest, " ") {
+    [token, ..] -> token
+    [] -> rest
+  }
+}
+
+fn read_abort(text: String) -> Option(AbortReport) {
+  let location =
+    string.slice(text, string.length(abort_read_prefix), string.length(text))
+  Some(AbortReport(
+    message: "the program could not load a module it depends on",
+    cause: location <> " could not be read",
+    hint: "check that the module exists and the import path is correct",
+  ))
+}
+
+fn parse_abort(text: String) -> Option(AbortReport) {
+  Some(AbortReport(
+    message: "the program could not load a module it depends on",
+    cause: after_prefix(text, abort_parse_prefix) <> " could not be parsed",
+    hint: "check the syntax of the module the program imports",
+  ))
+}
+
+fn package_abort(text: String) -> Option(AbortReport) {
+  let package =
+    string.slice(text, string.length(abort_package_prefix), string.length(text))
+  Some(AbortReport(
+    message: "the program could not load a package module it depends on",
+    cause: "no module is published for @" <> package,
+    hint: "check the package name and that it publishes a module",
+  ))
+}
+
+fn fetch_abort(text: String) -> Option(AbortReport) {
+  Some(AbortReport(
+    message: "the program could not load a module it depends on",
+    cause: "the module #"
+      <> after_prefix(text, abort_fetch_prefix)
+      <> " or one of its dependencies could not be fetched",
+    hint: "check that the module is published and can be reached",
+  ))
 }
 
 /// Inspect a value at the default width.
@@ -154,21 +282,46 @@ fn list_doc(items: List(v.Value(_, _)), depth: Int) -> Document {
   }
 }
 
+/// A partial application reads as the operation the author would write -
+/// `!int_add(1)`, `.name`, `Some`, `match 5 {}` - never as the value that
+/// carries it. A wrong guess is worse than none, so every branch names an
+/// operation in the vocabulary the syntax guide uses; the ones without a
+/// surface form get the short name the IR itself uses.
 fn partial_doc(func, args: List(v.Value(_, _)), depth: Int) -> Document {
-  let head = doc.from_string(string.inspect(func))
   case func, args {
-    // TODO render the remaining switch branches, remove string.inspect
-    // choice of `.field` of `(x) -> { x.field }` for partials without parser representation
+    v.Builtin(identifier), [] -> doc.from_string("!" <> identifier)
+    v.Builtin(identifier), _ -> applied("!" <> identifier, args, depth)
     v.Tag(label), [] -> doc.from_string(label)
-    _, [] -> wrap("Partial(", head, ")")
-    _, _ -> {
-      let parts = [head, ..list.map(args, fn(arg) { to_doc(arg, depth + 1) })]
-      let inner =
-        parts
-        |> doc.join(with: doc.concat([doc.from_string(","), doc.space]))
-      wrap("Partial(", inner, ")")
-    }
+    v.Tag(label), _ -> applied(label, args, depth)
+    v.Select(label), _ -> doc.from_string("." <> label)
+    v.Extend(label), _ -> doc.from_string("{" <> label <> ": ...}")
+    v.Overwrite(label), _ -> doc.from_string("{" <> label <> ": ..., ..record}")
+    v.Match(label), _ -> doc.from_string("match " <> label)
+    v.Cons, _ -> doc.from_string("list cons")
+    v.NoCases, [] -> doc.from_string("match {}")
+    // An empty match applied to its subject: the message reads as the
+    // program the author wrote.
+    v.NoCases, [subject] ->
+      doc.from_string("match ")
+      |> doc.append(to_doc(subject, depth + 1))
+      |> doc.append(doc.from_string(" {}"))
+    v.NoCases, _ -> doc.from_string("match {}")
+    v.Perform(label), _ -> doc.from_string("perform " <> label)
+    v.Handle(label), _ -> doc.from_string("handle " <> label)
+    v.Resume(_), _ -> doc.from_string("resume")
   }
+}
+
+/// `!int_add(1)` - an operation applied to its arguments, the way the author
+/// writes it.
+fn applied(head: String, args: List(v.Value(_, _)), depth: Int) -> Document {
+  let rendered = list.map(args, fn(arg) { to_doc(arg, depth + 1) })
+  doc.from_string(head)
+  |> doc.append(wrap(
+    "(",
+    doc.join(rendered, with: doc.concat([doc.from_string(","), doc.space])),
+    ")",
+  ))
 }
 
 /// Wrap a single document between an opening and closing string. Used when

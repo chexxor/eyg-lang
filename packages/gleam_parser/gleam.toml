@@ -9,8 +9,10 @@ links = [{ title = "Website", href = "https://eyg.run" }]
 [dependencies]
 gleam_stdlib = ">= 0.44.0 and < 2.0.0"
 eyg_ir = ">= 3.0.0 and < 4.0.0"
+# The machine form of a diagnostic is encoded beside the shape it encodes.
+gleam_json = ">= 3.1.0 and < 4.0.0"
 multiformats = ">= 4.0.0 and < 5.0.0"
 
 [dev-dependencies]
 gleeunit = ">= 1.0.0 and < 2.0.0"
-birdie = ">= 1.3.1 and < 3.0.0"
+birdie = ">= 2.0.0 and < 3.0.0"

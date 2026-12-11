@@ -1,10 +1,14 @@
 import dag_json as codec
 import eyg/ir/integer
+import eyg/ir/json_layout
 import eyg/ir/tree as ir
 import gleam/dynamic
 import gleam/dynamic/decode as d
 import gleam/json
+import gleam/list
 import gleam/option.{None, Some}
+import gleam/result
+import gleam/string
 import multiformats/cid/v1
 import multiformats/hashes
 
@@ -216,6 +220,159 @@ pub fn to_data_model(tree: ir.Node(meta)) -> json.Json {
           ])
         ir.Relative(location) -> node(".", [#("i", codec.string(location))])
       }
+  }
+}
+
+/// Read a document and give every node the span of the bytes it was read from.
+///
+/// The envelope carries no position: the term is content addressed, so the wire
+/// has no place to put one. A tool that has the document in hand - a reader of a
+/// `.eyg.json` file - recovers the span of each node from the layout of that
+/// document, matched node by node against the term it decodes to.
+///
+/// A document whose shape is not the shape of the term it decodes to claims no
+/// positions: `Error(Nil)`, so the caller does a positionless read rather than
+/// blame bytes that are not the node it means.
+pub fn decode_spanned(
+  text: String,
+  give_span: fn(#(Int, Int)) -> meta,
+) -> Result(ir.Node(meta), Nil) {
+  use tree <- result.try(read_term(text))
+  use layout <- result.try(json_layout.read(text))
+  case corresponds(tree, layout) {
+    True -> stamp(tree, layout, give_span)
+    False -> Error(Nil)
+  }
+}
+
+/// The document as a term, each node holding a placeholder for the span it is
+/// given once the layout is matched against it. A document that is not a term in
+/// this grammar claims no positions, so the decode error is not carried: there is
+/// nothing here to report a position in.
+fn read_term(text: String) -> Result(ir.Node(#(Int, Int)), Nil) {
+  json.parse(text, decoder(#(0, 0)))
+  |> result.map_error(fn(_decode_error) { Nil })
+}
+
+/// Does the document hold exactly the shape of the term it decoded to?
+///
+/// A node is recognised by the member names it is written with, paired by name and
+/// never by order: this codec sorts the members of an object, so the order a
+/// document was written in is not the order the children of a term are in. A
+/// document with an extra member, or the same member twice, is not this node -
+/// whatever its bytes are, they are not the bytes of the node being blamed.
+fn corresponds(node: ir.Node(#(Int, Int)), layout: json_layout.Value) -> Bool {
+  let #(expression, _placeholder) = node
+  case layout.kind {
+    json_layout.Object(fields) -> {
+      let names =
+        fields
+        |> list.map(fn(field) {
+          let #(name, _value) = field
+          name
+        })
+        |> list.sort(by: string.compare)
+      names == member_names(expression) && children_match(expression, layout)
+    }
+    _ -> False
+  }
+}
+
+/// The member names a node of this term is written with, in the order the codec
+/// sorts them. A document that decoded to this node has all of them; one more and
+/// it is a different document.
+fn member_names(expression: ir.Expression(#(Int, Int))) -> List(String) {
+  case expression {
+    ir.Variable(_) -> ["0", "l"]
+    ir.Lambda(_, _) -> ["0", "b", "l"]
+    ir.Apply(_, _) -> ["0", "a", "f"]
+    ir.Let(_, _, _) -> ["0", "l", "t", "v"]
+    ir.Binary(_) | ir.Integer(_) | ir.String(_) -> ["0", "v"]
+    ir.Extend(_)
+    | ir.Select(_)
+    | ir.Overwrite(_)
+    | ir.Tag(_)
+    | ir.Case(_)
+    | ir.Perform(_)
+    | ir.Handle(_)
+    | ir.Builtin(_) -> ["0", "l"]
+    ir.Tail | ir.Cons | ir.Vacant | ir.Empty | ir.NoCases -> ["0"]
+    ir.Reference(reference) ->
+      case reference {
+        ir.Content(_) -> ["0", "l"]
+        ir.Package(_) -> ["0", "p"]
+        ir.Version(_, _) -> ["0", "p", "r"]
+        ir.Pinned(_) -> ["0", "l", "p", "r"]
+        ir.Relative(_) -> ["0", "i"]
+      }
+  }
+}
+
+fn children_match(
+  expression: ir.Expression(#(Int, Int)),
+  layout: json_layout.Value,
+) -> Bool {
+  case expression {
+    ir.Lambda(_, body) -> child_matches(body, layout, "b")
+    ir.Apply(function, argument) ->
+      child_matches(function, layout, "f")
+      && child_matches(argument, layout, "a")
+    ir.Let(_, value, then) ->
+      child_matches(value, layout, "v") && child_matches(then, layout, "t")
+    _ -> True
+  }
+}
+
+fn child_matches(
+  node: ir.Node(#(Int, Int)),
+  layout: json_layout.Value,
+  name: String,
+) -> Bool {
+  case json_layout.member(layout, name) {
+    Ok(found) -> corresponds(node, found)
+    Error(_) -> False
+  }
+}
+
+/// Rebuild the tree with each node holding its own span.
+fn stamp(
+  node: ir.Node(#(Int, Int)),
+  layout: json_layout.Value,
+  give_span: fn(#(Int, Int)) -> meta,
+) -> Result(ir.Node(meta), Nil) {
+  let #(expression, _placeholder) = node
+  case expression {
+    ir.Lambda(label, body) -> {
+      use body_layout <- result.try(json_layout.member(layout, "b"))
+      use stamped <- result.try(stamp(body, body_layout, give_span))
+      Ok(#(ir.Lambda(label, stamped), give_span(layout.span)))
+    }
+    ir.Apply(function, argument) -> {
+      use function_layout <- result.try(json_layout.member(layout, "f"))
+      use argument_layout <- result.try(json_layout.member(layout, "a"))
+      use stamped_function <- result.try(stamp(
+        function,
+        function_layout,
+        give_span,
+      ))
+      use stamped_argument <- result.try(stamp(
+        argument,
+        argument_layout,
+        give_span,
+      ))
+      Ok(#(ir.Apply(stamped_function, stamped_argument), give_span(layout.span)))
+    }
+    ir.Let(label, value, then) -> {
+      use value_layout <- result.try(json_layout.member(layout, "v"))
+      use then_layout <- result.try(json_layout.member(layout, "t"))
+      use stamped_value <- result.try(stamp(value, value_layout, give_span))
+      use stamped_then <- result.try(stamp(then, then_layout, give_span))
+      Ok(#(ir.Let(label, stamped_value, stamped_then), give_span(layout.span)))
+    }
+    // A leaf: the bytes of the object it was read from. Nothing below it to
+    // give a span, so the node keeps the whole object.
+    _ ->
+      Ok(ir.map_annotation(node, fn(_placeholder) { give_span(layout.span) }))
   }
 }
 

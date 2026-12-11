@@ -9,8 +9,7 @@ import eyg/interpreter/simple_debug
 import eyg/interpreter/state
 import eyg/interpreter/value as v
 import eyg/ir/tree as ir
-import eyg/parser/location
-import gleam/int
+import eyg/parser/diagnostic
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
@@ -43,6 +42,18 @@ pub type Reason =
 pub type Debug =
   state.Debug(source.Location)
 
+/// What a reference lookup fails with.
+///
+/// `Failed` is the lookup's own failure - a reason with no position of its
+/// own. The caller pairs it with the position that asked for the reference.
+/// `Inner` is a failure inside the resolved source: that source's position
+/// and stack travel with the reason, so the report blames where the failure
+/// happened instead of the import that reached it.
+pub type Resolution {
+  Failed(reason: Reason)
+  Inner(debug: Debug)
+}
+
 pub type State {
   State(origin: origin.Origin, cache: Cache(source.Location))
 }
@@ -52,9 +63,27 @@ pub fn block(source, scope, state) {
   |> loop(state, block.resume)
 }
 
+/// Evaluate a program and say whether it performed an effect of its own.
+///
+/// The third element is `True` when the program performed at least one effect
+/// through the computer harness - its own `perform`s - and `False` when it
+/// evaluated without performing any. The module resolution the tool does to
+/// run the program (fetching an import) does not count: a program that only
+/// names a package has still done nothing itself. `eyg run` uses this to
+/// report the program that produced nothing (corpus `C7`, `E3`, bottleneck
+/// `bn15`) instead of exiting 0 in silence.
+pub fn block_tracked(source, scope, state) {
+  produced_loop(
+    evaluation.await(block.execute(source, scope)),
+    state,
+    False,
+    block.resume,
+  )
+}
+
 /// Rebuild a failed reason back into full debug information
 pub fn try_await(
-  result: system.Effect(#(Result(t, Reason), State)),
+  result: system.Effect(#(Result(t, Resolution), State)),
   meta: source.Location,
   env: Env,
   k: Stack,
@@ -63,7 +92,15 @@ pub fn try_await(
   use #(result, state) <- system.then(result)
   case result {
     Ok(value) -> then(value, state)
-    Error(reason) -> system.Done(#(Error(#(reason, meta, env, k)), state))
+    Error(resolution) ->
+      case resolution {
+        // The lookup itself failed: pair the reason with the position that
+        // asked for the reference.
+        Failed(reason) -> system.Done(#(Error(#(reason, meta, env, k)), state))
+        // The failure happened inside the resolved source and carries its
+        // own position and stack: let it travel unchanged.
+        Inner(debug) -> system.Done(#(Error(debug), state))
+      }
   }
 }
 
@@ -72,10 +109,25 @@ pub fn loop(
   state: State,
   resume_interpreter: fn(Value, Env, Stack) -> Result(b, Debug),
 ) -> system.Effect(#(a, State)) {
+  use #(value, state, _) <- system.then(produced_loop(
+    return,
+    state,
+    False,
+    resume_interpreter,
+  ))
+  system.Done(#(value, state))
+}
+
+fn produced_loop(
+  return: evaluation.Evaluation(a, b, source.Location),
+  state: State,
+  produced: Bool,
+  resume_interpreter: fn(Value, Env, Stack) -> Result(b, Debug),
+) -> system.Effect(#(a, State, Bool)) {
   case return {
-    evaluation.Done(return) -> system.Done(#(return, state))
+    evaluation.Done(return) -> system.Done(#(return, state, produced))
     evaluation.Conclude(#(reason, meta, env, k), resume) -> {
-      use #(outcome, state) <- system.then(case reason {
+      use #(outcome, state, produced) <- system.then(case reason {
         break.UnhandledEffect(label, lift) ->
           case computer.cast(label, lift) {
             Ok(effect) -> {
@@ -86,11 +138,16 @@ pub fn loop(
                   resume,
                 ),
                 state,
+                True,
               )
             }
 
             Error(reason) ->
-              system.Done(#(resume(Error(#(reason, meta, env, k))), state))
+              system.Done(#(
+                resume(Error(#(reason, meta, env, k))),
+                state,
+                produced,
+              ))
           }
         break.UndefinedReference(reference) -> {
           use #(result, state) <- system.map(lookup(
@@ -105,14 +162,24 @@ pub fn loop(
                 resume,
               ),
               state,
+              produced,
             )
-            Error(reason) -> #(resume(Error(#(reason, meta, env, k))), state)
+            Error(resolution) ->
+              case resolution {
+                Failed(reason) -> #(
+                  resume(Error(#(reason, meta, env, k))),
+                  state,
+                  produced,
+                )
+                Inner(debug) -> #(resume(Error(debug)), state, produced)
+              }
           }
         }
 
-        _ -> system.Done(#(resume(Error(#(reason, meta, env, k))), state))
+        _ ->
+          system.Done(#(resume(Error(#(reason, meta, env, k))), state, produced))
       })
-      loop(outcome, state, resume_interpreter)
+      produced_loop(outcome, state, produced, resume_interpreter)
     }
   }
 }
@@ -181,16 +248,29 @@ pub fn lookup(
   reference: ir.Reference,
   origin: source.Origin,
   state: State,
-) -> system.Effect(#(Result(Value, Reason), State)) {
+) -> system.Effect(#(Result(Value, Resolution), State)) {
   case reference {
-    ir.Content(cid) -> take_value(lookup_reference(cid, state))
-    ir.Package(package) -> take_value(lookup_package(package, state))
+    ir.Content(cid) -> hub_value(lookup_reference(cid, state))
+    ir.Package(package) -> hub_value(lookup_package(package, state))
     ir.Version(package, version) ->
-      take_value(lookup_version(package, version, state))
-    ir.Pinned(release) -> take_value(lookup_pinned(release, state))
+      hub_value(lookup_version(package, version, state))
+    ir.Pinned(release) -> hub_value(lookup_pinned(release, state))
     ir.Relative(location:) ->
       lookup_relative(location, origin, state, lookup_at)
   }
+}
+
+/// A hub lookup fails without a position of its own: its reason becomes a
+/// `Failed` resolution for the caller to pair.
+fn hub_value(
+  in: system.Effect(#(Result(Module, Reason), State)),
+) -> system.Effect(#(Result(Value, Resolution), State)) {
+  use #(result, state) <- system.map(in)
+  #(
+    result.map(result, fn(module) { module.value })
+      |> result.map_error(Failed),
+    state,
+  )
 }
 
 fn lookup_at(reference, meta: source.Location, state) {
@@ -204,11 +284,6 @@ pub fn take_type(in: system.Effect(#(Result(Module, _), State)), errors) {
     state,
     errors,
   )
-}
-
-fn take_value(in: system.Effect(#(Result(Module, _), _))) {
-  use #(result, state) <- system.map(in)
-  #(result.map(result, fn(module) { module.value }), state)
 }
 
 pub fn lookup_reference(
@@ -227,7 +302,7 @@ pub fn lookup_reference(
       // can't yet say *which* dep is missing, but we can keep the user
       // from chasing the wrong CID.
       abort(
-        "failed to load module #"
+        simple_debug.abort_fetch_prefix
         <> v1.to_string(cid)
         <> " (the module itself or one of its dependencies could not be fetched from "
         <> "$EYG_ORIGIN)",
@@ -279,7 +354,7 @@ pub fn lookup_pinned(
     cache.Available(resolved) -> lookup_reference(resolved, state)
     cache.Unknown ->
       system.Done(#(
-        Error(abort("module not found for package: @" <> release.package)),
+        Error(abort(simple_debug.abort_package_prefix <> release.package)),
         state,
       ))
     cache.Unavailable(Nil) ->
@@ -293,13 +368,17 @@ fn abort(reason: String) -> break.Reason(m, c) {
 }
 
 /// Evaluate a file module, using the supplied lookup for its dependencies.
+///
+/// A failure inside the module keeps its own position and stack: the module
+/// is the source the reader can open, and the report blames the failure,
+/// not the import that reached it.
 pub fn lookup_relative(
   location: String,
   origin: source.Origin,
   state: State,
   lookup: fn(ir.Reference, source.Location, State) ->
-    system.Effect(#(Result(Value, Reason), State)),
-) -> system.Effect(#(Result(Value, Reason), State)) {
+    system.Effect(#(Result(Value, Resolution), State)),
+) -> system.Effect(#(Result(Value, Resolution), State)) {
   use resolved <- system.then(source_io.resolve_filepath(origin, location))
 
   case resolved {
@@ -316,31 +395,32 @@ pub fn lookup_relative(
               ))
               case result {
                 Ok(value) -> system.Done(#(Ok(value), state))
-                Error(#(reason, _, _, _)) ->
-                  system.Done(#(Error(reason), state))
+                Error(debug) -> system.Done(#(Error(Inner(debug)), state))
               }
             }
             Error(reason) ->
               system.Done(#(
-                Error(abort(
-                  "failed to parse source from location: "
-                  <> location
-                  <> " "
-                  <> string.replace(reason, "\n", " "),
-                )),
+                Error(
+                  Failed(abort(
+                    simple_debug.abort_parse_prefix
+                    <> location
+                    <> " "
+                    <> string.replace(reason, "\n", " "),
+                  )),
+                ),
                 state,
               ))
           }
         Error(_reason) ->
           system.Done(#(
-            Error(abort("failed to read module from location: " <> location)),
+            Error(Failed(abort(simple_debug.abort_read_prefix <> location))),
             state,
           ))
       }
     }
     Error(_) ->
       system.Done(#(
-        Error(break.UndefinedReference(ir.Relative(location:))),
+        Error(Failed(break.UndefinedReference(ir.Relative(location:)))),
         state,
       ))
   }
@@ -357,7 +437,7 @@ fn pure_loop_with_lookup(
   return: Result(Value, Debug),
   state: State,
   lookup: fn(ir.Reference, source.Location, State) ->
-    system.Effect(#(Result(Value, Reason), State)),
+    system.Effect(#(Result(Value, Resolution), State)),
 ) -> system.Effect(#(Result(Value, Debug), State)) {
   case return {
     Ok(return) -> system.Done(#(Ok(return), state))
@@ -384,34 +464,44 @@ pub type Frame {
   Frame(location: source.Location, arg: Option(Value))
 }
 
-/// Render a runtime error as a stack trace.
+/// A runtime failure in the shared shape.
 ///
-/// Collects the failing expression's meta plus every `Trace` frame on
-/// the continuation stack and renders one line per frame innermost
-/// first. The deepest frame whose origin is a user-code origin (i.e.
-/// not `Content` or `Release`) is marked with `→` and shown with a
-/// source snippet + caret; other frames are summarised as
-/// `in <label>:<line> (<arg value>)`.
+/// The failing expression is first, then every `Trace` frame on the
+/// continuation stack - innermost first, so a failure inside a published module
+/// still lists the user's call that reached it in order. The deepest frame whose
+/// origin is a user-code origin (i.e. not `Content` or `Release`) is the primary
+/// site: the one the reader can act on. Frames the tool has no text for are
+/// marked as such by their mapping, not dropped.
+pub fn diagnose(
+  reason: Reason,
+  location: source.Location,
+  stack: Stack,
+  cwd: String,
+) -> diagnostic.Diagnostic {
+  let frames = [Frame(location, None), ..collect_traces(stack, [])]
+  let focus = find_focus(frames, 0)
+  diagnostic.Diagnostic(
+    stage: diagnostic.Run,
+    severity: diagnostic.Error,
+    message: simple_debug.describe(reason),
+    cause: simple_debug.cause(reason),
+    hint: Some(simple_debug.hint(reason)),
+    sites: list.index_map(frames, fn(frame, index) {
+      frame_site(frame, focus == Some(index), cwd)
+    }),
+  )
+}
+
+/// A runtime failure as the text a user sees.
 pub fn render_error(
   reason: Reason,
   location: source.Location,
   stack: Stack,
   cwd: String,
 ) -> String {
-  let frames = [Frame(location, None), ..collect_traces(stack, [])]
-  let description = simple_debug.describe(reason)
-  let hint = simple_debug.hint(reason)
-  let header = ["error: " <> description, "hint: " <> hint]
-  let focus = find_focus(frames, 0)
-  // echo focus
-  // let frames = list.drop(frames, focus |> option.unwrap(0))
-  // let frames = list.take(frames, 3)
-  // echo "here"
-  let trace_lines = render_frames(frames, focus, 0, cwd, [])
-  case trace_lines {
-    [] -> string.join(header, "\n")
-    _ -> string.join(list.append(header, ["", ..trace_lines]), "\n")
-  }
+  diagnose(reason, location, stack, cwd)
+  |> list.wrap
+  |> diagnostic.render
 }
 
 fn collect_traces(stack: Stack, acc: List(Frame)) -> List(Frame) {
@@ -436,57 +526,36 @@ fn find_focus(frames: List(Frame), i: Int) -> Option(Int) {
   }
 }
 
-fn render_frames(
-  frames: List(Frame),
-  focus: Option(Int),
-  i: Int,
-  cwd: String,
-  acc: List(String),
-) -> List(String) {
-  case frames {
-    [] -> list.reverse(acc)
-    [frame, ..rest] -> {
-      let is_focus = focus == Some(i)
-      let lines = render_frame(frame, is_focus, cwd)
-      render_frames(
-        rest,
-        focus,
-        i + 1,
-        cwd,
-        list.fold(lines, acc, fn(acc, line) { [line, ..acc] }),
+fn frame_site(frame: Frame, is_focus: Bool, cwd: String) -> diagnostic.Site {
+  let Frame(source.Location(origin, content), arg) = frame
+  let role = case is_focus {
+    True -> diagnostic.Primary
+    False -> diagnostic.Frame
+  }
+  let detail = case arg {
+    Some(value) -> Some(simple_debug.inspect(value))
+    None -> None
+  }
+  case content {
+    source.Text(code:, span:) ->
+      diagnostic.Site(
+        role:,
+        label: source.origin_label(origin, cwd),
+        code:,
+        span:,
+        mapping: diagnostic.Text,
+        detail:,
       )
-    }
-  }
-}
-
-fn render_frame(frame: Frame, is_focus: Bool, cwd: String) -> List(String) {
-  let Frame(source.Location(origin, source), arg) = frame
-  let label = source.origin_label(origin, cwd)
-  let prefix = case is_focus {
-    True -> "→ in "
-    False -> "  in "
-  }
-  let suffix = case arg {
-    Some(value) -> " (" <> simple_debug.inspect(value) <> ")"
-    None -> ""
-  }
-  case source {
-    source.Text(code:, span:) -> {
-      let #(start, _) = span
-      let line_no = source.line_at(code, start)
-      let header = case line_no {
-        0 -> prefix <> label <> suffix
-        n -> prefix <> label <> ":" <> int.to_string(n) <> suffix
-      }
-      case is_focus {
-        True -> [header, ..location.source_context(code, span)]
-        False -> [header]
-      }
-    }
+    // A frame from published IR names a module; the tool has no text under its
+    // span to excerpt.
     source.Json ->
-      case is_focus {
-        True -> [prefix <> label <> " (no source)" <> suffix]
-        False -> [prefix <> label <> suffix]
-      }
+      diagnostic.Site(
+        role:,
+        label: source.origin_label(origin, cwd),
+        code: "",
+        span: #(0, 0),
+        mapping: diagnostic.NoText,
+        detail:,
+      )
   }
 }

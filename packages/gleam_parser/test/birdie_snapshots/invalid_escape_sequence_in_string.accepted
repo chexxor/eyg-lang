@@ -1,0 +1,9 @@
+---
+version: 2.0.2
+title: invalid escape sequence in string
+---
+error: invalid escape sequence `\q` in string at position 2
+hint: valid escapes are \n (newline), \t (tab), \r (carriage return), \" (quote), \\ (backslash)
+
+ 1 |  "\q"
+       ^^
