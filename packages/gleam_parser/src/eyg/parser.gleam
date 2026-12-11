@@ -14,7 +14,7 @@ pub fn from_string(src) {
   |> lexer.lex()
   |> token.drop_whitespace()
   |> token.drop_comments()
-  |> parser.expression()
+  |> parser.expression([], 0)
 }
 
 pub fn all_from_string(src) {
@@ -77,7 +77,7 @@ pub fn block_from_string(src) {
     |> lexer.lex()
     |> token.drop_whitespace()
     |> token.drop_comments()
-    |> parser.block()
+    |> parser.block([])
   case parsed {
     Ok(#(exp, left)) -> Ok(#(do_gather(exp, []), left))
     Error(reason) -> Error(reason)

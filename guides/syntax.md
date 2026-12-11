@@ -216,6 +216,38 @@ outer(inner(value))
 
 ---
 
+## Infix Operators
+
+A function can be declared as an operator and written between its operands. The declaration is a
+modifier on the `let` binding that introduces the function:
+
+```eyg
+let infixl 6 subtract = (x, y) -> { !int_subtract(x, y) }
+10 subtract 3        // the same program as subtract(10, 3)
+```
+
+The three modifier words differ in how the operator groups with another operator of the same
+precedence:
+
+- `infixl` groups to the left: `10 subtract 3 subtract 2` is `(10 subtract 3) subtract 2`.
+- `infixr` groups to the right: `a op b op c` is `a op (b op c)`.
+- `infix` is non-associative: two operators of the same precedence in a row are a parse error.
+
+The precedence is a required non-negative integer; higher binds tighter. With `add` declared at
+precedence 5 and `mul` at 7, `1 add 2 mul 3` groups as `add(1, mul(2, 3))`. There is no default
+precedence: the declaration exists to make the binding strength visible.
+
+The sugar is surface-only: `x op y` parses to the same program as `op(x, y)`, so published modules
+and every backend see exactly what the prefix form sees. The prefix form is never removed - both
+spellings always coexist, and a declared operator used with `(args)` is the call, not the operator
+(EYG has no parenthesised expressions, so `add(1, 2)` is always the application).
+
+The modifier words are not keywords: `let infix = 5` still binds a name reading `infix`, because
+what follows it is `=`, not a precedence. A declaration must textually precede its uses, like any
+`let` binding, and a later declaration of the same name shadows the earlier one.
+
+---
+
 ## Records
 
 Records are ordered collections of named fields, written with `{}`.

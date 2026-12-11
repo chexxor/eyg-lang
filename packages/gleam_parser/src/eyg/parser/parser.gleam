@@ -61,6 +61,11 @@ pub type Reason {
   // innermost problem. The renderer says the inner failure first and names
   // every open construct with its position.
   InsideOpen(open: List(Open), inside: Reason)
+  // Raised when an operator declared `infix` (non-associative) is followed by
+  // another operator of the same precedence: `a op b op c`. `op` is the
+  // non-associative operator, `next_op` the one that cannot follow it,
+  // `precedence` their shared level, and `span` points at `next_op`.
+  InfixChain(op: String, next_op: String, precedence: Int, span: Span)
 }
 
 pub type Span =
@@ -71,6 +76,22 @@ pub type Span =
 /// opened it, and `span` is the opener's span, so the report can point at it.
 pub type Open {
   Open(kind: String, opener: String, span: Span)
+}
+
+/// How a declared infix operator groups with another operator of the same
+/// precedence: `infix` (non-associative) refuses a same-precedence successor,
+/// `infixl` groups to the left, `infixr` groups to the right.
+pub type Assoc {
+  NonAssoc
+  Left
+  Right
+}
+
+/// A declared infix operator: the name written between the operands, the
+/// strength it binds at (higher binds tighter), and how it groups. The parser
+/// keeps them newest-first, so a later declaration shadows an earlier one.
+pub type Infix {
+  Infix(name: String, precedence: Int, assoc: Assoc)
 }
 
 pub type Match =
@@ -157,18 +178,17 @@ pub fn destructured(matches: List(Match), term: #(ir.Expression(_), Span)) {
   })
 }
 
-pub fn block(tokens) {
+pub fn block(tokens, ops: List(Infix)) {
   use #(#(token, span), rest) <- try(pop(tokens))
   case token {
     t.Let -> {
-      use #(pattern, rest) <- try(one_pattern(rest))
-      use rest <- try(case rest {
-        [#(t.Equal, _), ..rest] -> Ok(rest)
-        [#(_, at), ..] -> Error(MissingEquals(at))
-        [] -> Error(UnexpectEnd)
-      })
-      use #(value, rest) <- try(expression(rest))
-      case block(rest) {
+      use #(pattern, declared, rest) <- try(let_head(rest))
+      use rest <- try(consume_equals(rest))
+      use #(value, rest) <- try(expression(rest, ops, 0))
+      // A declaration is in scope for the body, not for its own value: the
+      // name is not an operand of itself.
+      let ops = extend_ops(ops, declared)
+      case block(rest, ops) {
         Ok(#(then, rest)) -> {
           let #(_, #(_start, end)) = then
           let span = #(span.0, end)
@@ -197,26 +217,25 @@ pub fn block(tokens) {
       }
     }
     _ -> {
-      expression(tokens)
+      expression(tokens, ops, 0)
     }
   }
 }
 
-pub fn expression(tokens) {
+pub fn expression(tokens, ops: List(Infix), min_prec: Int) {
   use #(#(token, span), rest) <- try(pop(tokens))
 
   use #(exp, rest) <- try(case token {
     t.Todo -> Ok(#(#(ir.Vacant, span), rest))
     t.Name(label) -> Ok(#(#(ir.Variable(label), span), rest))
     t.Let -> {
-      use #(pattern, rest) <- try(one_pattern(rest))
-      use rest <- try(case rest {
-        [#(t.Equal, _), ..rest] -> Ok(rest)
-        [#(_, at), ..] -> Error(MissingEquals(at))
-        [] -> Error(UnexpectEnd)
-      })
-      use #(value, rest) <- try(expression(rest))
-      use #(then, rest) <- try(expression(rest))
+      use #(pattern, declared, rest) <- try(let_head(rest))
+      use rest <- try(consume_equals(rest))
+      use #(value, rest) <- try(expression(rest, ops, 0))
+      // A declaration is in scope for the body, not for its own value: the
+      // name is not an operand of itself.
+      let ops = extend_ops(ops, declared)
+      use #(then, rest) <- try(expression(rest, ops, min_prec))
       let #(_, #(_start, end)) = then
       let span = #(span.0, end)
       let exp = case pattern {
@@ -241,7 +260,7 @@ pub fn expression(tokens) {
       })
       use #(body, rest) <- try(open_child(
         Open(kind: "function body", opener: "{", span: brace_at),
-        expression(rest),
+        expression(rest, ops, 0),
       ))
       use #(rest, close) <- try(case rest {
         [#(t.RightBrace, close), ..rest] -> Ok(#(rest, close))
@@ -279,25 +298,25 @@ pub fn expression(tokens) {
       }
     }
     t.String(value) -> Ok(#(#(ir.String(value), span), rest))
-    t.LeftSquare -> do_list(rest, span, span, [])
-    t.LeftBrace -> do_record(rest, span, span, [])
+    t.LeftSquare -> do_list(rest, span, span, [], ops)
+    t.LeftBrace -> do_record(rest, span, span, [], ops)
     t.Uppername(label) -> Ok(#(#(ir.Tag(label), span), rest))
     t.Match -> {
       case rest {
         [#(t.LeftBrace, brace), ..rest] -> {
           use #(exp, _, rest) <- try(open_child(
             Open(kind: "match clauses", opener: "{", span: brace),
-            clauses(rest, span),
+            clauses(rest, span, ops),
           ))
           Ok(#(exp, rest))
         }
         _ -> {
-          use #(subject, rest) <- try(expression(rest))
+          use #(subject, rest) <- try(expression(rest, ops, 0))
           case rest {
             [#(t.LeftBrace, inner), ..rest] -> {
               use #(exp, end, rest) <- try(open_child(
                 Open(kind: "match clauses", opener: "{", span: inner),
-                clauses(rest, inner),
+                clauses(rest, inner, ops),
               ))
               let span = #(span.0, end)
               Ok(#(#(ir.Apply(exp, subject), span), rest))
@@ -405,14 +424,14 @@ pub fn expression(tokens) {
     _ -> Error(UnexpectedToken(token, span))
   })
 
-  after_expression(exp, rest)
+  after_expression(exp, rest, ops, min_prec)
 }
 
-fn after_expression(exp, rest) {
+fn after_expression(exp, rest, ops, min_prec) {
   case rest {
     [#(t.LeftParen, _start), ..rest] -> {
-      use #(arg, rest) <- try(expression(rest))
-      use #(args, _end, rest) <- try(do_args(rest, [arg]))
+      use #(arg, rest) <- try(expression(rest, ops, 0))
+      use #(args, _end, rest) <- try(do_args(rest, [arg], ops))
       let args = list.reverse(args)
       let exp =
         list.fold(args, exp, fn(acc, arg) {
@@ -420,25 +439,155 @@ fn after_expression(exp, rest) {
           let #(_, #(_, end)) = arg
           #(ir.Apply(acc, arg), #(start, end + 1))
         })
-      after_expression(exp, rest)
+      after_expression(exp, rest, ops, min_prec)
     }
     [#(t.Dot, dot), #(t.Name(label), name), ..rest] -> {
       // The select covers `.field`, dot included, as it always has.
       let select = #(ir.Select(label), #(dot.0, name.1))
       let #(_value, #(start, _)) = exp
       let span = #(start, name.1)
-      after_expression(#(ir.Apply(select, exp), span), rest)
+      after_expression(#(ir.Apply(select, exp), span), rest, ops, min_prec)
     }
+    // An operator between operands: a `Name` that a declaration made an
+    // operator, at a precedence the current level admits, and not the head of
+    // a prefix application - EYG has no parenthesised expressions, so `name(`
+    // is the call spelling, never the infix one. Anything else - an
+    // undeclared name, or an operator below the minimum - is not a
+    // continuation: the operator name goes back to the caller untouched, so
+    // the tail is named `more` and `rest` keeps pointing at the name.
+    [#(t.Name(op), at), ..more] ->
+      case more, find_infix(op, ops) {
+        [#(t.LeftParen, _), ..], _ -> Ok(#(exp, rest))
+        _, None -> Ok(#(exp, rest))
+        _, Some(decl) if decl.precedence < min_prec -> Ok(#(exp, rest))
+        _, Some(decl) -> infix_step(exp, op, at, decl, more, ops, min_prec)
+      }
     _ -> Ok(#(exp, rest))
   }
 }
 
-fn do_args(tokens: List(#(t.Token, Span)), acc) {
+// The continuation of an infix operator: parse the right operand, then apply.
+// A left- or non-associative operator parses its right operand one level
+// tighter, so a following operator of the same precedence lands on the left;
+// a right-associative one parses it at the same level, so it lands on the
+// right. The result is continued at the precedence the continuation was found
+// in, so operators of different precedence nest by strength.
+fn infix_step(exp, op: String, op_at: Span, decl: Infix, rest, ops, min_prec) {
+  let right_min = case decl.assoc {
+    Left -> decl.precedence + 1
+    NonAssoc -> decl.precedence + 1
+    Right -> decl.precedence
+  }
+  use #(right, rest) <- try(expression(rest, ops, right_min))
+  use rest <- try(no_infix_chain(decl, op, rest, ops))
+  let #(_, #(start, _)) = exp
+  let #(_, #(_, end)) = right
+  let func = #(ir.Variable(op), op_at)
+  let inner = #(ir.Apply(func, exp), #(start, op_at.1))
+  let app = #(ir.Apply(inner, right), #(start, end))
+  after_expression(app, rest, ops, min_prec)
+}
+
+// A non-associative operator cannot be followed by another operator of its
+// own precedence: `a op b op c` has no single grouping, so it is a parse
+// error, in Agda's sense of the word. Different precedences nest as usual.
+// A `name(` is a prefix application, not an operator, so it never chains.
+fn no_infix_chain(decl: Infix, op: String, rest, ops) {
+  case decl.assoc, rest {
+    NonAssoc, [#(t.Name(next_op), at), ..more] ->
+      case more, find_infix(next_op, ops) {
+        [#(t.LeftParen, _), ..], _ -> Ok(rest)
+        _, Some(next) if next.precedence == decl.precedence ->
+          Error(InfixChain(op:, next_op:, precedence: decl.precedence, span: at))
+        _, _ -> Ok(rest)
+      }
+    _, _ -> Ok(rest)
+  }
+}
+
+fn find_infix(name: String, ops: List(Infix)) -> Option(Infix) {
+  case list.find(ops, fn(decl) { decl.name == name }) {
+    Ok(decl) -> Some(decl)
+    Error(Nil) -> None
+  }
+}
+
+fn extend_ops(ops: List(Infix), declared: Option(#(String, Int, Assoc))) {
+  case declared {
+    Some(#(name, precedence, assoc)) -> [
+      Infix(name:, precedence:, assoc:),
+      ..ops
+    ]
+    None -> ops
+  }
+}
+
+// The head of a `let` binding, after the `let` token: either a declaration -
+// `infix`/`infixl`/`infixr` followed by a precedence, which names the
+// operator and extends the environment for the body - or an ordinary pattern.
+// The modifier words are recognised contextually: `let infix = 5` binds a
+// name reading `infix`, because what follows it is `=`, not a precedence.
+fn let_head(
+  tokens,
+) -> Result(
+  #(Pattern, Option(#(String, Int, Assoc)), List(#(t.Token, Span))),
+  Reason,
+) {
+  case infix_shape(tokens) {
+    Some(#(raw, prec_at, assoc, after)) -> {
+      use #(name, after) <- try(case after {
+        [#(t.Name(name), _), ..rest] -> Ok(#(name, rest))
+        [] -> Error(UnexpectEnd)
+        [#(tok, at), ..] ->
+          Error(Expected("an operator name after the precedence", tok, at))
+      })
+      use precedence <- try(case int.parse(raw) {
+        Ok(precedence) -> Ok(precedence)
+        Error(_) ->
+          Error(Expected(
+            "a precedence the target can represent",
+            t.Integer(raw),
+            prec_at,
+          ))
+      })
+      Ok(#(Assign(name), Some(#(name, precedence, assoc)), after))
+    }
+    None -> {
+      use #(pattern, rest) <- try(one_pattern(tokens))
+      Ok(#(pattern, None, rest))
+    }
+  }
+}
+
+/// The unmistakable start of a declaration: one of the three modifier words
+/// followed by an integer. Returns the precedence as written, its span, the
+/// associativity the word declares, and the tokens after the integer.
+fn infix_shape(tokens) {
+  case tokens {
+    [#(t.Name("infix"), _), #(t.Integer(raw), at), ..after] ->
+      Some(#(raw, at, NonAssoc, after))
+    [#(t.Name("infixl"), _), #(t.Integer(raw), at), ..after] ->
+      Some(#(raw, at, Left, after))
+    [#(t.Name("infixr"), _), #(t.Integer(raw), at), ..after] ->
+      Some(#(raw, at, Right, after))
+    _ -> None
+  }
+}
+
+fn consume_equals(tokens) {
+  case tokens {
+    [#(t.Equal, _), ..rest] -> Ok(rest)
+    [#(_, at), ..] -> Error(MissingEquals(at))
+    [] -> Error(UnexpectEnd)
+  }
+}
+
+fn do_args(tokens: List(#(t.Token, Span)), acc, ops: List(Infix)) {
   case tokens {
     [#(t.RightParen, close), ..rest] -> Ok(#(acc, close.1, rest))
     [#(t.Comma, _), ..rest] -> {
-      use #(arg, rest) <- try(expression(rest))
-      do_args(rest, [arg, ..acc])
+      use #(arg, rest) <- try(expression(rest, ops, 0))
+      do_args(rest, [arg, ..acc], ops)
     }
     _ -> fail(tokens, "`,` or `)` after an argument")
   }
@@ -492,7 +641,13 @@ fn in_range(value: Int, raw: String, span: Span) -> Result(Int, Reason) {
 }
 
 // this supports trailing comma
-fn do_list(tokens: List(#(t.Token, Span)), opener: Span, from: Span, acc) {
+fn do_list(
+  tokens: List(#(t.Token, Span)),
+  opener: Span,
+  from: Span,
+  acc,
+  ops: List(Infix),
+) {
   let me = Open(kind: "list", opener: "[", span: opener)
   case tokens {
     [] -> Error(UnclosedBracket("list", "[", opener))
@@ -501,18 +656,18 @@ fn do_list(tokens: List(#(t.Token, Span)), opener: Span, from: Span, acc) {
       Ok(#(build_list(acc, #(ir.Tail, span)), rest))
     }
     _ -> {
-      use #(item, rest) <- try(open_child(me, expression(tokens)))
+      use #(item, rest) <- try(open_child(me, expression(tokens, ops, 0)))
       let acc = [#(from, item), ..acc]
       case rest {
         [#(t.Comma, _), #(t.DotDot, _), ..rest] -> {
-          use #(tail, rest) <- try(open_child(me, expression(rest)))
+          use #(tail, rest) <- try(open_child(me, expression(rest, ops, 0)))
           use #(#(token, at), rest) <- try(open_child(me, pop(rest)))
           case token {
             t.RightSquare -> Ok(#(build_list(acc, tail), rest))
             _ -> Error(open_wrap(me, UnexpectedToken(token, at)))
           }
         }
-        [#(t.Comma, comma), ..rest] -> do_list(rest, opener, comma, acc)
+        [#(t.Comma, comma), ..rest] -> do_list(rest, opener, comma, acc, ops)
 
         [#(t.RightSquare, close), ..rest] ->
           Ok(#(build_list(acc, #(ir.Tail, close)), rest))
@@ -540,7 +695,13 @@ pub fn build_list(reversed, acc) {
 
 // `opener` is the `{` that must be closed, `from` is the separator (`{` or `,`)
 // that introduced the field currently being read.
-fn do_record(tokens: List(#(t.Token, Span)), opener: Span, from: Span, acc) {
+fn do_record(
+  tokens: List(#(t.Token, Span)),
+  opener: Span,
+  from: Span,
+  acc,
+  ops: List(Infix),
+) {
   let me = Open(kind: "record", opener: "{", span: opener)
   case tokens {
     [] -> Error(UnclosedBracket("record", "{", opener))
@@ -559,12 +720,15 @@ fn do_record(tokens: List(#(t.Token, Span)), opener: Span, from: Span, acc) {
             [#(separator, sep), ..after] ->
               case separator {
                 t.Colon -> {
-                  use #(value, rest) <- try(open_child(me, expression(after)))
+                  use #(value, rest) <- try(open_child(
+                    me,
+                    expression(after, ops, 0),
+                  ))
                   let acc = [#(#(from.0, sep.1), label, value), ..acc]
 
                   case rest {
                     [#(t.Comma, comma), ..more] ->
-                      do_record(more, opener, comma, acc)
+                      do_record(more, opener, comma, acc, ops)
 
                     [#(t.RightBrace, close), ..more] ->
                       Ok(#(build_record(acc, #(ir.Empty, close)), more))
@@ -578,7 +742,7 @@ fn do_record(tokens: List(#(t.Token, Span)), opener: Span, from: Span, acc) {
                     #(#(from.0, at.1), label, #(ir.Variable(label), at)),
                     ..acc
                   ]
-                  do_record(after, opener, sep, acc)
+                  do_record(after, opener, sep, acc, ops)
                 }
                 t.RightBrace -> {
                   let acc = [
@@ -592,7 +756,7 @@ fn do_record(tokens: List(#(t.Token, Span)), opener: Span, from: Span, acc) {
           }
         t.DotDot if acc == [] -> Error(open_wrap(me, UnexpectedToken(token, at)))
         t.DotDot -> {
-          use #(value, rest) <- try(open_child(me, expression(rest)))
+          use #(value, rest) <- try(open_child(me, expression(rest, ops, 0)))
           use #(#(closer, close_at), rest) <- try(open_child(me, pop(rest)))
           use rest <- try(case closer {
             // could include right brace in the tail for editing
@@ -638,8 +802,8 @@ pub fn build_overwrite(reversed, acc) {
   }
 }
 
-fn clauses(tokens, opener) {
-  use #(clauses, tail, rest) <- try(do_clauses(tokens, opener, []))
+fn clauses(tokens, opener, ops: List(Infix)) {
+  use #(clauses, tail, rest) <- try(do_clauses(tokens, opener, [], ops))
   let #(_, #(_, end)) = tail
   let exp =
     list.fold(clauses, tail, fn(exp, clause) {
@@ -653,22 +817,27 @@ fn clauses(tokens, opener) {
   Ok(#(exp, end, rest))
 }
 
-fn do_clauses(tokens: List(#(t.Token, Span)), from: Span, acc) {
+fn do_clauses(
+  tokens: List(#(t.Token, Span)),
+  from: Span,
+  acc,
+  ops: List(Infix),
+) {
   use #(#(token, at), rest) <- try(pop(tokens))
   case token {
     t.RightBrace -> Ok(#(acc, #(ir.NoCases, #(from.0, at.1)), rest))
     t.Uppername(label) -> {
-      use #(branch, rest) <- try(expression(rest))
+      use #(branch, rest) <- try(expression(rest, ops, 0))
       let acc = [#(from, label, at, branch), ..acc]
       case rest {
-        [#(_, last), ..] -> do_clauses(rest, last, acc)
+        [#(_, last), ..] -> do_clauses(rest, last, acc, ops)
         [] -> Error(UnexpectEnd)
       }
     }
     // Open function is parens that are treated as a call to the line above
     // uppername can never be a tag expression because return from Tag is not another fn
     t.Bar -> {
-      use #(#(otherwise, span), rest) <- try(expression(rest))
+      use #(#(otherwise, span), rest) <- try(expression(rest, ops, 0))
       case rest {
         [#(t.RightBrace, _), ..rest] -> Ok(#(acc, #(otherwise, span), rest))
         _ -> fail(rest, "`}` to close the match clauses")

@@ -171,6 +171,18 @@ pub fn report(reason) -> Report {
       "keywords start a call, e.g. `perform Log(\"x\")`; a bare name reads as an expression",
       span,
     )
+    parser.InfixChain(op:, next_op:, precedence:, span:) -> #(
+      "`"
+        <> op
+        <> "` is non-associative, so `"
+        <> next_op
+        <> "` (precedence "
+        <> int.to_string(precedence)
+        <> ") cannot follow it at position "
+        <> int.to_string(span.0),
+      "declare the two operators at different precedences, or group the expression with parentheses",
+      span,
+    )
     parser.TrailingTokens(token:, span:) -> {
       let token_str = case token {
         t.UnexpectedGrapheme(raw) -> string.slice(raw, 0, 1)
@@ -180,7 +192,7 @@ pub fn report(reason) -> Report {
         t.Let ->
           "the previous expression already completed the block. If you meant the block to continue, bind that expression to `let _ = ...` first."
         _ ->
-          "EYG uses function calls for operations (e.g. !int_add(a, b)), not infix operators"
+          "write the operation as a call (e.g. !int_add(a, b)), or declare the operator with `let infix` to write it between operands"
       }
       #(
         "unexpected `"

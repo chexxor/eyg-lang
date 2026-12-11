@@ -56,7 +56,7 @@ pub fn block_from_string(src) {
   |> lexer.lex()
   |> token.drop_whitespace()
   |> token.drop_comments()
-  |> parser.block()
+  |> parser.block([])
   |> result.map(pair.first)
 }
 
