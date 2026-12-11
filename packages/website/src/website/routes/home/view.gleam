@@ -54,16 +54,33 @@ fn page_area(content) {
 /// different first page.
 fn intent_cards() {
   let cards = [
-    #("New to EYG", "Install it and write your first program.", "/guides/first-program"),
-    #("Migrating", "Coming from Gleam? See what is different.", "/guides/eyg-for-gleam-users"),
-    #("Embedding", "Run EYG inside your own application.", "/guides/embedding-eyg-in-gleam-programs"),
-    #("Scripting", "Automate your computer with typed scripts.", "/guides/writing-scripts"),
+    #(
+      "New to EYG",
+      "Install it and write your first program.",
+      "/guides/first-program",
+    ),
+    #(
+      "Migrating",
+      "Coming from Gleam? See what is different.",
+      "/guides/eyg-for-gleam-users",
+    ),
+    #(
+      "Embedding",
+      "Run EYG inside your own application.",
+      "/guides/embedding-eyg-in-gleam-programs",
+    ),
+    #(
+      "Scripting",
+      "Automate your computer with typed scripts.",
+      "/guides/writing-scripts",
+    ),
   ]
   h.div([a.class("mx-auto w-full max-w-6xl px-4 py-12")], [
     h.h2([a.class("text-3xl font-bold mb-6")], [
       element.text("Where do you want to start?"),
     ]),
-    h.div([a.class("grid gap-4 md:grid-cols-2 lg:grid-cols-4")],
+    h.div(
+      [a.class("grid gap-4 md:grid-cols-2 lg:grid-cols-4")],
       list.map(cards, fn(card) {
         let #(title, description, href) = card
         h.a(

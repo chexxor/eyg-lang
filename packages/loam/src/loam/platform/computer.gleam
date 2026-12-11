@@ -232,17 +232,15 @@ pub fn search_directories(
             _ -> Error(Nil)
           }
         })
-      use under <- system.then(
-        search_below(
-          origin,
-          directories,
-          path,
-          relative,
-          pattern,
-          remaining - list.length(found),
-          depth - 1,
-        ),
-      )
+      use under <- system.then(search_below(
+        origin,
+        directories,
+        path,
+        relative,
+        pattern,
+        remaining - list.length(found),
+        depth - 1,
+      ))
       system.Done(case under {
         Ok(deeper) -> Ok(list.append(found, deeper))
         Error(reason) -> Error(reason)
