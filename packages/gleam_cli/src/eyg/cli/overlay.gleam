@@ -443,6 +443,7 @@ fn type_check(session: Session(_), source, eyg_state) {
   errors
 }
 
+=======
 // Only deterministic computations over supplied values bypass policy.
 // Randomness and process termination are observable effects, even without file IO.
 pub const rule_mapping = [
@@ -462,6 +463,7 @@ pub const rule_mapping = [
   #("Random", policy.PolicyField("random")),
   #("ReadDirectory", policy.PolicyField("read_directory")),
   #("ReadFile", policy.PolicyField("read_file")),
+  #("Search", policy.PolicyField("read_file")),
   #("Sign", policy.Unchecked),
   #("Sleep", policy.PolicyField("sleep")),
   #("StandardError", policy.PolicyField("standard_error")),
