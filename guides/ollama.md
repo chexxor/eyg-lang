@@ -1,6 +1,8 @@
 ---
 name: ollama
 description: Manage a running ollama instance; start stop and list active models
+group: Integrations
+order: 530
 ---
 
 Ollama exposes an API to manage it.
