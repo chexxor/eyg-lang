@@ -3,7 +3,7 @@ id: ADR-007-one-report-two-encodings
 type: adr
 owner: human
 status: suspect
-verified_at: 2026-12-10
+verified_at: 2026-12-11
 verify: "grep -q 'pub type Format' packages/gleam_cli/src/eyg/cli/report.gleam && grep -q 'pub fn to_json' packages/gleam_parser/src/eyg/parser/diagnostic.gleam && grep -q 'take_format' packages/gleam_cli/src/eyg/cli/args.gleam && grep -q 'diagnostic.host(' packages/gleam_cli/src/eyg/cli/report.gleam && grep -q 'split_host_words' packages/gleam_cli/src/eyg/cli/report.gleam && grep -q 'pub type Severity' packages/gleam_parser/src/eyg/parser/diagnostic.gleam && test -f guides/cli.md && grep -q '\"stage\"' guides/cli.md"
 confidence: high
 sources: [packages/gleam_cli/src/eyg/cli/report.gleam, packages/gleam_cli/src/eyg/cli/args.gleam, packages/gleam_parser/src/eyg/parser/diagnostic.gleam, guides/cli.md, packages/gleam_cli/test/eyg/cli/machine_form_test.gleam]

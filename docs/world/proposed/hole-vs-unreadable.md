@@ -3,7 +3,7 @@ id: hole-vs-unreadable
 type: adr
 owner: delegate
 status: proposed
-verified_at: 2026-12-10
+verified_at: 2026-12-11
 verify: "grep -q 'option.unwrap(tail, #(tree.Vacant, #(0, 0)))' packages/gleam_cli/src/eyg/cli/shell.gleam && grep -q 'd.failure(#(ir.Vacant, meta), \"valid node key\")' packages/gleam_ir/src/eyg/ir/dag_json.gleam && grep -q 'decode.failure(dag_json.vacant_cid, \"CID\")' packages/gleam_hub/src/eyg/hub/schema.gleam && eyg eval -c '{\"0\":\"q\"}' 2>&1 | grep -q 'unexpected' && ! grep -q 'ir.Vacant' packages/hub/test/hub/modules/controller_test.gleam"
 confidence: high
 sources: [packages/gleam_ir/src/eyg/ir/dag_json.gleam, packages/gleam_hub/src/eyg/hub/schema.gleam, packages/gleam_hub/src/eyg/hub/cache.gleam, packages/gleam_cli/src/eyg/cli/shell.gleam, packages/gleam_cli/src/eyg/cli/tui/state.gleam, packages/loam/src/loam/source.gleam, packages/gleam_parser/src/eyg/parser/parser.gleam, packages/touch_grass/src/touch_grass/source.gleam, packages/hub/test/hub/modules/controller_test.gleam, spec/README.md, commit:2d646cc]

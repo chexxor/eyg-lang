@@ -3,7 +3,7 @@ id: ADR-008-bytes-in-characters-out
 type: adr
 owner: human
 status: accepted
-verified_at: 2026-12-10
+verified_at: 2026-12-11
 verify: "grep -q 'pub fn position_at' packages/gleam_parser/src/eyg/parser/location.gleam && grep -q 'location.position_at' packages/gleam_parser/src/eyg/parser/diagnostic.gleam && grep -q 'location.line_at' packages/touch_grass/src/touch_grass/source.gleam && grep -q 'string.to_graphemes' packages/gleam_parser/src/eyg/parser/location.gleam"
 confidence: high
 sources: [packages/gleam_parser/src/eyg/parser/location.gleam, packages/gleam_parser/src/eyg/parser/diagnostic.gleam, packages/touch_grass/src/touch_grass/source.gleam, packages/touch_grass/test/touch_grass/source_test.gleam, packages/gleam_parser/test/eyg/parser/location_test.gleam, packages/loam/test/error_corpus_test.gleam, guides/cli.md]
