@@ -31,7 +31,7 @@ its own. The pieces, in the order you will actually need them:
   genuine trade-off (see `note-keeping`).
 
 ## Policies, the part people forget
-`match_rules` in `packages/overlay/src/overlay/policy.gleam` keeps only the effects
+`match_rules` in `packages/touch_grass/src/touch_grass/policy.gleam` keeps only the effects
 that have a rule. An effect with no policy field is therefore **ungated**, not
 denied - `policy.deny_all` has no field for `DecodeJson`, `EygParse`, `Hash` or
 `Sign`, so those pass through. If you add an effect, add its field to `deny_all`,
