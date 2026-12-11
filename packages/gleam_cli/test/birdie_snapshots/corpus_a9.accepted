@@ -1,0 +1,20 @@
+---
+version: 2.0.2
+title: corpus A9
+---
+input A9.eyg:
+<<<
+let x = "café"  let y 5
+>>>
+exit 1
+stdout:
+(empty)
+stderr:
+error: expected `=` after let binding name at position 23
+hint: let bindings use the form `let name = expression`, names are lower snake_case such as `star_count`
+
+→ in /corpus/A9.eyg:1
+ 1 | let x = "café"  let y 5
+                           ^
+returned:
+Ok(1)

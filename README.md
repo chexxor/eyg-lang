@@ -23,6 +23,7 @@ Projects in this repo introduce extra contraints, over regular programming langu
 ## Resources
 
 - For the full CLI reference see [`packages/gleam_cli/README.md`](./packages/gleam_cli/README.md).
+- How a command reports a failure, in text or as JSON, is in [`guides/cli.md`](./guides/cli.md).
 - To create, protect, and use publishing identities see [`guides/managing_signatories.md`](./guides/managing_signatories.md).
 - The language syntax is described in [`guides/syntax.md`](./guides/syntax.md).
 - Every `!builtin` is catalogued in [`guides/builtins_reference.md`](./guides/builtins_reference.md).

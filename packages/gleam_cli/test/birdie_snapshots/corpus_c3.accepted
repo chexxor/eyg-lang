@@ -1,0 +1,20 @@
+---
+version: 2.0.2
+title: corpus C3
+---
+input C3.eyg:
+<<<
+{}.nope
+>>>
+exit 1
+stdout:
+(empty)
+stderr:
+error: record {} has no field: nope
+hint: check the record contains this field before selecting or overwriting it
+
+→ in /corpus/C3.eyg:1
+ 1 | {}.nope
+     ^^^^^^^
+returned:
+Ok(1)

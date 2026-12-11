@@ -1,0 +1,20 @@
+---
+version: 2.0.2
+title: corpus A5
+---
+input A5.eyg:
+<<<
+"hello world
+>>>
+exit 1
+stdout:
+(empty)
+stderr:
+error: unterminated string literal at position 0
+hint: close the string with a double-quote `"`
+
+→ in /corpus/A5.eyg:1
+ 1 | "hello world
+     ^^^^^^^^^^^^
+returned:
+Ok(1)

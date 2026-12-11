@@ -1,0 +1,20 @@
+---
+version: 2.0.2
+title: corpus A7
+---
+input A7.eyg:
+<<<
+perfom log
+>>>
+exit 1
+stdout:
+(empty)
+stderr:
+error: `perfom` at position 0 — did you mean `perform`?
+hint: keywords start a call, e.g. `perform Log("x")`; a bare name reads as an expression
+
+→ in /corpus/A7.eyg:1
+ 1 | perfom log
+     ^^^^^^
+returned:
+Ok(1)

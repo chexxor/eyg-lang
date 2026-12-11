@@ -1,0 +1,20 @@
+---
+version: 2.0.2
+title: corpus B1
+---
+input B1.eyg:
+<<<
+missing_thing
+>>>
+exit 1
+stdout:
+(empty)
+stderr:
+error: missing variable 'missing_thing'
+hint: check 'missing_thing' is defined
+
+→ in /corpus/B1.eyg:1
+ 1 | missing_thing
+     ^^^^^^^^^^^^^
+returned:
+Ok(1)

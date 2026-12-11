@@ -1,0 +1,20 @@
+---
+version: 2.0.2
+title: corpus D3
+---
+input D3.missing_import.eyg.json:
+<<<
+{"0":".","i":"./missing.eyg.json"}>>>
+exit 1
+stdout:
+(empty)
+stderr:
+error: the program could not load a module it depends on
+caused by: ./missing.eyg.json could not be read
+hint: check that the module exists and the import path is correct
+
+→ in /corpus/D3.missing_import.eyg.json:1
+ 1 | {"0":".","i":"./missing.eyg.json"}
+     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+returned:
+Ok(1)

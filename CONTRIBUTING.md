@@ -20,6 +20,14 @@ Test all the eyg packages.
 eyg script entry.eyg
 ```
 
+When a check needs the CLI itself rather than a Gleam test - a corpus fixture, a snapshot re-baseline, a
+`--format json` proof - run it as `gleam run --target javascript --runtime bun -- <args>` from
+`packages/gleam_cli`. The built entry (`build/dev/javascript/eyg_cli/gleam@@private_main_*.mjs`) is
+whatever main was built last: after a `gleam test` it imports the **test** main and replays the suite, so
+running that file directly measures the wrong program, and `gleam build` does not rewrite it. The `--`
+keeps `gleam`'s own progress output off the streams a snapshot or a transcript reads. `gleam clean` is not
+a gate step: it also wipes `~/.gleam`, the shared prebuild cache every package here builds against.
+
 ## Writing EYG packages
 
 All EYG packages are in the `eyg_packages` directory.

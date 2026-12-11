@@ -1,6 +1,8 @@
 ---
-version: 2.0.0
+version: 2.0.2
 title: runtime: undefined builtin
+file: ./test/execute_test.gleam
+test_name: undefined_builtin_test
 ---
 error: builtin undefined: !nonexistent_builtin
 hint: check the builtin name against the builtins reference

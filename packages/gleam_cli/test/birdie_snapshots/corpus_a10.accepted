@@ -1,0 +1,20 @@
+---
+version: 2.0.2
+title: corpus A10
+---
+input A10.eyg:
+<<<
+{"a": 1}
+>>>
+exit 1
+stdout:
+(empty)
+stderr:
+error: unexpected `"a"` at position 1; still open: the record opened at position 0
+hint: view the syntax guide at https://eyg.run/guides/eyg-syntax-guide; this input also reads as IR JSON, but it has no `0` field
+
+→ in /corpus/A10.eyg:1
+ 1 | {"a": 1}
+      ^^^
+returned:
+Ok(1)

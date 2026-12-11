@@ -1,0 +1,20 @@
+---
+version: 2.0.2
+title: corpus C1
+---
+input C1.eyg:
+<<<
+match 5 {}
+>>>
+exit 1
+stdout:
+(empty)
+stderr:
+error: no cases matched for: 5
+hint: add a matching case branch or an otherwise branch for this tag
+
+→ in /corpus/C1.eyg:1
+ 1 | match 5 {}
+     ^^^^^^^^^^
+returned:
+Ok(1)

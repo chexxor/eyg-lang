@@ -1,0 +1,5 @@
+---
+version: 1.5.5
+title: builtin partial with arguments
+---
+!int_add(1)

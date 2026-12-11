@@ -1,0 +1,20 @@
+---
+version: 2.0.2
+title: corpus A6
+---
+input A6.eyg:
+<<<
+perform log
+>>>
+exit 1
+stdout:
+(empty)
+stderr:
+error: expected an uppercase effect name after `perform` at position 8
+hint: effect names must start with an uppercase letter, e.g. `perform Log`
+
+→ in /corpus/A6.eyg:1
+ 1 | perform log
+             ^^^
+returned:
+Ok(1)

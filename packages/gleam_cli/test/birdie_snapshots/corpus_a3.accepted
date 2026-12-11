@@ -1,0 +1,20 @@
+---
+version: 2.0.2
+title: corpus A3
+---
+input A3.eyg:
+<<<
+[1, 2
+>>>
+exit 1
+stdout:
+(empty)
+stderr:
+error: unclosed list — expected `]` to close the `[` opened at position 0
+hint: every `[` must be closed with a `]`
+
+→ in /corpus/A3.eyg:1
+ 1 | [1, 2
+     ^
+returned:
+Ok(1)

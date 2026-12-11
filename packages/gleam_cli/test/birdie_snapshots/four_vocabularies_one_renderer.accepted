@@ -1,0 +1,25 @@
+---
+version: 2.0.2
+title: four vocabularies one renderer
+file: ./test/eyg/cli/diagnostic_shape_test.gleam
+test_name: four_vocabularies_one_renderer_test
+---
+error: unclosed list — expected `]` to close the `[` opened at position 0
+hint: every `[` must be closed with a `]`
+
+ 1 | [1, 2
+     ^
+error: missing variable 'missing_thing'
+hint: check 'missing_thing' is defined
+
+→ in B1.eyg:1
+ 1 | missing_thing
+     ^^^^^^^^^^^^^
+error: no cases matched for: 5
+hint: add a matching case branch or an otherwise branch for this tag
+
+→ in C1.eyg:1
+ 1 | match 5 {}
+     ^^^^^^^^^^
+error: missing row 'Log'
+hint: the record or union is missing 'Log'

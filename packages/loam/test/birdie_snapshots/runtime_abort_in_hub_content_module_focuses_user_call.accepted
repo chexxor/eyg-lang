@@ -1,6 +1,8 @@
 ---
-version: 2.0.0
+version: 2.0.2
 title: runtime: abort in hub Content module focuses user call
+file: ./test/execute_test.gleam
+test_name: abort_in_content_module_focuses_on_user_call_test
 ---
 error: Aborted with reason: "bad arg"
 hint: handle the abort effect or avoid performing it in this runtime

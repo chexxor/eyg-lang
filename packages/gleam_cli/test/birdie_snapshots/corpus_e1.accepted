@@ -1,0 +1,20 @@
+---
+version: 2.0.2
+title: corpus E1
+---
+input E1.eyg:
+<<<
+match 5 {}
+>>>
+exit 1
+stdout:
+(empty)
+stderr:
+error: this match has no branch
+hint: add a branch, e.g. `match x { Ok(a) -> { a } }`
+
+→ in /corpus/E1.eyg:1
+ 1 | match 5 {}
+     ^^^^^^^^^^
+returned:
+Ok(1)

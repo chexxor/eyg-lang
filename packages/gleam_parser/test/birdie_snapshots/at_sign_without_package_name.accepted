@@ -1,0 +1,9 @@
+---
+version: 2.0.2
+title: at sign without package name
+---
+error: expected a package name after `@`, found `5` at position 1
+hint: view the syntax guide at https://eyg.run/guides/eyg-syntax-guide
+
+ 1 | @5
+      ^

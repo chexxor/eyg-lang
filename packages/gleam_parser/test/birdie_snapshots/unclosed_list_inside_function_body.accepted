@@ -1,0 +1,9 @@
+---
+version: 2.0.2
+title: unclosed list inside function body
+---
+error: unclosed list — expected `]` to close the `[` opened at position 9; still open: the function body opened at position 7
+hint: every `[` must be closed with a `]`
+
+ 1 | (x) -> { [1, 2
+              ^

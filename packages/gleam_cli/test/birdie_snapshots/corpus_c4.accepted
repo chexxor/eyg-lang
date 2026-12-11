@@ -1,0 +1,20 @@
+---
+version: 2.0.2
+title: corpus C4
+---
+input C4.eyg:
+<<<
+perform Log("x")
+>>>
+exit 1
+stdout:
+(empty)
+stderr:
+error: unhandled effect Log("x")
+hint: handle this effect or run the program in a runtime that supports it
+
+→ in /corpus/C4.eyg:1
+ 1 | perform Log("x")
+     ^^^^^^^^^^^^^^^^
+returned:
+Ok(1)

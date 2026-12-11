@@ -1,0 +1,21 @@
+---
+version: 2.0.2
+title: corpus B3
+---
+input B3.eyg:
+<<<
+let n = 1 !int_add(n, "str")
+>>>
+exit 1
+stdout:
+(empty)
+stderr:
+error: type mismatch: Integer required, String supplied
+hint: the value at the caret is not the type this position needs
+
+→ in /corpus/B3.eyg:1
+ 1 | let n = 1 !int_add(n, "str")
+                           ^^^^^
+  in /corpus/B3.eyg:1 (needs Integer)
+returned:
+Ok(1)

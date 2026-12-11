@@ -27,6 +27,26 @@ Rules of thumb:
 
 All accept the source as a file argument, as inline source `-c <code>` or from `-` / `--stdin`.
 
+### Diagnostics: one stream, two encodings
+
+Standard output carries what a command produced; standard error carries why it did not. Every failing
+command writes its whole report to stderr and exits 1 with nothing on stdout, so
+`eyg check -c 'missing_thing' 2>/dev/null` prints nothing and a captured `compile` gives an empty file
+rather than half a program.
+
+`--format text|json` chooses the encoding of that report, never the stream, and it belongs first or
+straight after the command word. The JSON form is the same diagnostic list a reader sees - stage,
+message, hint, and the sites to look at with a byte span plus a character line and column - so a tool
+and a human are reading one thing:
+
+```sh
+eyg check --format json prog.eyg 2>&1 1>/dev/null
+# [{"stage":"check","message":"type mismatch given: Integer expected: String", ... }]
+```
+
+[`guides/cli.md`](../../guides/cli.md) documents the array field by field, the geometry behind its
+spans and columns, and an example of each stage.
+
 ### Run a script
 
 The `script` command will execute the a `script` function.

@@ -65,6 +65,14 @@ pub fn multiple_argument_function_test() {
 pub fn open_function_test() {
   t.Fun(t.Integer, t.Var(1), t.String)
   |> debug.mono()
+  |> should.equal("(Integer <?>) -> String")
+}
+
+// The inference's own view keeps the numbers, which is what a test comparing
+// two types by their variables needs. A report never shows them.
+pub fn open_function_inference_view_test() {
+  t.Fun(t.Integer, t.Var(1), t.String)
+  |> debug.inspect(80)
   |> should.equal("(Integer <..1>) -> String")
 }
 
@@ -91,13 +99,13 @@ pub fn open_effectful_function_test() {
     t.String,
   )
   |> debug.mono()
-  |> should.equal("(Integer <Abort(↑String ↓{}), ..2>) -> String")
+  |> should.equal("(Integer <Abort(↑String ↓{}), ?>) -> String")
 }
 
 pub fn polymorphic_effect_test() {
   let f = t.Fun(t.String, t.Var(0), t.String)
   t.Fun(f, t.Empty, t.Fun(t.Integer, t.Var(0), t.String))
-  |> debug.mono()
+  |> debug.inspect(80)
   |> should.equal("((String <..0>) -> String, Integer <..0>) -> String")
 }
 

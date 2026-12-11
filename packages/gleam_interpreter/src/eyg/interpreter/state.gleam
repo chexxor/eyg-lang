@@ -168,7 +168,7 @@ pub fn call(f, arg, meta, env: Env(m), k: Stack(m)) {
           use fields <- result.try(cast.as_record(arg))
           use _ <- result.try(
             dict.get(fields, label)
-            |> result.replace_error(break.MissingField(label)),
+            |> result.replace_error(break.MissingField(label, arg)),
           )
           let fields = dict.insert(fields, label, value)
           Ok(#(V(v.Record(fields)), env, k))
@@ -177,7 +177,7 @@ pub fn call(f, arg, meta, env: Env(m), k: Stack(m)) {
           use fields <- result.try(cast.as_record(arg))
           use value <- result.try(
             dict.get(fields, label)
-            |> result.replace_error(break.MissingField(label)),
+            |> result.replace_error(break.MissingField(label, arg)),
           )
           Ok(#(V(value), env, k))
         }

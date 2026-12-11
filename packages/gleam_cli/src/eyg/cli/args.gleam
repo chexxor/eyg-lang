@@ -1,4 +1,7 @@
+import eyg/cli/report.{type Format, Json, Text}
+import gleam/list
 import gleam/option.{type Option, None, Some}
+import gleam/result
 import touch_grass/source
 
 pub type Args {
@@ -26,7 +29,86 @@ pub type Args {
   Version
 }
 
-pub fn parse(args) {
+/// Parse CLI arguments and the encoding the diagnostic channel should use.
+///
+/// The format is taken out first because it is a flag on the tool, not an
+/// argument to the program being run: `--format` belongs first or straight
+/// after the command word, and anywhere else it is refused rather than handed
+/// to a script that never asked for it.
+pub fn parse(arguments: List(String)) -> #(Args, Format) {
+  case take_format(arguments) {
+    Ok(#(format, words)) -> #(command(words), format)
+    Error(message) -> #(InvalidArguments(message), Text)
+  }
+}
+
+/// The commands, so a flag straight after one is a flag on the tool.
+const commands = [
+  "shell", "tui", "run", "eval", "script", "check", "compile", "parse", "share",
+  "fetch", "publish", "signatory", "overlay", "help", "version",
+]
+
+const flag_usage =
+  "--format takes text or json and goes first or straight after the command; the arguments after a script are the script's own"
+
+fn take_format(
+  arguments: List(String),
+) -> Result(#(Format, List(String)), String) {
+  case arguments {
+    ["--format"] -> Error("--format needs a value: text or json")
+    ["--format", value, ..rest] ->
+      // A second `--format` is refused, not consumed: the flag is on the tool,
+      // and one that silently means something else is the failure mode this
+      // whole rule is about.
+      case duplicated_format(rest) {
+        True -> Error(flag_usage)
+        False ->
+          value
+          |> format_value
+          |> result.map(fn(format) { #(format, rest) })
+      }
+    [command, "--format", value, ..rest] ->
+      case list.contains(commands, command) {
+        // `check --format json -c 'x'`: the flag is on the tool.
+        True ->
+          case duplicated_format(rest) {
+            True -> Error(flag_usage)
+            False ->
+              value
+              |> format_value
+              |> result.map(fn(format) { #(format, [command, ..rest]) })
+          }
+        // `prog.eyg --format json`: past the command position that token is one
+        // of the script's own arguments, so it is refused rather than handed to
+        // a program that never asked for it.
+        False -> Error(flag_usage)
+      }
+    _ ->
+      // A `--format` further down the line is in a script's arguments. It is
+      // refused: a flag that silently means something else is worse than one
+      // that says where it belongs.
+      case list.contains(arguments, "--format") {
+        True -> Error(flag_usage)
+        False -> Ok(#(Text, arguments))
+      }
+  }
+}
+
+fn format_value(value: String) -> Result(Format, String) {
+  case value {
+    "text" -> Ok(Text)
+    "json" -> Ok(Json)
+    other -> Error("unknown format '" <> other <> "', expected text or json")
+  }
+}
+
+/// A `--format` still in the words after the tool's own flag was taken: a
+/// duplicated flag is refused, not consumed into the program's arguments.
+fn duplicated_format(words: List(String)) -> Bool {
+  list.contains(words, "--format")
+}
+
+fn command(args) {
   case args {
     [] -> Shell(None)
     ["shell", "-c", code] | ["shell", "--code", code] ->
@@ -95,7 +177,7 @@ pub fn parse(args) {
 
 pub const help_text =
   "eyg — run EYG programs and interact with the EYG hub
-usage: eyg [<command> [<args>]]
+usage: eyg [--format text|json] [<command> [<args>]]
 commands:
   (no args)              start the shell
   shell <file>           start a shell with the file as shell config
@@ -157,6 +239,14 @@ commands:
                          start an overlay session with inline config
   help, --help, -h       show this message
   version, --version, -V show the eyg version
+diagnostics:
+  A command that fails writes its report to standard error and exits non-zero;
+  standard output keeps only what the command produced. --format chooses the
+  encoding of that report, the stream does not change with it.
+  --format text          default: error:, hint:, then the file, line and caret
+  --format json          the same diagnostics as a JSON array
+  --format goes first or straight after the command; a script's own arguments
+  are passed to the script
 environment:
   EYG_ORIGIN             override the hub origin (default: https://eyg.run)
 "

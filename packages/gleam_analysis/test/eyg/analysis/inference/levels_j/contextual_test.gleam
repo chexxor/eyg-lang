@@ -7,6 +7,7 @@ import eyg/ir/tree as ir
 import eyg/parser
 import gleam/dict
 import gleam/list
+import gleam/option.{Some}
 import gleeunit/should
 
 fn parse(src) {
@@ -43,7 +44,7 @@ fn drop_env(results) {
 fn do_render(results) {
   list.map(results, fn(r) {
     let #(error, type_, eff) = r
-    #(error, debug.mono(type_), debug.effect(eff))
+    #(error, debug.inspect(type_, 80), debug.inspect_effects(eff, 80))
   })
 }
 
@@ -74,7 +75,37 @@ fn ok(type_, eff) {
 pub fn variable_test() {
   "x"
   |> calc(t.Empty)
-  |> should.equal([#(Error(error.MissingVariable("x")), "0", "")])
+  |> should.equal([
+    #(Error(error.MissingVariable(label: "x", candidates: [])), "0", ""),
+  ])
+}
+
+// The stamp site holds the environment and nowhere else in the report path
+// can reach it: candidates are ranked there, now or never.
+pub fn missing_variable_offers_a_near_miss_candidate_test() {
+  let source = parse("let count = 1  counnt")
+  let assert j.Done(analysis) = j.check(j.pure(), source)
+  let assert [#(_, reason)] = j.all_errors(analysis)
+  reason
+  |> should.equal(error.MissingVariable(label: "counnt", candidates: ["count"]))
+}
+
+pub fn missing_variable_candidates_are_ranked_and_capped_test() {
+  let source = parse("let cat = 1  let cot = 2  let cut = 3  cvt")
+  let assert j.Done(analysis) = j.check(j.pure(), source)
+  let assert [#(_, reason)] = j.all_errors(analysis)
+  reason
+  |> should.equal(
+    error.MissingVariable(label: "cvt", candidates: ["cat", "cot", "cut"]),
+  )
+}
+
+pub fn missing_variable_stays_silent_below_the_threshold_test() {
+  let source = parse("let count = 1  zzzz")
+  let assert j.Done(analysis) = j.check(j.pure(), source)
+  let assert [#(_, reason)] = j.all_errors(analysis)
+  reason
+  |> should.equal(error.MissingVariable(label: "zzzz", candidates: []))
 }
 
 pub fn literal_test() {
@@ -138,6 +169,82 @@ pub fn failed_expectation_retains_bindings_and_resolves_errors_test() {
   assert j.all_errors(analysis) == [#(source.1, reason)]
 }
 
+pub fn type_mismatch_is_attributed_to_the_argument_test() {
+  // The corpus entry B3: the call is fine, the argument is not. The diagnostic
+  // has to name the argument so the caret can cover `"str"`.
+  let source = parse("let n = 1 !int_add(n, \"str\")")
+  let assert #(ir.Let(_, _, call), _) = source
+  let assert #(ir.Apply(_, argument), _) = call
+  let assert j.Done(analysis) = j.check(j.pure(), source)
+
+  assert j.all_errors(analysis)
+    == [#(argument.1, error.TypeMismatch(t.String, t.Integer))]
+}
+
+pub fn type_mismatch_is_attributed_to_the_callee_when_it_is_not_a_function_test() {
+  let source = parse("5(1)")
+  let assert #(ir.Apply(callee, _), _) = source
+  let assert j.Done(analysis) = j.check(j.pure(), source)
+
+  // `5` is not a function, so it is the offending construct, not the call.
+  assert j.all_errors(analysis)
+    |> list.map(fn(entry) {
+      let #(span, reason) = entry
+      case reason {
+        error.TypeMismatch(_, _) -> #(span, "type mismatch")
+        other -> #(span, debug.render_reason(other))
+      }
+    })
+    == [#(callee.1, "type mismatch")]
+}
+
+// A mismatch says what a position needs; an origin says which construct made
+// it need that. Each case points at the construct the reader has to look at.
+pub fn origin_names_the_callee_parameter_test() {
+  let source = parse("!int_add(1, \"2\")")
+  let assert #(ir.Apply(func, _), _) = source
+  let assert #(ir.Apply(callee, _), _) = func
+  let assert #(ir.Builtin(_), builtin) = callee
+  let assert j.Done(analysis) = j.check(j.pure(), source)
+
+  let assert [report] = j.all_reports(analysis)
+  assert report.origin == Some(j.Origin(node: builtin, by: j.Parameter))
+}
+
+pub fn origin_names_the_body_use_that_fixed_a_parameter_test() {
+  let source = parse("let f = (x) -> { !int_add(x, 1) }\nf(\"s\")")
+  let assert #(ir.Let(_, definition, _), _) = source
+  let assert #(ir.Lambda(_, body), _) = definition
+  // The use that fixed the parameter: the application of `!int_add` to `x`,
+  // found before its parts.
+  let assert #(ir.Apply(func, _), _) = body
+  let assert #(ir.Apply(_, _fixing), _) = func
+  let assert j.Done(analysis) = j.check(j.pure(), source)
+
+  let assert [report] = j.all_reports(analysis)
+  assert report.origin == Some(j.Origin(node: func.1, by: j.Body))
+}
+
+pub fn origin_names_the_first_list_element_test() {
+  let source = parse("[1, \"a\"]")
+  let assert #(ir.Apply(func, _), _) = source
+  let assert #(ir.Apply(#(ir.Cons, _cons), item), _) = func
+  let assert j.Done(analysis) = j.check(j.pure(), source)
+
+  // The element type is set by the first element, so that is what the frame
+  // points at, not the disagreeing tail.
+  let assert [report] = j.all_reports(analysis)
+  assert report.origin == Some(j.Origin(node: item.1, by: j.Element))
+}
+
+pub fn origin_of_a_non_application_is_the_application_itself_test() {
+  let source = parse("5(1)")
+  let assert j.Done(analysis) = j.check(j.pure(), source)
+
+  let assert [report] = j.all_reports(analysis)
+  assert report.origin == Some(j.Origin(node: source.1, by: j.Applied))
+}
+
 pub fn failed_application_retains_partial_constraints_test() {
   let source = parse("(f) -> { !int_add(f(1), 1) }((x) -> { \"hello\" })")
   let assert #(ir.Apply(_, argument), _) = source
@@ -145,8 +252,10 @@ pub fn failed_application_retains_partial_constraints_test() {
 
   assert j.type_at(analysis, argument.1)
     == Ok(t.Fun(t.Integer, t.Empty, t.String))
+  // The lambda passed is what does not fit the parameter, so the diagnostic is
+  // attached to it rather than to the whole application.
   assert j.all_errors(analysis)
-    == [#(source.1, error.TypeMismatch(t.String, t.Integer))]
+    == [#(argument.1, error.TypeMismatch(t.String, t.Integer))]
 }
 
 pub fn failed_effect_check_retains_partial_constraints_test() {
@@ -161,6 +270,53 @@ pub fn failed_effect_check_retains_partial_constraints_test() {
   assert binding.resolve(field, analysis.bindings) == t.Integer
   assert j.all_errors(analysis)
     == [#(source.1, error.TypeMismatch(t.String, t.Integer))]
+}
+
+// Corpus B4: `perform Log("x")` with `Log` nowhere in the row. The clash is
+// an effect-row clash, so it carries the effect vocabulary - the words the
+// runtime uses for the clash it hits at run time - and the candidates come
+// from the row in scope. Nothing is close enough here, so none is offered.
+pub fn unhandled_effect_is_named_in_effect_vocabulary_test() {
+  let source = parse("perform Log(\"x\")")
+  let assert j.Done(analysis) = j.check(j.pure(), source)
+
+  assert j.all_errors(analysis)
+    == [#(source.1, error.MissingEffect(label: "Log", candidates: []))]
+}
+
+// The candidates are the near-miss labels of the row in scope: the same
+// thresholding as the bound names, over the effect labels the checker knows.
+pub fn unhandled_effect_offers_a_near_miss_label_test() {
+  let #(lift, bindings) = binding.mono(1, dict.new())
+  let context =
+    j.Context(..j.pure(), bindings:)
+    |> j.with_effect("StandardOut", lift, t.unit)
+  let source = parse("perform StandrdOut(\"x\")")
+  let assert j.Done(analysis) = j.check(context, source)
+
+  assert j.all_errors(analysis)
+    == [
+      #(
+        source.1,
+        error.MissingEffect(label: "StandrdOut", candidates: ["StandardOut"]),
+      ),
+    ]
+}
+
+// Builtin names are candidates too: the builtin list is in scope at the stamp
+// site, ranked there with the same thresholding as the bound names.
+pub fn missing_builtin_offers_a_near_miss_candidate_test() {
+  let source = parse("!int_ad(1)")
+  let assert #(ir.Apply(callee, _), _) = source
+  let assert j.Done(analysis) = j.check(j.pure(), source)
+
+  assert j.all_errors(analysis)
+    == [
+      #(
+        callee.1,
+        error.MissingBuiltin(label: "int_ad", candidates: ["int_add"]),
+      ),
+    ]
 }
 
 pub fn simple_function_test() {
@@ -373,7 +529,11 @@ pub fn select_test() {
   |> should.equal([
     ok("0", ""),
     ok("({name: 0, ..1}) -> 0", ""),
-    #(Error(error.MissingVariable("x")), "{name: 0, ..1}", ""),
+    #(
+      Error(error.MissingVariable(label: "x", candidates: [])),
+      "{name: 0, ..1}",
+      "",
+    ),
   ])
 
   "{}.name"
@@ -458,7 +618,13 @@ pub fn builtin_test() {
 
   "!not_a_thing"
   |> calc(t.Empty)
-  |> should.equal([#(Error(error.MissingBuiltin("not_a_thing")), "0", "")])
+  |> should.equal([
+    #(
+      Error(error.MissingBuiltin(label: "not_a_thing", candidates: [])),
+      "0",
+      "",
+    ),
+  ])
 }
 
 pub fn fix_test() {
@@ -475,16 +641,19 @@ pub fn fix_test() {
 }
 
 pub fn fix_of_non_function_test() {
-  "!fix((x) -> { !int_add(x, 1) })"
-  |> calc(t.Empty)
-  |> list.first
-  |> should.equal(
-    Ok(#(
-      Error(error.TypeMismatch(t.Integer, t.Fun(t.Var(0), t.Var(1), t.Var(2)))),
-      "12",
-      "",
-    )),
-  )
+  let source = parse("!fix((x) -> { !int_add(x, 1) })")
+  let assert #(ir.Apply(_, argument), _) = source
+  let assert j.Done(analysis) = j.check(j.pure(), source)
+
+  // `!fix` wants a constructor; the one argument lambda passed is what
+  // disagrees, so the diagnostic belongs to the argument, not to `!fix`.
+  assert j.all_errors(analysis)
+    == [
+      #(
+        argument.1,
+        error.TypeMismatch(t.Integer, t.Fun(t.Var(0), t.Var(1), t.Var(2))),
+      ),
+    ]
 }
 
 pub fn recursive_function_test() {
@@ -562,11 +731,12 @@ pub fn effect_reply_is_not_generalised_test() {
     ok("(Integer, Integer) -> Integer", ""),
     ok("Integer", ""),
     ok("Integer", ""),
-    #(Error(error.TypeMismatch(t.String, t.Integer)), "26", ""),
+    ok("26", ""),
     ok("(Integer) -> [True: {} | False: {}]", ""),
     ok("(Integer, Integer) -> [True: {} | False: {}]", ""),
     ok("Integer", ""),
-    ok("String", ""),
+    // `!equal(x, \"\")` disagrees with its argument, not with the call.
+    #(Error(error.TypeMismatch(t.String, t.Integer)), "String", ""),
   ])
 }
 

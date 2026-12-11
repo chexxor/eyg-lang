@@ -1,0 +1,9 @@
+---
+version: 2.0.2
+title: record inside unclosed list
+---
+error: unexpected `2` at position 8; still open: the list opened at position 0, the record opened at position 2
+hint: view the syntax guide at https://eyg.run/guides/eyg-syntax-guide
+
+ 1 | [ {x: 1 2
+             ^
