@@ -1,0 +1,21 @@
+{
+  "packages": [
+    "../pi-simple-world-model",
+    "../pi-eyg-codemode",
+    "npm:@woksin/pi-context-budget"
+  ],
+  "extensions": [
+    "-builtin:codemode"
+  ],
+  "compaction": {
+    "enabled": false
+  },
+  "defaultTools": [
+    "read",
+    "edit",
+    "write",
+    "bash",
+    "codemode",
+    "grep"
+  ]
+}
