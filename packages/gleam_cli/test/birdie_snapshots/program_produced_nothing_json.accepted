@@ -1,5 +1,7 @@
 ---
 version: 2.0.2
 title: program produced nothing json
+file: ./test/eyg/cli/run_test.gleam
+test_name: the_same_message_in_machine_form_test
 ---
 [{"stage":"run","severity":"info","message":"the program produced nothing","cause":null,"hint":"the program performed no effect, so it had nothing to show - print a value with perform StandardOut, or perform another effect","sites":[]}]

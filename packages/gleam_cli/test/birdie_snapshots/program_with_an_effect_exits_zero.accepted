@@ -1,5 +1,7 @@
 ---
 version: 2.0.2
 title: program with an effect exits zero
+file: ./test/eyg/cli/run_test.gleam
+test_name: a_program_that_performed_an_effect_still_exits_zero_test
 ---
 hi

@@ -1,6 +1,8 @@
 ---
 version: 2.0.2
 title: error during import evaluation
+file: ./test/eyg/cli/run_test.gleam
+test_name: print_error_in_import_evaluation_test
 ---
 error: no cases matched for: 5
 hint: add a matching case branch or an otherwise branch for this tag

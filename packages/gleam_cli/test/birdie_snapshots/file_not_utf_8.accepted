@@ -1,6 +1,8 @@
 ---
 version: 2.0.2
 title: file not utf-8
+file: ./test/eyg/cli/run_test.gleam
+test_name: a_file_that_is_not_utf8_reports_its_cause_test
 ---
 error: could not read /project/badutf.eyg: File not UTF-8 encoded
 hint: the file is not valid UTF-8 text - save it as UTF-8 and try again

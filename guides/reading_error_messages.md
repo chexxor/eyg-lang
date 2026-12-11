@@ -7,7 +7,7 @@ description: How to read an EYG error message, and every message family the tool
 
 Every failing `eyg` command says the same three things, in the same place: what is wrong (`error:`),
 what to do about it (`hint:`), and where it is (`→ in file:line` with the source and a caret). The
-stream rules and the machine-readable encoding are in [the command line guide](cli.md); this page is
+stream rules and the machine-readable encoding are in [the command line guide](/guides/cli); this page is
 the other half - every message the tools can produce, what it means, and a runnable example with its
 recorded output.
 
@@ -95,7 +95,7 @@ hint: program must end with valid expression
 
 The same list, as data, is `--format json` on standard error: one object per message with `stage`,
 `severity`, `message`, `cause`, `hint`, and `sites` - each site with `role` (`primary` or `frame`),
-`label`, byte `span`, `mapping`, `detail`, and 1-based `line`/`column`. [The command line guide](cli.md)
+`label`, byte `span`, `mapping`, `detail`, and 1-based `line`/`column`. [The command line guide](/guides/cli)
 has the field table and how to read it from a program.
 
 The `stage` says which part of the pipeline spoke, and with it the vocabulary below:

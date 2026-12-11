@@ -1,8 +1,10 @@
 ---
 version: 2.0.2
 title: policy module missing gated fields
+file: ./test/eyg/cli/policy_runner_test.gleam
+test_name: a_policy_module_missing_a_gated_field_is_a_configuration_error_test
 ---
-error: missing record field: append_file
+error: record {write_file: fn(value) { ... }} has no field: append_file
 hint: check the record contains this field before selecting or overwriting it
 
 → in <inline>:1

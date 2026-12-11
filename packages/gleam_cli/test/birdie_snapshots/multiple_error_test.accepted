@@ -13,4 +13,4 @@ test_name: multiple_error_test
 [1mp[0m[90m perform                 [0m[1ma[0m[90m increase selection      [0m[1ms[0m[90m insert string           [0m  
 [1md[0m[90m delete                  [0m[1mf[0m[90m create function         [0m[1mg[0m[90m select field            [0m  
 [1mh[0m[90m insert handle           [0m[1mj[0m[90m insert builtin          [0m[90m[2mk toggle                  [0m  
-[31m!3 [0m· [33mneeds: 0[0m                                                                   
+[31m!3 [0m· [33mneeds: ?[0m                                                                   
