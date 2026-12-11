@@ -8,51 +8,36 @@ the command that re-checks each one. Task state and session narrative do not bel
 
 | directory | purpose |
 | --- | --- |
-| bin/ | bin/agent: the executable gates agents run before they claim a change is done: gate.sh (target-aware, fails closed), gate-all.sh, audit.sh (anti-rot linter for AGENTS.md and .agents/skills), new-skill.sh. |
-| dark/ | Effect work that is not safe enough for a package: site integrations (dnsimple, netlify) kept out of the public library. |
-| docs/ | The world model records for this repository: docs/world/00-map.md (tier-0 index), the entity, decision, runbook and proposal pages, invariants.md, traps.md and roster.yaml. The lint, map and verify CLIs that check them live in pi-simple-world-model/. |
-| examples/ | Standalone demos outside the package library, e.g. an Erlang counter agent. |
-| eyg_packages/ | The EYG standard library: each package has entry.eyg (or index.eyg.json) and exposes its tests as the `tests` field. |
-| guides/ | Prose guides: syntax, builtins, effects, install, embedding, and per-service recipes. |
-| notes/ | Design notes with name/description/date front-matter; the record of trade-offs that are not clear in the code. |
-| packages/ | Gleam packages: the toolchain (ir, parser, analysis, interpreter, cli), runtimes (loam, unixfs), the hub and the website. |
-| pi-eyg-codemode/ | pi-eyg-codemode/: a pi package that gives a pi agent EYG instead of JavaScript as its coding tool, so its only channel to the outside world is the EYG effects the host policy gate allows. |
-| pi-simple-world-model/ | The pi package that implements the world model: bin CLIs, lib parser, one extension, one skill, one prompt, templates. |
-| scripts/ | scripts/: executable proofs that run the suites against deliberate mutations, so a committed rule is shown to be necessary rather than claimed. |
-| spaces/ | Overlay agent contexts (a context layer per person), each with its own .overlay.eyg and secrets file. |
-| spec/ | The language definition: spec/README.md plus spec/ir_suite.json, the test suite every implementation must pass. |
+| dark/ | Go-to-market demos and per-partner EYG snippets (dnsimple, netlify, typesafe-ai) plus the API client notes; demo material, not library source. |
+| docs/ | The project world model (docs/world/) that the world_model tool reads: tier-0 map, entity pages, invariants, traps and decisions, each claim carrying a verify command. |
+| examples/ | Sample EYG programs that show the language in use; read them, they are not part of entry.eyg. |
+| eyg_packages/ | The EYG packages published from this repository; entry.eyg runs every suite here. |
+| guides/ | Human documentation: syntax, effects, CLI, installation and embedding guides. |
+| notes/ | Design notes recording trade-offs the code and guides do not make obvious. |
+| packages/ | Gleam source of the language, compiler, CLI, overlay, hub and website packages. |
+| spaces/ | Published Overlay spaces (spaces/oss) built on the packages here. |
+| spec/ | Language specification and the machine-readable IR and evaluation suites. |
 
 ## Claim index
 
 | id | one line | owner | verified_at |
 | --- | --- | --- | --- |
-| agent.tooling | Two layers, both written for this repository rather than imported. | delegate | 2026-11-19 |
-| ci.workflows | `.github/workflows/test.yml` has four jobs: `test-beam` (gleam build/test/format per package, Erlang target), ... | delegate | 2026-11-19 |
-| cli.prebuilt-binary | The CLI ships as one self-contained executable per platform, not as an npm package. | delegate | 2026-11-19 |
-| cli.run-effect-path | `eyg run`, `eyg eval` and `eyg script` evaluate a program and hand unhandled effects straight to the host: ... | delegate | 2026-11-19 |
-| codemode.effect-surface | A running program reaches the host only through effects, and the set it may perform is an intersection of three files. | delegate | 2026-11-19 |
-| eyg-packages.layout | Every directory in `eyg_packages/` is one EYG package, and each one has either a source entry module `entry.eyg` or a ... | delegate | 2026-11-19 |
-| guides.index | `guides/` holds the prose an agent should read before writing EYG: `syntax.md` is the surface syntax, ... | delegate | 2026-11-19 |
-| notes.format | `notes/` is where trade-offs go when they are not clear from the code: one file per subject, `name:`, `description:` ... | delegate | 2026-11-19 |
-| overlay.policy-gate | A running EYG program is stopped at every effect before the host performs it, and a user-supplied function decides. | delegate | 2026-11-19 |
-| packages.loam-effects | An EYG program reaches the outside world only through effects, and each runtime declares its own. | delegate | 2026-11-19 |
-| pi.codemode-gate | `pi-eyg-codemode/` is a local pi package (`pi list` resolves the declaration in `.pi/settings.json` to ... | delegate | 2026-11-19 |
-| repo.entry-eyg | `entry.eyg` is the whole EYG suite. | delegate | 2026-11-19 |
-| spec.ir-suite | `spec/README.md` states that the intermediate representation is the stable interface of EYG, and `spec/ir_suite.json` ... | delegate | 2026-11-19 |
-| world-model.package | `pi-simple-world-model/` is a pi package copied in from `~/Git/social-event-publisher` and declared in ... | delegate | 2026-11-19 |
-| invariant.eyg-over-bash | EYG is the scripting language of this repository and it has no effect that runs a shell command. | human | 2026-11-19 |
-| invariant.entry-suite-list | A package that is published in `eyg_packages/` is a package the repository-level `entry.eyg` runs. | human | 2026-11-19 |
-| invariant.notes-frontmatter | Every note carries `name:` front-matter. | human | 2026-11-19 |
-| invariant.purpose-every-dir | Every top-level directory has a `PURPOSE` file, so the generated tier-0 map can name what each one is for. | human | 2026-11-19 |
-| proposal.entry-suite-list | ## Why The invariant says a package published in `eyg_packages/` is a package the root `entry.eyg` runs. | delegate | 2026-11-19 |
-| ADR-000-world-model | ## Context Agents rediscover the layout, act on stale assumptions, and re-litigate settled decisions. | human | 2026-11-19 |
-| ADR-001-world-model-import | ## Context The world model tool (`pi-simple-world-model`) is authored in `~/Git/social-event-publisher`. | delegate | 2026-11-19 |
-| codemode-effect-surface | ## Why A session that asks "which effects can I perform here?" currently derives the answer from three places: the ... | delegate | 2026-11-19 |
-| runbook.check-a-change | From the repository root, in this order: Both are offline and under 0.1 s. | delegate | 2026-11-19 |
+| invariant.cli.test-suite | `eyg script entry.eyg` from the repository root runs every suite in `eyg_packages/`. | human | 2026-12-10 |
+| invariant.cli.effect-surface | Everything an EYG program can do to the outside world is one of the constructors of ... | human | 2026-12-10 |
+| invariant.cli.diagnostic-channel | Every diagnostic a command reports reaches the reader on standard error, and only through `eyg/cli/report.write`. | human | 2026-12-10 |
+| invariant.ir.position-from-a-document-the-tool-can-read | A node the tool read out of a document it holds carries the span of the bytes that node was written with. | human | 2026-12-10 |
+| invariant.compile.no-host-under-compiled-code | A compiled EYG program has no host under it, so the effects it can perform are exactly the labels in ... | human | 2026-12-10 |
+| invariant.check.mismatch-required-before-supplied | A type-mismatch report names the type the position needs before the type the value at the caret has: ... | human | 2026-12-10 |
+| invariant.check.mismatch-carries-its-requirement-origin | Every side of a mismatch carries what set it, and the report says so. | human | 2026-12-10 |
+| invariant.guides.every-reason-is-explained | The guide `guides/reading_error_messages.md` explains every message family the tools produce, and two gates keep it ... | human | 2026-12-10 |
+| ADR-000-world-model | ## Context Sessions start in this repository with no memory of the last one. | human | 2026-12-10 |
+| ADR-007-one-report-two-encodings | **A failing command writes one report, to standard error, in whichever encoding `--format` asks for (text or json).** ... | human | 2026-12-10 |
+| ADR-008-bytes-in-characters-out | **Spans are byte offsets everywhere inside the tools; one walk converts them to the line and character column a reader ... | human | 2026-12-10 |
+| hole-vs-unreadable | A milestone plan, not a change. | delegate | 2026-12-10 |
 
 ## Where to look for a claim
 
-- entities: 14 · invariants: 5 · decisions: 2 · runbooks: 2 · traps: 23
-- suspect right now: invariant.purpose-every-dir
-- re-check everything: `npm run world` · gate: `npm run world:lint` · regenerate this index: `npm run world:map`
+- entities: 0 · invariants: 8 · decisions: 4 · runbooks: 0 · traps: 8
+- suspect right now: ADR-007-one-report-two-encodings
+- re-check everything: `npm run world` · checks: `npm run world:lint` · regenerate this index: `npm run world:map`
 <!-- END GENERATED -->
