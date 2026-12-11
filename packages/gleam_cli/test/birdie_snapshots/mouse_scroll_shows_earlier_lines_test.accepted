@@ -1,0 +1,36 @@
+---
+version: 2.0.2
+title: mouse_scroll_shows_earlier_lines_test
+file: ./test/eyg/cli/tui/view_test.gleam
+test_name: mouse_scroll_shows_earlier_lines_test
+---
+  [7mlet e = 5[0m                                                                                         
+  [7mlet f = 6[0m                                                                                         
+  [7mlet g = 7[0m                                                                                         
+  [7mlet h = 8[0m                                                                                         
+  [7mlet i = 9[0m                                                                                         
+  [7mlet j = 10[0m                                                                                        
+  [7mlet k = 11[0m                                                                                        
+  [7mlet l = 12[0m                                                                                        
+  [7mlet m = 13[0m                                                                                        
+  [7mlet n = 14[0m                                                                                        
+  [7mlet o = 15[0m                                                                                        
+  [7mlet p = 16[0m                                                                                        
+  [7mlet q = 17[0m                                                                                        
+[1mctrl+q[0m[90m quit                      [0m[1mright[0m[90m move right                 [0m[1mleft[0m[90m move left                   [0m 
+[90m[2mup move up                       down move down                   [0m[1mq[0m[90m import file                    [0m 
+[1mS[0m[90m save to file                   [0m[1mO[0m[90m load from file                 [0m[1mw[0m[90m call                           [0m 
+[1mE[0m[90m assign before                  [0m[1me[0m[90m assign                         [0m[1mR[0m[90m create empty record            [0m 
+[1mr[0m[90m create record                  [0m[1mt[0m[90m tag                            [0m[90m[2my copy                           [0m 
+[90m[2mY paste                          i insert                         [0m[1mo[0m[90m overwrite                      [0m 
+[1mp[0m[90m perform                        [0m[90m[2ma increase selection             [0m[1ms[0m[90m insert string                  [0m 
+[1md[0m[90m delete                         [0m[1mf[0m[90m create function                [0m[1mg[0m[90m select field                   [0m 
+[1mh[0m[90m insert handle                  [0m[1mj[0m[90m insert builtin                 [0m[1mk[0m[90m toggle                         [0m 
+[1mL[0m[90m create list                    [0m[1ml[0m[90m create list                    [0m[1m@[0m[90m choose release                 [0m 
+[1m#[0m[90m insert reference               [0m[90m[2mZ redo                           z undo                           [0m 
+[90m[2mx spread                         [0m[1mc[0m[90m call function                  [0m[1mC[0m[90m call                           [0m 
+[1mb[0m[90m create list                    [0m[1mn[0m[90m insert integer                 [0m[1mm[0m[90m insert match                   [0m 
+[1mv[0m[90m insert variable                [0m[90m[2m< insert before                  > insert after                   [0m 
+[1menter[0m[90m run                        [0m[1m [0m[90m jump to vacant                 [0m[90m[2mtab fill suggestion              [0m 
+[2m▲ scrolled · any key returns to the end[0m                                                             
+[32m✔  [0m·                                                                                                

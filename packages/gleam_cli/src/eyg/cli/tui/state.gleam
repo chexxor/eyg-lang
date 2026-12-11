@@ -56,6 +56,9 @@ pub type State {
     imports: dict.Dict(references.FileKey, references.File),
     import_values: dict.Dict(references.FileKey, execute.Value),
     dependencies: set.Set(references.Dependency),
+    /// Lines scrolled up from the bottom with the mouse wheel. 0 keeps the
+    /// view pinned to the live end; any key press returns it to 0.
+    scroll: Int,
   )
 }
 
@@ -181,6 +184,7 @@ pub fn init(
     imports: dict.new(),
     import_values: dict.new(),
     dependencies: set.new(),
+    scroll: 0,
   )
 }
 
@@ -327,7 +331,8 @@ fn transition(state: State, event: Event) {
       let box = combobox.Combobox(..box, items:)
       #(State(..state, mode: LoadFile(box, listed, entries)), [])
     }
-    Navigating, Input(backend.KeyPress(key:)) -> command_key_press(state, key)
+    Navigating, Input(backend.KeyPress(key:)) ->
+      command_key_press(State(..state, scroll: 0), key)
     History(selected:, code:, effects:), Input(backend.KeyPress(key:)) -> #(
       history_key_press(state, selected, code, effects, key),
       [],
@@ -378,12 +383,25 @@ fn transition(state: State, event: Event) {
     }
     _, Input(backend.Resize(width: _, height: _)) -> #(state, [])
     _, Input(backend.Tick) -> #(state, [])
+    // The wheel scrolls the editor window; every other mode keeps its own
+    // view (dialogs, history selection) and ignores scroll events.
+    Navigating, Input(backend.MouseScroll(x: _, y: _, up: True)) -> #(
+      State(..state, scroll: state.scroll + 1),
+      [],
+    )
+    Navigating, Input(backend.MouseScroll(x: _, y: _, up: False)) -> #(
+      State(..state, scroll: int.max(0, state.scroll - 1)),
+      [],
+    )
+    _, Input(backend.MouseScroll(x: _, y: _, up: _)) -> #(state, [])
     _, Input(backend.MousePress(x: _, y: _, button: _)) -> #(state, [])
     _, Input(backend.MouseRelease(x: _, y: _, button: _)) -> #(state, [])
-    _, Input(backend.MouseScroll(x: _, y: _, up: _)) -> #(state, [])
     _, Input(backend.MouseDrag(x: _, y: _, button: _)) -> #(state, [])
     _, Input(backend.MouseMove(x: _, y: _)) -> #(state, [])
-    Navigating, Input(backend.Paste(text:)) -> #(paste(state, text), [])
+    Navigating, Input(backend.Paste(text:)) -> #(
+      paste(State(..state, scroll: 0), text),
+      [],
+    )
     _, Task(_) -> {
       #(state, [])
     }
@@ -745,11 +763,12 @@ fn load_file_result(
           State(
             ..state,
             buffer: buffer,
-            // The previous draft's import tracking is stale; a new draft
-            // starts clean.
+            // The previous draft's import tracking and scroll offset are
+            // stale; a new draft starts clean.
             imports: dict.new(),
             import_values: dict.new(),
             dependencies: set.new(),
+            scroll: 0,
             message: Some("Loaded " <> path),
           ),
           [],
@@ -888,18 +907,19 @@ fn suggest_input(state: State) {
   case hole_suggestions(state) {
     [] -> #(fail(state, "No suggestion for this hole"), [])
     suggestions -> {
-      let items = list.map(suggestions, fn(suggestion) { #(suggestion, suggestion) })
+      let items =
+        list.map(suggestions, fn(suggestion) { #(suggestion, suggestion) })
       let rebuild = fn(text: String) {
-        case buffer.set_expression(state.buffer), source.parse(text, source.Inline) {
+        case
+          buffer.set_expression(state.buffer),
+          source.parse(text, source.Inline)
+        {
           Ok(set), Ok(parsed) -> set(e.from_annotated(parsed) |> e.open_all)
           Error(Nil), _ -> state.buffer
           _, Error(_) -> state.buffer
         }
       }
-      #(
-        State(..state, mode: PickSingle(combobox.new(items), rebuild)),
-        [],
-      )
+      #(State(..state, mode: PickSingle(combobox.new(items), rebuild)), [])
     }
   }
 }

@@ -144,6 +144,8 @@ pub fn execute(
       )
       tty.set_raw_mode(stdin, True)
       backend.op_to_ansi(backend.EnableBracketedPaste) |> io.print
+      // Wheel events scroll the editor window; clicks stay unhandled.
+      backend.op_to_ansi(backend.EnableMouse) |> io.print
       subscribe(tty.on_text(stdin, on_text))
       dispatch([state.Input(backend.Tick)])
     })
@@ -156,6 +158,7 @@ pub fn execute(
     backend.ops_to_ansi([
       backend.EndSynchronizedOutput,
       backend.DisableBracketedPaste,
+      backend.DisableMouse,
     ])
     |> io.print
     result
