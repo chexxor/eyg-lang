@@ -2,8 +2,8 @@
 id: overlay.policy-gate
 type: entity
 owner: delegate
-status: current
-verified_at: 2026-11-19
+status: suspect
+verified_at: 2026-12-11
 verify: "grep -q 'pub const rule_mapping' packages/gleam_cli/src/eyg/cli/overlay.gleam && grep -q 'pub fn decide' packages/overlay/src/overlay/policy.gleam && grep -q 'pub fn decision_from_value' packages/overlay/src/overlay/policy.gleam"
 confidence: high
 sources: [packages/overlay/src/overlay/policy.gleam, packages/gleam_cli/src/eyg/cli/overlay.gleam, eyg_packages/overlay/policy.eyg, eyg_packages/overlay/README.md]
