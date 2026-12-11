@@ -37,7 +37,7 @@ let list_domains = (_) -> {
   match perform DNSimple(operation) {
     Ok({body: body}) -> {
       match !string_from_binary(body) {
-        Ok(body) -> { body }
+        Ok(text) -> { text }
         Error(_) -> { "bad body" }
       }
     }

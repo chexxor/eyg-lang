@@ -42,7 +42,7 @@ let get_video_details = (video_id) -> {
   match perform Vimeo(operation) {
     Ok({body: body}) -> {
       match !string_from_binary(body) {
-        Ok(body) -> { body }
+        Ok(text) -> { text }
         Error(_) -> { "bad body" }
       }
     }

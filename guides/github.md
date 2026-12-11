@@ -38,7 +38,7 @@ let get_article = ({pathname: pathname}) -> {
   match perform GitHub(operation) {
     Ok({body: body}) -> {
       match !string_from_binary(body) {
-        Ok(body) -> { body }
+        Ok(text) -> { text }
         Error(_) -> { "bad body" }
       }
     }

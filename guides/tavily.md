@@ -33,7 +33,7 @@ let search_tavily = ({query: query, search_depth: search_depth, max_results: max
   match perform Tavily(operation) {
     Ok({body: body}) -> {
       match string.from_binary(body) {
-        Ok(body) -> { body }
+        Ok(text) -> { text }
         Error(_) -> { "bad body" }
       }
     }

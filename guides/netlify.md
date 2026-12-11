@@ -37,7 +37,7 @@ let list_deployments = (_) -> {
   match perform Netlify(operation) {
     Ok({body: body}) -> {
       match !string_from_binary(body) {
-        Ok(body) -> { body }
+        Ok(text) -> { text }
         Error(_) -> { "bad body" }
       }
     }
