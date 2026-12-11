@@ -738,7 +738,17 @@ fn load_file_result(
       case parse_draft(code) {
         Error(reason) -> #(fail(state, reason), [])
         Ok(buffer) -> #(
-          State(..state, buffer: buffer, message: Some("Loaded " <> path)),
+          State(
+            ..state,
+            buffer: buffer,
+            // The previous draft's import tracking and scroll offset are
+            // stale; a new draft starts clean.
+            imports: dict.new(),
+            import_values: dict.new(),
+            dependencies: set.new(),
+            scroll: 0,
+            message: Some("Loaded " <> path),
+          ),
           [],
         )
       }
