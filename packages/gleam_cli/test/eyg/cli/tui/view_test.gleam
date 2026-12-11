@@ -147,6 +147,35 @@ pub fn hud_lists_hotkeys_and_dims_unavailable_test() {
   |> birdie.snap("hud_lists_hotkeys_and_dims_unavailable_test")
 }
 
+// The mouse wheel lifts the window off the live end of a draft taller than
+// the code area: earlier lines and the scroll indicator become visible.
+pub fn mouse_scroll_shows_earlier_lines_test() {
+  let state =
+    state.init([], h.execute_state())
+    |> h.with_code(
+      "let a = 1 let b = 2 let c = 3 let d = 4 let e = 5 let f = 6 let g = 7 let h = 8 let i = 9 let j = 10 let k = 11 let l = 12 let m = 13 let n = 14 let o = 15 let p = 16 let q = 17 let r = 18 let s = 19 let t = 20",
+    )
+  let #(state, _) = scroll(state, 3)
+  let buffer = view.render(state, geometry.rect_new(0, 0, 100, 30))
+  buffer_coloured_text(buffer)
+  |> birdie.snap("mouse_scroll_shows_earlier_lines_test")
+}
+
+fn scroll(state, up: Int) {
+  case up {
+    0 -> #(state, [])
+    n -> {
+      let #(next, effects) =
+        state.update(
+          state,
+          state.Input(backend.MouseScroll(x: 0, y: 0, up: True)),
+        )
+      let #(rest, _) = scroll(next, n - 1)
+      #(rest, effects)
+    }
+  }
+}
+
 fn screen() {
   geometry.rect_new(0, 0, 80, 10)
 }
