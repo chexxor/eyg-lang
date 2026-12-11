@@ -574,7 +574,7 @@ runner's. `notes/pi_codemode_registry_probe.md` records that trade-off.
 ## Not this package
 
 The gate itself lives in the language: `packages/gleam_cli/src/eyg/cli/overlay.gleam`
-(`rule_mapping`) and `packages/overlay/src/overlay/policy.gleam` (`decide`). The policy
+(`rule_mapping`) and `packages/touch_grass/src/touch_grass/policy.gleam` (`decide`). The policy
 vocabulary lives in `eyg_packages/overlay/policy.eyg` and the presets an agent picks
 from in `eyg_packages/codemode_policy/index.eyg`. Their security suite is
 `eyg_packages/codemode_policy/test/security_test.eyg`. This package chooses a preset,
