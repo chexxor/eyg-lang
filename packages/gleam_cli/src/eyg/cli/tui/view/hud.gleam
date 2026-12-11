@@ -134,6 +134,11 @@ fn navigating(state: state.State) -> List(Entry) {
       command: "jump to vacant",
       available: ok(buffer.next_vacant(state.buffer)),
     ),
+    Entry(
+      key: "tab",
+      command: "fill suggestion",
+      available: state.hole_suggestions(state) != [],
+    ),
   ]
 }
 
