@@ -1,6 +1,8 @@
 ---
 version: 2.0.2
 title: eval reports a broken policy module
+file: ./test/eyg/cli/policy_runner_test.gleam
+test_name: a_broken_policy_module_is_visible_for_eval_test
 ---
 error: Aborted with reason: "policy module failed"
 hint: handle the abort effect or avoid performing it in this runtime
