@@ -1,6 +1,8 @@
 ---
 name: vimeo
 description: Work with the Vimeo API to manage videos.
+group: Integrations
+order: 550
 ---
 # Vimeo API Skill
 

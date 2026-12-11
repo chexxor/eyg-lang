@@ -1,6 +1,8 @@
 ---
 name: netlify
 description: Work with the Netlify API to manage sites and deployments.
+group: Integrations
+order: 520
 ---
 
 The Netlify API is documented at https://docs.netlify.com/llms.txt

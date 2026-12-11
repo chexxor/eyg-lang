@@ -1,6 +1,8 @@
 ---
 name: dnsimple
 description: Work with the DNSimple API to manage domains and integrations.
+group: Integrations
+order: 510
 ---
 
 The DNSimple API is documented at https://developer.dnsimple.com/llms.txt

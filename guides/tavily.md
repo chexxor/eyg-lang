@@ -1,6 +1,8 @@
 ---
 name: tavily
 description: Work with the Tavily API to perform web searches and retrieve data.
+group: Integrations
+order: 540
 ---
 # Tavily API Skill
 
