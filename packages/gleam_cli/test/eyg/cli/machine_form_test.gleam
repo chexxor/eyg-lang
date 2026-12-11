@@ -278,9 +278,7 @@ pub fn a_rendered_host_pair_decodes_into_its_fields_test() {
 pub fn hint_shaped_words_that_are_not_a_pair_stay_one_message_test() {
   let words = "error: could not read \"a\nhint: not really\nb\nhint: also not"
   let effect =
-    report.write(report.words(words), report.Json, fn(_) {
-      system.Done(Ok(0))
-    })
+    report.write(report.words(words), report.Json, fn(_) { system.Done(Ok(0)) })
   let assert #(sandbox.Returned(return), sandbox) =
     effect |> sandbox.run(sandbox.sandbox())
   assert Ok(0) == return

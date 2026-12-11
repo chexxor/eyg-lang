@@ -168,8 +168,8 @@ pub fn a_duplicated_format_is_refused_test() {
   let assert args.InvalidArguments(_) =
     command(["check", "--format", "json", "--format", "text", "-c", "1"])
   // The refusal does not silence the encoding question for the report itself.
-  assert args.parse(["--format", "json", "--format", "text", "check", "-c", "1"]).1 ==
-    report.Text
+  assert args.parse(["--format", "json", "--format", "text", "check", "-c", "1"]).1
+    == report.Text
 }
 
 pub fn help_documents_the_format_flag_test() {
