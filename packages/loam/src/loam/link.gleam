@@ -1,0 +1,135 @@
+import eyg/interpreter/expression
+import eyg/interpreter/state
+import eyg/ir/link
+import eyg/ir/tree as ir
+import eyg/parser
+import eyg/parser/parser as parse
+import gleam/list
+import gleam/result
+import loam/execute
+import loam/system
+import touch_grass/source
+
+/// Change B of the module-as-lambda proposal (spike/module-as-lambda/
+/// PROPOSAL.md §3): loading a module that declares externs, with its
+/// answers.
+///
+/// The loader consumes the declaration table the Change A parser builds and
+/// links in §3's order: coverage (every extern has an answer), shape (the
+/// answer fits its ascription), fill (the answer's IR replaces the named
+/// Vacant binding). A module that refuses to link never runs its code; a
+/// filled module runs through the ordinary evaluation loop, so references
+/// inside it resolve as any import does.
+/// Why a module did not produce a value through `linked`.
+pub type Outcome {
+  /// The module source, or one of the answers, could not be read or parsed.
+  Unreadable(message: String)
+  /// The link refused the module — coverage or shape. No module code ran.
+  Refused(failure: link.Failure)
+  /// The linked module failed while evaluating, with its own position and
+  /// stack.
+  EvaluationFailed(debug: state.Debug(source.Location))
+}
+
+/// Link `code` with `answers` — name to the EYG source of that extern's
+/// value — and evaluate the result. References inside the module resolve
+/// through the supplied state's hub, as any import does.
+pub fn linked(
+  code: String,
+  origin: source.Origin,
+  answers: List(#(String, String)),
+  state: execute.State,
+) -> system.Effect(#(Result(execute.Value, Outcome), execute.State)) {
+  case plan(code, origin, answers) {
+    Error(outcome) -> system.Done(#(Error(outcome), state))
+    Ok(filled) ->
+      system.then(
+        execute.pure_loop(expression.execute(filled, []), state),
+        fn(pair) {
+          let #(outcome, state) = pair
+          system.Done(#(result.map_error(outcome, EvaluationFailed), state))
+        },
+      )
+  }
+}
+
+/// The pure half of `linked`: parse the module and its answers, check
+/// coverage and shape, and fill. The IR that comes back is what `linked`
+/// evaluates; a refusal comes back before any module code runs.
+pub fn plan(
+  code: String,
+  origin: source.Origin,
+  answers: List(#(String, String)),
+) -> Result(ir.Node(source.Location), Outcome) {
+  case source.parse(code, origin) {
+    Error(message) -> Error(Unreadable(message))
+    Ok(module) ->
+      case parser.block_with_declarations_from_string(code) {
+        Error(_) ->
+          // The same source parsed a moment ago; a grammar here and not
+          // there would be a toolchain bug, not an authoring one.
+          Error(Unreadable("the module source is invalid"))
+        Ok(#(_, declarations, _)) ->
+          case parse_answers(answers, origin) {
+            Error(outcome) -> Error(outcome)
+            Ok(answered) ->
+              case coverage(declarations, answered) {
+                Error(failure) -> Error(Refused(failure))
+                Ok(Nil) ->
+                  case shapes(declarations, answered) {
+                    Error(failure) -> Error(Refused(failure))
+                    Ok(Nil) -> Ok(link.fill(answered, module))
+                  }
+              }
+          }
+      }
+  }
+}
+
+fn parse_answers(
+  answers: List(#(String, String)),
+  origin: source.Origin,
+) -> Result(List(#(String, ir.Node(source.Location))), Outcome) {
+  list.try_map(answers, fn(pair) {
+    let #(name, code) = pair
+    case source.parse(code, origin) {
+      Ok(answer) -> Ok(#(name, answer))
+      Error(message) ->
+        Error(Unreadable("the answer for `" <> name <> "`: " <> message))
+    }
+  })
+}
+
+fn coverage(
+  declarations: List(parse.Declaration),
+  answered: List(#(String, ir.Node(source.Location))),
+) -> Result(Nil, link.Failure) {
+  let table =
+    list.map(declarations, fn(declaration) {
+      #(declaration.name, declaration.type_)
+    })
+  let names = list.map(answered, fn(pair) { pair.0 })
+  case link.first_undefined(table, names) {
+    Ok(Nil) -> Ok(Nil)
+    Error(name) -> Error(link.UndefinedSymbol(name))
+  }
+}
+
+fn shapes(
+  declarations: List(parse.Declaration),
+  answered: List(#(String, ir.Node(source.Location))),
+) -> Result(Nil, link.Failure) {
+  case
+    list.try_map(declarations, fn(declaration) {
+      case list.key_find(answered, declaration.name) {
+        Ok(answer) ->
+          link.shape(#(declaration.name, declaration.type_), answer.0)
+        // Coverage has already refused a missing answer.
+        Error(Nil) -> Ok(Nil)
+      }
+    })
+  {
+    Ok(_) -> Ok(Nil)
+    Error(failure) -> Error(failure)
+  }
+}
