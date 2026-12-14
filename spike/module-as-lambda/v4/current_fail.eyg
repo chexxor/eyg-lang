@@ -1,0 +1,14 @@
+// Runnable current-encoding equivalent of the missing-question case in
+// proposed_demo.eyg. `clock` is unanswered, so the load fails with a
+// linker-style error before any module code runs.
+//   eyg run spike/module-as-lambda/v4/current_fail.eyg
+// Expected: non-zero exit, "link error: undefined symbol: clock".
+let {service} = import "../v3/service.eyg"
+let {link} = import "../v3/loader.eyg"
+let {pair} = import "../v3/pairs.eyg"
+
+let broken = link(service, [
+  pair("http", (unit) -> { "Welcome, " }),
+])
+
+perform StandardOut(broken.announce("ada"))

@@ -1,0 +1,23 @@
+// Effects demo: an answer that performs an effect.
+//
+// The `http` answer logs before returning, so the module's observable
+// behavior now includes the answer's effect: the module's effect profile
+// depends on its answers. EYG cannot express that in types here — the
+// spike documents it instead.
+//
+// Run: eyg run spike/module-as-lambda/v3/effects.eyg
+let {service} = import "./service.eyg"
+let {link} = import "./loader.eyg"
+let {pair} = import "./pairs.eyg"
+
+let logging_http = (unit) -> {
+  let _ = perform StandardOut("[http] fetching greeting...\n")
+  "Welcome, "
+}
+
+let instance = link(service, [
+  pair("http", logging_http),
+  pair("clock", (unit) -> { 9000 }),
+])
+let line = instance.announce("ada")
+perform StandardOut(!string_append(line, "\n"))

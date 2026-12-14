@@ -1,0 +1,19 @@
+// v3 module — the "object file", same questions as v2.
+//
+// Top level: named dependencies. Body: functions using those names
+// across the module. Answers arrive as tagged pairs (see pairs.eyg),
+// so nothing about the answers' shape is assumed beyond their names.
+let {require} = import "./pairs.eyg"
+let service = {
+  questions: ["http", "clock"],
+  make: (pairs) -> {
+    let http = require("http", pairs)
+    let clock = require("clock", pairs)
+    let fetch_greeting = (name) -> { !string_append(http({}), name) }
+    let stamp = (message) -> { !string_append(!string_append(!string_append("[t=", !int_to_string(clock({}))), "] "), message) }
+    let announce = (name) -> { stamp(fetch_greeting(name)) }
+    {fetch_greeting, stamp, announce}
+  },
+}
+
+{service}

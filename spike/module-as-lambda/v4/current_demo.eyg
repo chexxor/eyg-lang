@@ -1,0 +1,21 @@
+// Runnable current-encoding equivalent of proposed_demo.eyg.
+// Uses the v3 tagged-pair encoding; behavior is identical to what the
+// proposed syntax would produce.
+//   eyg run spike/module-as-lambda/v4/current_demo.eyg
+let {service} = import "../v3/service.eyg"
+let {link} = import "../v3/loader.eyg"
+let {pair} = import "../v3/pairs.eyg"
+
+let production = link(service, [
+  pair("http", (unit) -> { "Welcome, " }),
+  pair("clock", (unit) -> { 9000 }),
+])
+let mock = link(service, [
+  pair("http", (unit) -> { "MOCK " }),
+  pair("clock", (unit) -> { 0 }),
+])
+
+let line1 = production.announce("ada")
+let line2 = mock.announce("ada")
+let output = !string_append(line1, !string_append("\n", line2))
+perform StandardOut(!string_append(output, "\n"))

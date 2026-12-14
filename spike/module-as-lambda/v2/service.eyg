@@ -1,0 +1,25 @@
+// v2 module — the "object file".
+//
+// Top level: the module NAMES its dependencies. `questions` is the
+// module's declared symbol table: a machine-readable list of what it
+// needs. Nothing here says where implementations come from.
+//
+// Body: functions USE those dependency names across the module
+// (fetch_greeting uses http, stamp uses clock, announce uses both).
+//
+// Simulation note: current EYG cannot inject bindings at a module's
+// top level, so `make(answers)` is the linking step — answers is a
+// value the loader supplies, and its field names match the questions.
+// See README "Language gaps".
+let service = {
+  questions: ["http", "clock"],
+  make: (answers) -> {
+    let {http, clock} = answers
+    let fetch_greeting = (name) -> { !string_append(http({}), name) }
+    let stamp = (message) -> { !string_append(!string_append(!string_append("[t=", !int_to_string(clock({}))), "] "), message) }
+    let announce = (name) -> { stamp(fetch_greeting(name)) }
+    {fetch_greeting, stamp, announce}
+  },
+}
+
+{service}

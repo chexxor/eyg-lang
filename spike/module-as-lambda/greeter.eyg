@@ -1,0 +1,16 @@
+// Module as a lambda — question model.
+//
+// In the import model this file would declare its dependencies:
+//   let greeting = import "./greeting.eyg"
+//   let punctuate = import "./punctuate.eyg"
+// Here it declares nothing. `greeting` and `punctuate` appear in the body
+// as free names: those ARE the module's questions. The destructuring
+// pattern below is the derived parameter list — the exact set of answers
+// the caller must supply — and nothing else binds these names.
+let greeter = (answers) -> {
+  let {greeting, punctuate} = answers
+  let greet = (name) -> { punctuate(!string_append(greeting, name)) }
+  greet
+}
+
+{greeter}

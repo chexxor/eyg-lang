@@ -1,0 +1,24 @@
+// v3 demo: the SAME module loaded twice with two different answer sets.
+//
+// The symbol table is derived from the answers themselves: no separate
+// `provided` list exists anywhere. The loader — not the module — decides
+// where implementations come from.
+let {service} = import "./service.eyg"
+let {link} = import "./loader.eyg"
+let {pair} = import "./pairs.eyg"
+
+let production = [
+  pair("http", (unit) -> { "Welcome, " }),
+  pair("clock", (unit) -> { 9000 }),
+]
+let mock = [
+  pair("http", (unit) -> { "MOCK " }),
+  pair("clock", (unit) -> { 0 }),
+]
+
+let prod_instance = link(service, production)
+let mock_instance = link(service, mock)
+let line1 = prod_instance.announce("ada")
+let line2 = mock_instance.announce("ada")
+let output = !string_append(line1, !string_append("\n", line2))
+perform StandardOut(!string_append(output, "\n"))

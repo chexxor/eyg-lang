@@ -1,0 +1,21 @@
+// v5 failing-load case 2: wrong-shaped answer. `clock` is answered with
+// a String, but its ascription says (Unit) -> Int; the shape probe runs
+// at LINK time and the load fails before any module code runs.
+//   eyg run spike/module-as-lambda/v5/current_fail_shape.eyg
+// Expected: non-zero exit, a load-time shape error (calling a
+// non-function answer).
+let {service} = import "../v3/service.eyg"
+let {link_typed} = import "./typed_loader.eyg"
+let {pair} = import "../v3/pairs.eyg"
+
+let probes = [
+  {name: "http", probe: (answer) -> { !string_length(answer({})) }},
+  {name: "clock", probe: (answer) -> { !int_to_string(answer({})) }},
+]
+
+let broken = link_typed(service, [
+  pair("http", (unit) -> { "Welcome, " }),
+  pair("clock", "noon"),
+], probes)
+
+perform StandardOut(broken.announce("ada"))

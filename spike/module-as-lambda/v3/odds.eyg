@@ -1,0 +1,18 @@
+// Parity module B — asks for `even`, the cycle partner.
+let {require} = import "./pairs.eyg"
+let odds = {
+  questions: ["even"],
+  make: (pairs) -> {
+    let even = require("even", pairs)
+    let is_odd = (n) -> {
+      match !int_compare(n, 0) {
+        Eq(_) -> { False({}) }
+        Lt(_) -> { False({}) }
+        Gt(_) -> { even(!int_subtract(n, 1)) }
+      }
+    }
+    {is_odd}
+  },
+}
+
+{odds}

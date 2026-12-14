@@ -1,0 +1,26 @@
+// v2 demo: the SAME module loaded twice with two different answer sets.
+//
+// The loader — not the module — decides where implementations come from:
+// "production" links a real http and a real clock; "mock" links test
+// doubles. The module file is untouched and knows nothing about either.
+let {service} = import "./service.eyg"
+let {link} = import "./loader.eyg"
+
+let production_answers = {
+  http: (unit) -> { "Welcome, " },
+  clock: (unit) -> { 9000 },
+}
+let mock_answers = {
+  http: (unit) -> { "MOCK " },
+  clock: (unit) -> { 0 },
+}
+
+let production = link(service, production_answers, service.questions)
+let mock = link(service, mock_answers, service.questions)
+
+let line = (instance, name) -> { instance.announce(name) }
+let output = !string_append(
+  line(production, "ada"),
+  !string_append("\n", line(mock, "ada"))
+)
+perform StandardOut(!string_append(output, "\n"))

@@ -1,0 +1,22 @@
+// Parity module A — asks for `odd`, its cycle partner.
+//
+// One question, answered by the OTHER module. Alone it cannot be linked:
+// the answer does not exist until the other module is linked, and vice
+// versa. That is the cycle this stress test exercises.
+let {require} = import "./pairs.eyg"
+let evens = {
+  questions: ["odd"],
+  make: (pairs) -> {
+    let odd = require("odd", pairs)
+    let is_even = (n) -> {
+      match !int_compare(n, 0) {
+        Eq(_) -> { True({}) }
+        Lt(_) -> { False({}) }
+        Gt(_) -> { odd(!int_subtract(n, 1)) }
+      }
+    }
+    {is_even}
+  },
+}
+
+{evens}

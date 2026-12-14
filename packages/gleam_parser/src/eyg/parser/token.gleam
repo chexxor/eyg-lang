@@ -14,6 +14,7 @@ pub type Token {
   Handle
   Import
   Todo
+  Extern
   // Having keyword token instead of using name prevents keywords used as names
   Equal
   Comma
@@ -62,7 +63,7 @@ pub fn drop_comments(tokens) {
 /// against at parse time (`nearby.nearby`): the words a mistyped keyword
 /// produces as a `Name`.
 pub fn keywords() {
-  ["let", "match", "perform", "deep", "handle", "import", "todo"]
+  ["let", "match", "perform", "deep", "handle", "import", "todo", "extern"]
 }
 
 pub fn to_string(token) {
@@ -80,6 +81,7 @@ pub fn to_string(token) {
     Handle -> "handle"
     Import -> "import"
     Todo -> "todo"
+    Extern -> "extern"
     // Having keyword token instead of using name prevents keywords used as names
     Equal -> "="
     Comma -> ","

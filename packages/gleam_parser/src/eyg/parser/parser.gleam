@@ -34,6 +34,9 @@ pub type Reason {
   InvalidReleaseVersion(span: Span)
   // Raised when `import` is not followed by a string path literal
   InvalidImportPath(span: Span)
+  // Raised when an `extern` declaration is malformed: the keyword must be
+  // followed by a name, a `:`, and a type ascription.
+  InvalidExternDeclaration(span: Span)
   // Raised when tokens remain after a complete expression is parsed
   TrailingTokens(token: t.Token, span: Span)
   // Raised when the whole input is one bare name that is one edit away from a
@@ -100,6 +103,13 @@ pub type Match =
 pub type Pattern {
   Assign(String)
   Destructure(List(Match))
+}
+
+/// One `extern` declaration of a block: the name it declares, the ascription
+/// text (whitespace-normalised, so two spellings of one ascription share it),
+/// and the span of the `extern` keyword.
+pub type Declaration {
+  Declaration(name: String, type_: String, span: Span)
 }
 
 fn do_destructure(tokens, acc) {
@@ -179,6 +189,18 @@ pub fn destructured(matches: List(Match), term: #(ir.Expression(_), Span)) {
 }
 
 pub fn block(tokens, ops: List(Infix)) {
+  use #(exp, rest, _declarations) <- try(block_with_declarations(tokens, ops))
+  Ok(#(exp, rest))
+}
+
+/// Like `block`, but also returns the `extern` declarations the block
+/// contains, in source order.
+pub fn block_with_declarations(tokens, ops: List(Infix)) {
+  use #(exp, rest, declarations) <- try(do_block(tokens, ops, []))
+  Ok(#(exp, rest, list.reverse(declarations)))
+}
+
+fn do_block(tokens, ops: List(Infix), declarations: List(Declaration)) {
   use #(#(token, span), rest) <- try(pop(tokens))
   case token {
     t.Let -> {
@@ -188,8 +210,8 @@ pub fn block(tokens, ops: List(Infix)) {
       // A declaration is in scope for the body, not for its own value: the
       // name is not an operand of itself.
       let ops = extend_ops(ops, declared)
-      case block(rest, ops) {
-        Ok(#(then, rest)) -> {
+      case do_block(rest, ops, declarations) {
+        Ok(#(then, rest, declarations)) -> {
           let #(_, #(_start, end)) = then
           let span = #(span.0, end)
           let exp = case pattern {
@@ -199,7 +221,7 @@ pub fn block(tokens, ops: List(Infix)) {
               span,
             )
           }
-          Ok(#(exp, rest))
+          Ok(#(exp, rest, declarations))
         }
         Error(UnexpectEnd) -> {
           let span = #(span.0, span.0)
@@ -211,14 +233,99 @@ pub fn block(tokens, ops: List(Infix)) {
               span,
             )
           }
-          Ok(#(exp, rest))
+          Ok(#(exp, rest, declarations))
+        }
+        Error(other) -> Error(other)
+      }
+    }
+    // `extern <name> : <type>` declares a named dependency without saying
+    // where its implementation comes from. It desugars to a Vacant binding:
+    // the name is in scope for the whole block, and evaluating it unfilled is
+    // the undefined-symbol condition (PROPOSAL.md §2). The ascription is
+    // recorded in the declaration table, not in the binding's value.
+    t.Extern -> {
+      use #(#(name, at, type_), rest) <- try(extern_head(rest, span))
+      let declaration = Declaration(name: name, type_: type_, span: span)
+      case do_block(rest, ops, [declaration, ..declarations]) {
+        Ok(#(then, rest, declarations)) -> {
+          let #(_, #(_start, end)) = then
+          let span = #(span.0, end)
+          let exp = #(ir.Let(name, #(ir.Vacant, at), then), span)
+          Ok(#(exp, rest, declarations))
+        }
+        Error(UnexpectEnd) -> {
+          let span = #(span.0, span.0)
+          let then = #(ir.Vacant, #(0, 0))
+          let exp = #(ir.Let(name, #(ir.Vacant, at), then), span)
+          Ok(#(exp, [], [declaration, ..declarations]))
         }
         Error(other) -> Error(other)
       }
     }
     _ -> {
-      expression(tokens, ops, 0)
+      use #(exp, rest) <- try(expression(tokens, ops, 0))
+      Ok(#(exp, rest, declarations))
     }
+  }
+}
+
+/// The name, its span, and the ascription of an `extern` declaration, after
+/// the keyword: `extern <name> : <type>`.
+fn extern_head(tokens, extern_span) {
+  case pop(tokens) {
+    Error(_) -> Error(InvalidExternDeclaration(extern_span))
+    Ok(#(#(t.Name(name), at), rest)) ->
+      case rest {
+        [#(t.Colon, _), ..rest] -> {
+          use #(type_, rest) <- try(ascription(rest, extern_span))
+          Ok(#(#(name, at, type_), rest))
+        }
+        [#(other, at), ..] ->
+          Error(Expected("a `:` after the extern name", other, at))
+        [] -> Error(InvalidExternDeclaration(extern_span))
+      }
+    Ok(#(#(_, at), _)) -> Error(InvalidExternDeclaration(at))
+  }
+}
+
+/// The type ascription of an extern declaration, in the minimal grammar
+/// `name | ( ascription )`, with `->` chains kept: `(Unit) -> String`.
+/// The text is recorded with whitespace normalised around the arrows, so two
+/// spellings of one ascription share one identity.
+fn ascription(tokens, extern_span) {
+  use #(first, rest) <- try(ascription_simple(tokens, extern_span))
+  ascription_chain(rest, [first], extern_span)
+}
+
+fn ascription_chain(tokens, parts: List(String), extern_span) {
+  case tokens {
+    [#(t.RightArrow, _), ..rest] -> {
+      use #(part, rest) <- try(ascription_simple(rest, extern_span))
+      ascription_chain(rest, [part, ..parts], extern_span)
+    }
+    _ -> Ok(#(parts |> list.reverse |> string.join(" -> "), tokens))
+  }
+}
+
+fn ascription_simple(tokens, extern_span) {
+  case pop(tokens) {
+    Error(_) -> Error(InvalidExternDeclaration(extern_span))
+    Ok(#(#(t.Name(name), _), rest)) -> Ok(#(name, rest))
+    // Type names read uppercase: `Unit`, `String`, `Integer`.
+    Ok(#(#(t.Uppername(name), _), rest)) -> Ok(#(name, rest))
+    Ok(#(#(t.LeftParen, _), rest)) ->
+      case rest {
+        [#(t.RightParen, _), ..rest] -> Ok(#("()", rest))
+        _ -> {
+          use #(inner, rest) <- try(ascription(rest, extern_span))
+          case rest {
+            [#(t.RightParen, _), ..rest] -> Ok(#("(" <> inner <> ")", rest))
+            [#(_, at), ..] -> Error(InvalidExternDeclaration(at))
+            [] -> Error(InvalidExternDeclaration(extern_span))
+          }
+        }
+      }
+    Ok(#(#(_, at), _)) -> Error(InvalidExternDeclaration(at))
   }
 }
 
@@ -246,6 +353,16 @@ pub fn expression(tokens, ops: List(Infix), min_prec: Int) {
         )
       }
       Ok(#(exp, rest))
+    }
+    // `extern <name> : <type>` desugars to a Vacant binding exactly as the
+    // block rule does (PROPOSAL.md §2); the ascription is carried by the
+    // block's declaration table, not by this binding.
+    t.Extern -> {
+      use #(#(name, at, _type), rest) <- try(extern_head(rest, span))
+      use #(then, rest) <- try(expression(rest, ops, min_prec))
+      let #(_, #(_start, end)) = then
+      let span = #(span.0, end)
+      Ok(#(#(ir.Let(name, #(ir.Vacant, at), then), span), rest))
     }
     t.LeftParen -> {
       use #(patterns_reversed, rest) <- try(do_patterns(rest, []))

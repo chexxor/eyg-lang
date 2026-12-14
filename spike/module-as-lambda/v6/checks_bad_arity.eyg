@@ -1,0 +1,13 @@
+// v6: wrong-arity answer — REJECTED by the type checker.
+//   eyg check spike/module-as-lambda/v6/checks_bad_arity.eyg
+// Expected: exit 1, type mismatch (the use site fixes g as taking one
+// unit argument; a two-parameter lambda is rejected). Note: the message
+// leaks internal representation for the expected type — a quality issue
+// recorded in ASSESSMENT.md.
+let use_http = (g) -> { !string_append(g({}), "x") }
+
+let bad_http = (a, b) -> { "hi" }
+
+let _ = use_http(bad_http)
+
+perform StandardOut("never reached\n")

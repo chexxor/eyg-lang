@@ -1,0 +1,18 @@
+// v5 failing-load case 1: missing question. `clock` has no answer, so
+// the load fails with a linker-style error before any module code runs.
+//   eyg run spike/module-as-lambda/v5/current_fail_missing.eyg
+// Expected: non-zero exit, "link error: undefined symbol: clock".
+let {service} = import "../v3/service.eyg"
+let {link_typed} = import "./typed_loader.eyg"
+let {pair} = import "../v3/pairs.eyg"
+
+let probes = [
+  {name: "http", probe: (answer) -> { !string_length(answer({})) }},
+  {name: "clock", probe: (answer) -> { !int_to_string(answer({})) }},
+]
+
+let broken = link_typed(service, [
+  pair("http", (unit) -> { "Welcome, " }),
+], probes)
+
+perform StandardOut(broken.announce("ada"))

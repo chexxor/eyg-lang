@@ -1,0 +1,50 @@
+// v3 loader — the "linker", with an honest symbol table.
+//
+// The provided symbol names are derived FROM THE ANSWERS themselves
+// (provided_names folds over the tagged pairs). There is no separate
+// caller-written list to drift: the symbol table IS the answers.
+// Reverse via !fix, so the derived names keep the answers' order.
+let reverse = !fix((self, list, acc) -> {
+  match !list_pop(list) {
+    Error(_) -> { acc }
+    Ok({head, tail}) -> { self(tail, [head, ..acc]) }
+  }
+})
+
+let provided_names = (pairs) -> {
+  let reversed = !list_fold(pairs, [], (candidate, names) -> { [candidate.name, ..names] })
+  reverse(reversed, [])
+}
+
+// Pure check: which questions have no answer among the pairs?
+let undefined = (questions, pairs) -> {
+  !list_fold(questions, [], (q, missing) -> {
+    let known = !list_fold(provided_names(pairs), False({}), (name, found) -> {
+      match found {
+        True(_) -> { True({}) }
+        False(_) -> {
+          match !equal(name, q) {
+            True(_) -> { True({}) }
+            False(_) -> { False({}) }
+          }
+        }
+      }
+    })
+    match known {
+      True(_) -> { missing }
+      False(_) -> { [q, ..missing] }
+    }
+  })
+}
+
+// The linking step: fail at load time on any unanswered question.
+let link = (module, pairs) -> {
+  match !list_pop(undefined(module.questions, pairs)) {
+    Error(_) -> { module.make(pairs) }
+    Ok({head, tail}) -> {
+      perform Abort(!string_append("link error: undefined symbol: ", head))
+    }
+  }
+}
+
+{provided_names, undefined, link}

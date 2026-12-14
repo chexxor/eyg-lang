@@ -1,0 +1,60 @@
+// Tests for the v2 spike. Run with:
+//   eyg run spike/module-as-lambda/v2/test.eyg
+// Any failure aborts with a non-zero exit; success prints "ok".
+let {service} = import "./service.eyg"
+let {undefined, link} = import "./loader.eyg"
+
+// String equality via mutual starts_with.
+let check_str = (expected, actual, label) -> {
+  match !string_starts_with(actual, expected) {
+    True(_) -> {
+      match !string_starts_with(expected, actual) {
+        True(_) -> { {} }
+        False(_) -> { perform Abort(!string_append("check failed: ", label)) }
+      }
+    }
+    False(_) -> { perform Abort(!string_append("check failed: ", label)) }
+  }
+}
+
+// Structural equality for lists via !equal.
+let check_list = (expected, actual, label) -> {
+  match !equal(expected, actual) {
+    True(_) -> { {} }
+    False(_) -> { perform Abort(!string_append("check failed: ", label)) }
+  }
+}
+
+// 1. The module declares its questions at the top level.
+let _ = check_list(["http", "clock"], service.questions, "top-level question list")
+
+// 2. Production answers: multi-function usage composes across the module.
+let production_answers = {
+  http: (unit) -> { "Welcome, " },
+  clock: (unit) -> { 9000 },
+}
+let production = link(service, production_answers, service.questions)
+let _ = check_str(
+  "[t=9000] Welcome, ada",
+  production.announce("ada"),
+  "announce uses http and clock across the module"
+)
+let _ = check_str(
+  "Welcome, ada",
+  production.fetch_greeting("ada"),
+  "fetch_greeting uses http"
+)
+
+// 3. The SAME module, a DIFFERENT answer set: different behavior.
+let mock_answers = {
+  http: (unit) -> { "MOCK " },
+  clock: (unit) -> { 0 },
+}
+let mock = link(service, mock_answers, service.questions)
+let _ = check_str("[t=0] MOCK ada", mock.announce("ada"), "mock answers change behavior")
+
+// 4. Loader-side verification: a missing question is detected, purely.
+let _ = check_list(["clock"], undefined(service.questions, ["http"]), "undefined detects missing question")
+let _ = check_list([], undefined(service.questions, ["http", "clock", "extra"]), "full coverage passes")
+
+perform StandardOut("ok\n")

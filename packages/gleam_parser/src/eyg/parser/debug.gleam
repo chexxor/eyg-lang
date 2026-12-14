@@ -115,6 +115,11 @@ pub fn report(reason) -> Report {
       "pin a release with `@package:N` (e.g. `@tandard:3`) or omit `:` to track the latest",
       span,
     )
+    parser.InvalidExternDeclaration(span:) -> #(
+      "invalid extern declaration at position " <> int.to_string(span.0),
+      "extern declarations use the form `extern name : type`, e.g. `extern clock : (Unit) -> Int`",
+      span,
+    )
     parser.InvalidImportPath(span:) -> #(
       "expected a string path after `import` at position "
         <> int.to_string(span.0),

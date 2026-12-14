@@ -1,0 +1,46 @@
+// ─── DESIGN ARTIFACT — PROPOSED SYNTAX ───────────────────────────────
+// NOT RUNNABLE on the current eyg CLI (v0.1.0). Demonstrates the loader
+// side of v5: typed link (ascription checks), plus the identity/CID
+// treatment. Runnable current-encoding equivalents: ./current_test.eyg,
+// ./current_fail_missing.eyg, ./current_fail_shape.eyg.
+
+let {service} = import "./proposed_service.eyg"
+
+let production = link(service, {
+  http: (unit) -> { "Welcome, " },
+  clock: (unit) -> { 9000 },
+})
+// DESUGAR: link = (1) coverage check against service.externs;
+//   (2) ascription check — each answer is checked against its extern's
+//       type; (3) service.make(pairs).
+// Current-encoding stand-in for (2): per-extern shape probes run at
+//   link time (./typed_loader.eyg).
+
+let mock = link(service, {
+  http: (unit) -> { "MOCK " },
+  clock: (unit) -> { 0 },
+})
+// DESUGAR: same module, different answers → different behavior;
+//   the module's IDENTITY is unchanged (see below).
+
+let broken = link(service, {
+  http: (unit) -> { "Welcome, " },
+  clock: "noon",   // wrong shape: String, ascription says (Unit) -> Int
+})
+// DESUGAR: load-time type error, before any module code runs —
+//   "type error: answer for clock does not match (Unit) -> Int".
+//   Missing question: "link error: undefined symbol: clock".
+//   Runnable equivalents: ./current_fail_shape.eyg,
+//   ./current_fail_missing.eyg.
+
+// ─── IDENTITY / CID ───────────────────────────────────────────────────
+let key = identity(service)
+// DESUGAR: a canonical encoding of the module's declaration table
+//   (extern names + ascriptions) — NOT its answers. The module's CID
+//   covers this table; any answer set links to the same CID.
+//   Current encoding: ./identity.eyg (identity_key over externs).
+// Unison contrast (SURVEY.md §3): Unison hashes bake dependency
+//   closures into every definition; externs invert this — share the
+//   declaration table, resolve answers separately per workspace.
+// OPEN (SURVEY.md §4/§5): cycle-hashing when linked modules are
+//   content-addressed (v3/cycle.eyg re-enters !fix per call).

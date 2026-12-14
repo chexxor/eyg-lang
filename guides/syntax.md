@@ -130,6 +130,24 @@ result
 
 ---
 
+## Extern Declarations
+
+`extern` declares a named dependency at the top level of a block without defining it. Each declaration gives a name and a type ascription, and desugars to a Vacant binding: the name is in scope for the rest of the block, and the ascription is recorded in the block's declaration table.
+
+```eyg
+extern http : (Unit) -> String
+
+let fetch = (name) -> { !string_append(http({}), name) }
+
+fetch("world")
+```
+
+The ascription is text in a minimal grammar — a name or a parenthesised type with `->` chains — and is normalised: two spellings of one ascription share it. `extern` is a reserved keyword.
+
+A module whose externs are unfilled cannot run: evaluating the Vacant binding fails with "tried to run a todo", exactly like `todo`. Where the implementation comes from is not the module's decision; it is supplied when the module is linked.
+
+---
+
 ## Functions (Lambdas)
 
 Functions are written with a parameter list in parentheses, `->`, an opening `{`, a body expression, and a closing `}`.
@@ -485,7 +503,7 @@ The imported value is the module's exported value (usually a record of functions
 
 ## Vacant
 
-`vacant` (shown as `?` in the structural editor) is a placeholder for an expression that has not yet been written. It has no textual syntax but appears in the IR. The parser produces `Vacant` when a `let` binding is the last line of a block with no following expression.
+`vacant` (shown as `?` in the structural editor) is a placeholder for an expression that has not yet been written. It has no textual syntax but appears in the IR. The parser produces `Vacant` when a `let` binding is the last line of a block with no following expression, and `extern` declarations desugar to `Vacant` bindings (see [Extern Declarations](#extern-declarations)).
 
 ---
 

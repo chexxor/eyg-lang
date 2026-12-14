@@ -1,0 +1,53 @@
+// Stress tests for the v3 spike (effects + cycles). Run with:
+//   eyg run spike/module-as-lambda/v3/stress.eyg
+// Any failure aborts with a non-zero exit; success prints "ok".
+let {evens} = import "./evens.eyg"
+let {odds} = import "./odds.eyg"
+let {service} = import "./service.eyg"
+let {link} = import "./loader.eyg"
+let {pair} = import "./pairs.eyg"
+
+let check_bool = (expected, actual, label) -> {
+  match !equal(expected, actual) {
+    True(_) -> { {} }
+    False(_) -> { perform Abort(!string_append("check failed: ", label)) }
+  }
+}
+
+let check_str = (expected, actual, label) -> {
+  match !string_starts_with(actual, expected) {
+    True(_) -> {
+      match !string_starts_with(expected, actual) {
+        True(_) -> { {} }
+        False(_) -> { perform Abort(!string_append("check failed: ", label)) }
+      }
+    }
+    False(_) -> { perform Abort(!string_append("check failed: ", label)) }
+  }
+}
+
+// 1. A cycle linked through a !fix fixed point over the answers bundle.
+let linked = !fix((self, unit) -> {
+  let evens_instance = evens.make([pair("odd", (n) -> { self({}).odds.is_odd(n) })])
+  let odds_instance = odds.make([pair("even", (n) -> { self({}).evens.is_even(n) })])
+  {evens: evens_instance, odds: odds_instance}
+})
+let bundle = linked({})
+let _ = check_bool(True({}), bundle.evens.is_even(4), "is_even(4) via cycle")
+let _ = check_bool(True({}), bundle.odds.is_odd(3), "is_odd(3) via cycle")
+let _ = check_bool(False({}), bundle.evens.is_even(7), "is_even(7) via cycle")
+let _ = check_bool(False({}), bundle.odds.is_odd(0), "is_odd(0) via cycle")
+
+// 2. An effect-performing answer: the module works, and the effect is
+// visible in the output (the "[http] fetching..." line below).
+let logging_http = (unit) -> {
+  let _ = perform StandardOut("[http] fetching greeting...\n")
+  "Welcome, "
+}
+let instance = link(service, [
+  pair("http", logging_http),
+  pair("clock", (unit) -> { 9000 }),
+])
+let _ = check_str("[t=9000] Welcome, ada", instance.announce("ada"), "effectful answer composes")
+
+perform StandardOut("ok\n")

@@ -1,0 +1,42 @@
+// ─── DESIGN ARTIFACT — PROPOSED SYNTAX ───────────────────────────────
+// NOT RUNNABLE on the current eyg CLI (v0.1.0). This file demonstrates
+// the proposed `question` declaration syntax (Change A of the proposal).
+// Every construct desugars onto EXISTING IR nodes only — annotations
+// inline. See ../PROPOSAL.md.
+//
+// Proposed syntax: a module declares its dependencies at the top level
+// with `question <name>`. The module never says where implementations
+// come from.
+
+question http     // DESUGAR: top-level Vacant binding, `let http = <Vacant>`.
+                  //   IR node: Vacant (packages/loam/src/loam/ir.gleam).
+                  //   The interpreter today evaluates Vacant to
+                  //   Error("tried to run a todo") — precisely the
+                  //   undefined-symbol condition the linker must resolve.
+question clock    // DESUGAR: as above.
+
+let fetch_greeting = (name) -> { !string_append(http({}), name) }
+//   USES: `http` — one of the declared questions.
+let stamp = (message) -> { !string_append(!string_append(!string_append("[t=", !int_to_string(clock({}))), "] "), message) }
+//   USES: `clock` — one of the declared questions.
+let announce = (name) -> { stamp(fetch_greeting(name)) }
+//   USES: both questions, across the module.
+
+{fetch_greeting, stamp, announce}
+
+// ─── WHOLE-FILE DESUGAR (existing constructs, no new IR nodes) ───────
+// let service = {
+//   questions: ["http", "clock"],        // derived from the `question`
+//                                        // declarations (Change B: the
+//                                        // loader reads this table)
+//   make: (answers) -> {
+//     let {http, clock} = answers        // record destructure: existing IR
+//     let fetch_greeting = (name) -> { !string_append(http({}), name) }
+//     let stamp = (message) -> { ... }
+//     let announce = (name) -> { stamp(fetch_greeting(name)) }
+//     {fetch_greeting, stamp, announce}
+//   },
+// }
+// This is exactly v3/service.eyg's encoding: the `question` lines replace
+// the hand-written `questions` list and the Vacant bindings that stand in
+// for the answers the loader will supply.

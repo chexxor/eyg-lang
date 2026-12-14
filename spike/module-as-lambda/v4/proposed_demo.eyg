@@ -1,0 +1,37 @@
+// ─── DESIGN ARTIFACT — PROPOSED SYNTAX ───────────────────────────────
+// NOT RUNNABLE on the current eyg CLI (v0.1.0). Demonstrates the loader
+// side of the proposal (Change B): an ordinary `link` call that fills the
+// module's questions and fails the load on any missing one.
+//
+// Proposed syntax note: `link` needs NO new syntax — it is an ordinary
+// function application. Change B is semantic (fill vacancies / verify
+// coverage), not grammatical.
+
+let {service} = import "./proposed_service.eyg"
+
+let production = link(service, {
+  http: (unit) -> { "Welcome, " },
+  clock: (unit) -> { 9000 },
+})
+// DESUGAR: v3's loader —
+//   undefined(service.questions, [pair("http", ...), pair("clock", ...)])
+//   → empty missing list → service.make(pairs) → working instance.
+// The loader decides where implementations come from; the module never knew.
+
+let mock = link(service, {
+  http: (unit) -> { "MOCK " },
+  clock: (unit) -> { 0 },
+})
+// DESUGAR: same module, different answers → different behavior:
+//   production.announce("ada") => "[t=9000] Welcome, ada"
+//   mock.announce("ada")       => "[t=0] MOCK ada"
+
+let broken = link(service, { http: (unit) -> { "Welcome, " } })
+// DESUGAR: `clock` has no answer → load-time failure, mirroring a
+// linker's undefined-symbol error:
+//   Abort("link error: undefined symbol: clock")  — before any module
+//   code runs. Runnable equivalent: ./current_fail.eyg.
+
+// The runnable current-encoding equivalents of all three links:
+//   eyg run spike/module-as-lambda/v4/current_demo.eyg
+//   eyg run spike/module-as-lambda/v4/current_fail.eyg

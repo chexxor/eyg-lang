@@ -1,0 +1,33 @@
+// Tagged-pair answers encoding (v3).
+//
+// Answers arrive as a list of {name, answer} pairs, so the loader can
+// derive the provided symbol names from the answers themselves — no
+// caller-written list that could drift from the answers (the honesty
+// gap v2 had). The trade-off: modules look answers up by name instead
+// of destructuring a record.
+let pair = (name, answer) -> { {name: name, answer: answer} }
+
+let find_answer = (name, pairs) -> {
+  !list_fold(pairs, Error({}), (candidate, found) -> {
+    match found {
+      Ok(_) -> { found }
+      Error(_) -> {
+        match !equal(candidate.name, name) {
+          True(_) -> { Ok({answer: candidate.answer}) }
+          False(_) -> { Error({}) }
+        }
+      }
+    }
+  })
+}
+
+// Coverage is the loader's job; `require` failing here means the
+// module was used without linking (an internal error, not a link error).
+let require = (name, pairs) -> {
+  match find_answer(name, pairs) {
+    Ok({answer}) -> { answer }
+    Error(_) -> { perform Abort(!string_append("internal error: no answer for: ", name)) }
+  }
+}
+
+{pair, find_answer, require}
