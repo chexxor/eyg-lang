@@ -1,3 +1,6 @@
+import eyg/analysis/type_/binding.{type Mono}
+import eyg/analysis/type_/extern_ascription
+import eyg/analysis/type_/isomorphic as t
 import eyg/interpreter/expression
 import eyg/interpreter/state
 import eyg/ir/link
@@ -15,8 +18,9 @@ import touch_grass/source
 /// answers.
 ///
 /// The loader consumes the declaration table the Change A parser builds and
-/// links in §3's order: coverage (every extern has an answer), shape (the
-/// answer fits its ascription), fill (the answer's IR replaces the named
+/// links in §3's order: coverage (every extern has an answer), ascription
+/// checking (the answer fits its parsed ascription, even when the module
+/// body never uses the extern), fill (the answer's IR replaces the named
 /// Vacant binding). A module that refuses to link never runs its code; a
 /// filled module runs through the ordinary evaluation loop, so references
 /// inside it resolve as any import does.
@@ -24,7 +28,7 @@ import touch_grass/source
 pub type Outcome {
   /// The module source, or one of the answers, could not be read or parsed.
   Unreadable(message: String)
-  /// The link refused the module — coverage or shape. No module code ran.
+  /// The link refused the module — coverage or ascription. No module code ran.
   Refused(failure: link.Failure)
   /// The linked module failed while evaluating, with its own position and
   /// stack.
@@ -54,8 +58,8 @@ pub fn linked(
 }
 
 /// The pure half of `linked`: parse the module and its answers, check
-/// coverage and shape, and fill. The IR that comes back is what `linked`
-/// evaluates; a refusal comes back before any module code runs.
+/// coverage and ascriptions, and fill. The IR that comes back is what
+/// `linked` evaluates; a refusal comes back before any module code runs.
 pub fn plan(
   code: String,
   origin: source.Origin,
@@ -76,7 +80,7 @@ pub fn plan(
               case coverage(declarations, answered) {
                 Error(failure) -> Error(Refused(failure))
                 Ok(Nil) ->
-                  case shapes(declarations, answered) {
+                  case ascriptions(declarations, answered) {
                     Error(failure) -> Error(Refused(failure))
                     Ok(Nil) -> Ok(link.fill(answered, module))
                   }
@@ -115,7 +119,13 @@ fn coverage(
   }
 }
 
-fn shapes(
+/// Change C: every answer is checked against its parsed ascription, not only
+/// where a use site happens to fix the type - an extern the module body never
+/// uses is still checked, from the declaration table. An ascription the
+/// checker cannot read (a type name it does not know, or text outside the
+/// minimal grammar) keeps the ordinary verdict: Change B's category check,
+/// not a guess.
+fn ascriptions(
   declarations: List(parse.Declaration),
   answered: List(#(String, ir.Node(source.Location))),
 ) -> Result(Nil, link.Failure) {
@@ -123,7 +133,12 @@ fn shapes(
     list.try_map(declarations, fn(declaration) {
       case list.key_find(answered, declaration.name) {
         Ok(answer) ->
-          link.shape(#(declaration.name, declaration.type_), answer.0)
+          case extern_ascription.parse(declaration.type_) {
+            Ok(mono) ->
+              ascribed(#(declaration.name, declaration.type_), answer.0, mono)
+            Error(_) ->
+              link.shape(#(declaration.name, declaration.type_), answer.0)
+          }
         // Coverage has already refused a missing answer.
         Error(Nil) -> Ok(Nil)
       }
@@ -131,5 +146,69 @@ fn shapes(
   {
     Ok(_) -> Ok(Nil)
     Error(failure) -> Error(failure)
+  }
+}
+
+/// A function ascription demands an answer callable to the ascription's
+/// depth, its result checked against the residual type; a leaf ascription
+/// demands a non-callable answer whose literal, if it is one, does not
+/// contradict the leaf. Expressions of unknown type - variables,
+/// applications - pass: link-time checking is shallow by design, full
+/// inference stays the checker's job.
+fn ascribed(
+  declaration: #(String, String),
+  answer: ir.Expression(source.Location),
+  mono: Mono,
+) -> Result(Nil, link.Failure) {
+  let #(name, ascribed_text) = declaration
+  case mono {
+    t.Fun(_, _, rest) ->
+      case answer {
+        ir.Lambda(_, body) -> ascribed(declaration, body.0, rest)
+        // A builtin's arity is opaque at link time; the category verdict
+        // stands, and the checker sees it through use.
+        ir.Builtin(..) -> Ok(Nil)
+        _ -> Error(link.ShapeMismatch(name, ascribed_text, link.describe(answer)))
+      }
+    _ ->
+      case answer {
+        ir.Lambda(..) | ir.Builtin(..) ->
+          Error(link.ShapeMismatch(name, ascribed_text, link.describe(answer)))
+        _ -> leaf(name, ascribed_text, mono, answer)
+      }
+  }
+}
+
+/// A leaf ascription against a non-callable answer: a known literal that is
+/// not the leaf refuses; anything else - an unknown expression, or a leaf
+/// outside the closed set - passes rather than guessing.
+fn leaf(
+  name: String,
+  ascribed_text: String,
+  mono: Mono,
+  answer: ir.Expression(source.Location),
+) -> Result(Nil, link.Failure) {
+  case mono, shallow(answer) {
+    t.String, Ok(t.String) -> Ok(Nil)
+    t.Integer, Ok(t.Integer) -> Ok(Nil)
+    t.Binary, Ok(t.Binary) -> Ok(Nil)
+    t.String, Ok(_) ->
+      Error(link.ShapeMismatch(name, ascribed_text, link.describe(answer)))
+    t.Integer, Ok(_) ->
+      Error(link.ShapeMismatch(name, ascribed_text, link.describe(answer)))
+    t.Binary, Ok(_) ->
+      Error(link.ShapeMismatch(name, ascribed_text, link.describe(answer)))
+    _, _ -> Ok(Nil)
+  }
+}
+
+/// The type an IR literal carries by construction; everything else is
+/// unknown at link time.
+fn shallow(exp: ir.Expression(a)) -> Result(Mono, Nil) {
+  case exp {
+    ir.Integer(..) -> Ok(t.Integer)
+    ir.String(..) -> Ok(t.String)
+    ir.Binary(..) -> Ok(t.Binary)
+    _ -> Error(Nil)
   }
 }
