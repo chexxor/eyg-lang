@@ -367,3 +367,45 @@ pub fn check_frames_the_origin_of_a_mismatch_test() {
     assert string.contains(report, frame)
   })
 }
+
+// Change C of the module-as-lambda proposal: a declared extern is a hole of
+// its ascribed type, not unfinished code (notes/externs-checker-design.md).
+// `eyg check` on a module with externs succeeds when the module is otherwise
+// well-typed; an undeclared `todo` still reports "code incomplete"; and the
+// declared type constrains the extern's use sites, not just its verdict.
+
+pub fn check_accepts_a_declared_extern_test() {
+  let input = source.Code("extern http : (Unit) -> String\n{http}")
+  let assert #(sandbox.Returned(output), sandbox) =
+    check.execute(input, helpers.config, report.Text)
+    |> sandbox.run(sandbox.sandbox())
+  assert Ok(0) == output
+  assert [] == sandbox.stderr
+  let assert [printed] = sandbox.stdout
+  // The declared type, rendered as the checker renders every function: the
+  // Unit argument, the open effect row, the String result.
+  assert "{http: ({} <?>) -> String}" == printed
+}
+
+pub fn check_still_flags_an_undeclared_todo_test() {
+  let input = source.Code("todo")
+  let assert #(sandbox.Returned(output), sandbox) =
+    check.execute(input, helpers.config, report.Text)
+    |> sandbox.run(sandbox.sandbox())
+  assert Ok(1) == output
+  let assert [message] = sandbox.stderr
+  assert string.contains(message, "code incomplete")
+}
+
+pub fn check_a_declared_extern_constrains_its_use_sites_test() {
+  // http is declared (Unit) -> String, so its result is a String; handing it
+  // to !int_add, which needs Integer, is a mismatch the checker must report.
+  let input =
+    source.Code("extern http : (Unit) -> String\n!int_add(http({}), 1)")
+  let assert #(sandbox.Returned(output), sandbox) =
+    check.execute(input, helpers.config, report.Text)
+    |> sandbox.run(sandbox.sandbox())
+  assert Ok(1) == output
+  let assert [message] = sandbox.stderr
+  assert string.contains(message, "type mismatch")
+}
