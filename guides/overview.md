@@ -110,8 +110,9 @@ Gleam, start with the [delta page](/guides/eyg-for-gleam-users) instead.
    handler patterns.
 5. **Testing**: [writing tests with aok](/guides/writing-tests-with-aok).
 6. **Going deeper**: [file resolution](/guides/file-resolution), the
-   [embedding guides](#embedding), and the IR semantics reference for the
-   evaluation rules and the guarantees contract.
+   [embedding guides](#embedding), and the [IR semantics reference](/guides/ir-semantics-reference)
+   for the evaluation rules and the guarantees contract; implementers should
+   read [Implementing EYG](/guides/implementing-eyg).
 
 ## The doc set
 
@@ -155,6 +156,14 @@ One line per guide, grouped as the website navigation groups them.
 - [http fetch](/guides/http-fetch) - create and dispatch HTTP requests.
 - [locate me](/guides/locate-me) - answer location-specific queries from a
   script.
+
+### Semantics
+
+- [IR semantics reference](/guides/ir-semantics-reference) - reference: the IR
+  node taxonomy, evaluation rules, effect algebra, builtins and the guarantees
+  every implementation shares.
+- [Implementing EYG](/guides/implementing-eyg) - how-to: build a runtime or
+  compiler against the IR and the conformance suites.
 
 ### Tooling
 
