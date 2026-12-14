@@ -1,0 +1,188 @@
+---
+name: Externs and link
+description: Modules declare dependencies with extern; a loader supplies answers at link time, checking coverage and shape before any module code runs.
+group: Language
+order: 115
+---
+
+# Externs and link
+
+An EYG module can declare the implementations it needs without saying where
+they come from. `extern <name> : <type>` names a dependency and its
+ascription; the module body uses the name as an ordinary value. Supplying the
+implementation is the *loader's* business, not the module's — the same framing
+as an object file with undefined symbols and a linker.
+
+The examples on this page are pinned by
+`packages/loam/test/loam/extern_guide_test.gleam`, which extracts them from
+this file and runs them through the real loader.
+
+## A module that names its dependencies
+
+A greeting service needs two things it does not own: an HTTP fetch for the
+greeting text and a clock for the timestamp. The module declares both, and
+uses them as it would any other value:
+
+```eyg
+-- service.eyg
+extern http : (Unit) -> String
+extern clock : (Unit) -> Int
+
+let fetch_greeting = (name) -> {
+  !string_append(http({}), name)
+}
+
+let stamp = (message) -> {
+  !string_append(!string_append("[t=", !int_to_string(clock({}))), !string_append("] ", message))
+}
+
+let announce = (name) -> {
+  stamp(fetch_greeting(name))
+}
+
+announce("ada")
+```
+
+The module never says whether `http` is a live request, a recorded fixture, or
+a test double. It says what `http` must look like: something callable with
+`{}` that returns a `String`. That declaration table is machine-readable, and
+it is what the loader checks its answers against.
+
+## Unfilled modules fail loudly
+
+Run the module as it stands:
+
+```sh
+eyg run service.eyg
+```
+
+```text
+error: tried to run a todo
+hint: replace the todo with an expression before running the program
+
+→ in service.eyg:1
+ 1 | extern http : (Unit) -> String
+            ^^^^
+```
+
+An `extern` desugars to a Vacant binding — the same placeholder `todo` uses —
+so a module with unfilled externs cannot run, and the failure names the
+condition rather than producing a wrong value. Where the implementation comes
+from is decided at link time, not at authoring time.
+
+## Linking: coverage, shape, fill
+
+A loader links a module by supplying one answer per extern; each answer is EYG
+source for a value. Linking happens in a fixed order, and a module that
+refuses to link never runs its code:
+
+1. **Coverage** — every declared extern must have an answer. A missing answer
+   fails the load with the linker's wording, before any module code runs:
+
+   ```text
+   link error: undefined symbol: clock
+   ```
+
+2. **Shape** — each answer is checked against its extern's ascription. A
+   non-function answer to a function ascription (or the reverse) fails the
+   load:
+
+   ```text
+   link error: the answer for `clock` does not fit its ascription `(Unit) -> Int` (found a string)
+   ```
+
+3. **Fill** — each answer replaces its named Vacant binding in the module's
+   IR, and the filled module evaluates through the ordinary loop. References
+   inside the module resolve through scope, as any import does. An extern left
+   unanswered stays a todo, so an unfilled module still fails loudly.
+
+Linking is a host operation: the host reads the module's declaration table and
+supplies the answers. From a Gleam program that embeds EYG (see
+[Embedding EYG in Gleam programs](/guides/embedding-eyg-in-gleam-programs)):
+
+```gleam
+import eyg/interpreter/expression
+import loam/link
+import touch_grass/source
+
+let answers = [
+  #("http", "(unit) -> { \"Welcome, \" }"),
+  #("clock", "(unit) -> { 9000 }"),
+]
+
+case link.plan(service_source, source.Inline, answers) {
+  Ok(filled) -> expression.execute(filled, [])
+  // The module refused to link: link.report(failure) names the missing
+  // symbol or the answer that does not fit its ascription.
+  Error(link.Refused(failure)) -> ...
+  // The module source, or one of the answers, could not be read.
+  Error(other) -> ...
+}
+```
+
+The production answers above, as blocks:
+
+```eyg
+-- answer.http
+(unit) -> { "Welcome, " }
+```
+
+```eyg
+-- answer.clock
+(unit) -> { 9000 }
+```
+
+Linking `service.eyg` with them produces:
+
+```text
+[t=9000] Welcome, ada
+```
+
+## The same module, two loaders
+
+This is where externs earn their keep: the service source never changes, but
+two loaders link it differently. The test loader answers with mocks:
+
+```eyg
+-- mock.http
+(unit) -> { "MOCK " }
+```
+
+```eyg
+-- mock.clock
+(unit) -> { 0 }
+```
+
+```text
+[t=0] MOCK ada
+```
+
+The module's dependency table is machine-readable, so a test can check
+coverage up front: every extern the module declares must be answered, or the
+load fails before a single line of the module runs. A module cannot
+accidentally run against a partial or misshapen set of dependencies, and the
+same source serves production and test without an edit.
+
+## What externs are not
+
+- **Not effects.** Effects are a module's runtime negotiation with its host
+  (see [Advanced effects](/guides/advanced-effects)); externs are load-time
+  dependencies, resolved and checked before any code runs.
+- **Not FFI.** Filling substitutes existing IR nodes — there is no C, no new
+  runtime construct, and the module's IR is preserved.
+
+## Status
+
+The declaration syntax (Change A) and the loader's coverage, shape and fill
+(Change B) are implemented. Shape checking is structural today — a function
+ascription must be answered with something callable, and vice versa; full
+ascription type-checking is planned.
+
+## Related guides
+
+- [EYG syntax guide](/guides/eyg-syntax-guide) — the `extern` declaration in
+  its full syntax context.
+- [Advanced effects](/guides/advanced-effects) — when a dependency is a
+  runtime negotiation rather than a load-time answer.
+- [Embedding EYG in Gleam programs](/guides/embedding-eyg-in-gleam-programs)
+  — running EYG from a host program, where linking happens.
