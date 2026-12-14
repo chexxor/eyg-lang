@@ -1,6 +1,8 @@
 ---
 name: reading_error_messages
 description: How to read an EYG error message, and every message family the tools produce - parser, checker, compiler, runtime, host - each with a runnable example and its recorded output.
+group: Tooling
+order: 280
 ---
 
 # Reading error messages

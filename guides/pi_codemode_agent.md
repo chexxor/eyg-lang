@@ -1,3 +1,10 @@
+---
+name: Pi codemode agent
+description: Run a pi agent whose only coding tool is EYG, with every effect decided by a host-side policy module before the host performs it.
+group: Tooling
+order: 320
+---
+
 # Run a pi agent whose side effects are EYG effects only
 
 A pi agent normally codes in JavaScript (`builtin:codemode`) and can call `bash`,

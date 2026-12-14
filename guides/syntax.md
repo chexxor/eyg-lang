@@ -9,6 +9,8 @@ order: 20
 EYG is a type-safe scripting language with managed effects.
 It has a minimal surface area: everything is an expression, there are no statements, and effects are explicit.
 
+This page is a reference: it describes the text representation precisely, construct by construct. It is not a tutorial - to learn the language by building it, start with the [first program](/guides/first-program), and come back here to look things up.
+
 ---
 
 ## Comments

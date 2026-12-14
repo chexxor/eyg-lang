@@ -7,6 +7,8 @@ order: 15
 
 # First program
 
+This page is a tutorial: a guided path through your first hour with EYG. It leaves precise details to the [syntax reference](/guides/eyg-syntax-guide); when you need to look something up, that page is the place.
+
 ## Install
 
 ```sh
