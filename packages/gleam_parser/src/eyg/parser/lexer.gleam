@@ -252,6 +252,7 @@ fn keyword_or_name(buffer) {
     "handle" -> t.Handle
     "import" -> t.Import
     "todo" -> t.Todo
+    "extern" -> t.Extern
     _ -> t.Name(buffer)
   }
 }

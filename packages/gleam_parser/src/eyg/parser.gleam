@@ -6,6 +6,7 @@ import eyg/parser/location
 import eyg/parser/nearby
 import eyg/parser/parser
 import eyg/parser/token
+import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
 
@@ -82,6 +83,36 @@ pub fn block_from_string(src) {
     Ok(#(exp, left)) -> Ok(#(do_gather(exp, []), left))
     Error(reason) -> Error(reason)
   }
+}
+
+/// Like `block_from_string`, but also returns the `extern` declarations the
+/// source contains, in source order.
+pub fn block_with_declarations_from_string(src) {
+  let parsed =
+    src
+    |> lexer.lex()
+    |> token.drop_whitespace()
+    |> token.drop_comments()
+    |> parser.block_with_declarations([])
+  case parsed {
+    Ok(#(exp, left, declarations)) ->
+      Ok(#(do_gather(exp, []), declarations, left))
+    Error(reason) -> Error(reason)
+  }
+}
+
+/// The declaration table of a block's `extern` declarations, as the IR data a
+/// loader reads: a list of `{name, type}` records (PROPOSAL.md §2). Built from
+/// existing IR nodes only; synthesized data carries no source positions.
+pub fn declaration_table(declarations: List(parser.Declaration)) {
+  let items =
+    list.map(declarations, fn(declaration) {
+      ir.record([
+        #("name", ir.string(declaration.name)),
+        #("type", ir.string(declaration.type_)),
+      ])
+    })
+  ir.list(items)
 }
 
 fn do_gather(exp, acc) {
