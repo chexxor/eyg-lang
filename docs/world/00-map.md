@@ -21,45 +21,46 @@ the command that re-checks each one. Task state and session narrative do not bel
 | scripts/ | scripts/: executable proofs that run the suites against deliberate mutations, so a committed rule is shown to be necessary rather than claimed. |
 | spaces/ | Overlay agent contexts (a context layer per person), each with its own .overlay.eyg and secrets file. |
 | spec/ | The language definition: spec/README.md plus spec/ir_suite.json, the test suite every implementation must pass. |
+| spike/ | Exploratory spikes: prototypes, surveys and proposals not yet part of the toolchain or the package library. |
 
 ## Claim index
 
 | id | one line | owner | verified_at |
 | --- | --- | --- | --- |
-| agent.tooling | Two layers, both written for this repository rather than imported. | delegate | 2026-12-11 |
-| ci.workflows | `.github/workflows/test.yml` has four jobs: `test-beam` (gleam build/test/format per package, Erlang target), ... | delegate | 2026-12-11 |
-| cli.prebuilt-binary | The CLI ships as one self-contained executable per platform, not as an npm package. | delegate | 2026-12-11 |
-| cli.run-effect-path | `eyg run`, `eyg eval` and `eyg script` evaluate a program and hand unhandled effects straight to the host: ... | delegate | 2026-12-11 |
-| codemode.effect-surface | A running program reaches the host only through effects, and the set it may perform is an intersection of three files. | delegate | 2026-12-11 |
-| eyg-packages.layout | Every directory in `eyg_packages/` is one EYG package, and each one has either a source entry module `entry.eyg` or a ... | delegate | 2026-12-11 |
-| guides.index | `guides/` holds the prose an agent should read before writing EYG: `syntax.md` is the surface syntax, ... | delegate | 2026-12-11 |
-| notes.format | `notes/` is where trade-offs go when they are not clear from the code: one file per subject, `name:`, `description:` ... | delegate | 2026-12-11 |
-| overlay.policy-gate | A running EYG program is stopped at every effect before the host performs it, and a user-supplied function decides. | delegate | 2026-12-11 |
-| packages.loam-effects | An EYG program reaches the outside world only through effects, and each runtime declares its own. | delegate | 2026-12-11 |
-| pi.codemode-gate | `pi-eyg-codemode/` is a local pi package (`pi list` resolves the declaration in `.pi/settings.json` to ... | delegate | 2026-12-11 |
-| repo.entry-eyg | `entry.eyg` is the whole EYG suite. | delegate | 2026-12-11 |
-| spec.ir-suite | `spec/README.md` states that the intermediate representation is the stable interface of EYG, and `spec/ir_suite.json` ... | delegate | 2026-12-11 |
-| world-model.package | `pi-simple-world-model/` is a pi package copied in from `~/Git/social-event-publisher` and declared in ... | delegate | 2026-12-11 |
-| invariant.cli.test-suite | `eyg script entry.eyg` from the repository root runs every suite in `eyg_packages/`. | human | 2026-12-11 |
-| invariant.cli.effect-surface | Everything an EYG program can do to the outside world is one of the constructors of ... | human | 2026-12-11 |
-| invariant.cli.diagnostic-channel | Every diagnostic a command reports reaches the reader on standard error, and only through `eyg/cli/report.write`. | human | 2026-12-11 |
-| invariant.ir.position-from-a-document-the-tool-can-read | A node the tool read out of a document it holds carries the span of the bytes that node was written with. | human | 2026-12-11 |
-| invariant.compile.no-host-under-compiled-code | A compiled EYG program has no host under it, so the effects it can perform are exactly the labels in ... | human | 2026-12-11 |
-| invariant.check.mismatch-required-before-supplied | A type-mismatch report names the type the position needs before the type the value at the caret has: ... | human | 2026-12-11 |
-| invariant.check.mismatch-carries-its-requirement-origin | Every side of a mismatch carries what set it, and the report says so. | human | 2026-12-11 |
-| invariant.guides.every-reason-is-explained | The guide `guides/reading_error_messages.md` explains every message family the tools produce. | human | 2026-12-11 |
-| proposal.entry-suite-list | ## Why The invariant says a package published in `eyg_packages/` is a package the root `entry.eyg` runs. | delegate | 2026-12-11 |
-| ADR-000-world-model | ## Context Sessions start in this repository with no memory of the last one. | human | 2026-12-11 |
-| ADR-001-world-model-import | ## Context The world model tool (`pi-simple-world-model`) is authored in `~/Git/social-event-publisher`. | delegate | 2026-12-11 |
-| ADR-007-one-report-two-encodings | **A failing command writes one report, to standard error, in whichever encoding `--format` asks for (text or json).** ... | human | 2026-12-11 |
-| ADR-008-bytes-in-characters-out | **Spans are byte offsets everywhere inside the tools; one walk converts them to the line and character column a reader ... | human | 2026-12-11 |
-| hole-vs-unreadable | A milestone plan, not a change. | delegate | 2026-12-11 |
-| codemode-effect-surface | ## Why A session that asks "which effects can I perform here?" currently derives the answer from three places: the ... | delegate | 2026-12-11 |
-| runbook.check-a-change | From the repository root, in this order: Both are offline and under 0.1 s. | delegate | 2026-12-11 |
+| agent.tooling | Two layers, both written for this repository rather than imported. | delegate | 2026-12-14 |
+| ci.workflows | `.github/workflows/test.yml` has four jobs: `test-beam` (gleam build/test/format per package, Erlang target), ... | delegate | 2026-12-14 |
+| cli.prebuilt-binary | The CLI ships as one self-contained executable per platform, not as an npm package. | delegate | 2026-12-14 |
+| cli.run-effect-path | `eyg run`, `eyg eval` and `eyg script` evaluate a program and hand unhandled effects straight to the host: ... | delegate | 2026-12-14 |
+| codemode.effect-surface | A running program reaches the host only through effects, and the set it may perform is an intersection of three files. | delegate | 2026-12-14 |
+| eyg-packages.layout | Every directory in `eyg_packages/` is one EYG package, and each one has either a source entry module `entry.eyg` or a ... | delegate | 2026-12-14 |
+| guides.index | `guides/` holds the prose an agent should read before writing EYG: `syntax.md` is the surface syntax, ... | delegate | 2026-12-14 |
+| notes.format | `notes/` is where trade-offs go when they are not clear from the code: one file per subject, `name:`, `description:` ... | delegate | 2026-12-14 |
+| overlay.policy-gate | A running EYG program is stopped at every effect before the host performs it, and a user-supplied function decides. | delegate | 2026-12-14 |
+| packages.loam-effects | An EYG program reaches the outside world only through effects, and each runtime declares its own. | delegate | 2026-12-14 |
+| pi.codemode-gate | `pi-eyg-codemode/` is a local pi package (`pi list` resolves the declaration in `.pi/settings.json` to ... | delegate | 2026-12-14 |
+| repo.entry-eyg | `entry.eyg` is the whole EYG suite. | delegate | 2026-12-14 |
+| spec.ir-suite | `spec/README.md` states that the intermediate representation is the stable interface of EYG, and `spec/ir_suite.json` ... | delegate | 2026-12-14 |
+| world-model.package | `pi-simple-world-model/` is a pi package copied in from `~/Git/social-event-publisher` and declared in ... | delegate | 2026-12-14 |
+| invariant.cli.test-suite | `eyg script entry.eyg` from the repository root runs every suite in `eyg_packages/`. | human | 2026-12-14 |
+| invariant.cli.effect-surface | Everything an EYG program can do to the outside world is one of the constructors of ... | human | 2026-12-14 |
+| invariant.cli.diagnostic-channel | Every diagnostic a command reports reaches the reader on standard error, and only through `eyg/cli/report.write`. | human | 2026-12-14 |
+| invariant.ir.position-from-a-document-the-tool-can-read | A node the tool read out of a document it holds carries the span of the bytes that node was written with. | human | 2026-12-14 |
+| invariant.compile.no-host-under-compiled-code | A compiled EYG program has no host under it, so the effects it can perform are exactly the labels in ... | human | 2026-12-14 |
+| invariant.check.mismatch-required-before-supplied | A type-mismatch report names the type the position needs before the type the value at the caret has: ... | human | 2026-12-14 |
+| invariant.check.mismatch-carries-its-requirement-origin | Every side of a mismatch carries what set it, and the report says so. | human | 2026-12-14 |
+| invariant.guides.every-reason-is-explained | The guide `guides/reading_error_messages.md` explains every message family the tools produce. | human | 2026-12-14 |
+| proposal.entry-suite-list | ## Why The invariant says a package published in `eyg_packages/` is a package the root `entry.eyg` runs. | delegate | 2026-12-14 |
+| ADR-000-world-model | ## Context Sessions start in this repository with no memory of the last one. | human | 2026-12-14 |
+| ADR-001-world-model-import | ## Context The world model tool (`pi-simple-world-model`) is authored in `~/Git/social-event-publisher`. | delegate | 2026-12-14 |
+| ADR-007-one-report-two-encodings | **A failing command writes one report, to standard error, in whichever encoding `--format` asks for (text or json).** ... | human | 2026-12-14 |
+| ADR-008-bytes-in-characters-out | **Spans are byte offsets everywhere inside the tools; one walk converts them to the line and character column a reader ... | human | 2026-12-14 |
+| hole-vs-unreadable | A milestone plan, not a change. | delegate | 2026-12-14 |
+| codemode-effect-surface | ## Why A session that asks "which effects can I perform here?" currently derives the answer from three places: the ... | delegate | 2026-12-14 |
+| runbook.check-a-change | From the repository root, in this order: Both are offline and under 0.1 s. | delegate | 2026-12-14 |
 
 ## Where to look for a claim
 
-- entities: 14 · invariants: 9 · decisions: 5 · runbooks: 2 · traps: 7
+- entities: 14 · invariants: 9 · decisions: 5 · runbooks: 2 · traps: 9
 - suspect right now: ADR-007-one-report-two-encodings, agent.tooling, overlay.policy-gate
 - re-check everything: `npm run world` · gate: `npm run world:lint` · regenerate this index: `npm run world:map`
 <!-- END GENERATED -->

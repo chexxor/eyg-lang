@@ -36,3 +36,11 @@ records the move (`notes/porting-modula-world-model.md`) stays local to `error-r
 - 2026-12-08 — `json.parse(text, dag_json.decoder(..))` does not *fail* on a document whose node is missing
   a required child member: it recurses until the runtime throws, because `dynamic/decode.subfield` builds the
   missing field's default by running the child decoder on the parent data and the IR decoder is recursive. verify: `eyg eval -c '{"0":"f","l":"x"}' 2>&1 | grep -q 'Maximum call stack size exceeded'`
+
+- 2026-12-14 — the tracked worktree changes underneath a session: three appearances of a ~70-file
+  staged state reverting externs to pre-Change-A plus cloud edits, matching no commit. Fix:
+  `git stash push -m "rescue: ..."`; never pop the earlier rescues. verify: `git stash list | grep -q 'rescue: mystery worktree state'`
+
+- 2026-12-14 — `git checkout chexxor` fails with "ambiguous object name": a stray nested ref
+  `refs/heads/refs/heads/chexxor` shadows the branch. Fix: check out by commit hash; do not delete
+  the stray ref without the operator. verify: `git show-ref --verify refs/heads/refs/heads/chexxor`
