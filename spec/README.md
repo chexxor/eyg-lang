@@ -3,6 +3,13 @@
 Specification of the EYG language.
 Includes test suites for features to encourage valid alternative implementations.
 
+**Normative status.** The suites are the contract: `ir_suite.json` and the
+suites under `evaluation/` are normative for every EYG implementation, and the
+prose here explains them. Where prose and suite disagree, the suite is right.
+The prose companion - node taxonomy, evaluation rules, effect algebra,
+guarantees - is the [IR semantics reference](/guides/ir-semantics-reference)
+in the website guides.
+
 ## Why "no syntax"
 
 The intermediate representaion of EYG is the stable interface for the language.

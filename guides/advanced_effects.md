@@ -5,6 +5,10 @@ group: Effects
 order: 210
 ---
 
+This guide collects handler patterns. The evaluation semantics of handlers -
+raising order, resumption, handler scope - are documented in the
+[IR semantics reference](/guides/ir-semantics-reference).
+
 ## Stateful handlers
 
 ### Getting started

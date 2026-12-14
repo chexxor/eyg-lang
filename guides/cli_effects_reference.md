@@ -8,7 +8,10 @@ order: 200
 EYG separates the **declaration** of an effect (in your script:
 `perform Foo(...)`) from its **implementation** (provided by the runner).
 The CLI in this repository ([`packages/gleam_cli`](https://github.com/CrowdHailer/eyg-lang/tree/main/packages/gleam_cli))
-implements the effects below.
+implements the effects below. The evaluation semantics of effects themselves -
+raising order, resumption, handler scope - are documented in the
+[IR semantics reference](/guides/ir-semantics-reference); this page is the
+catalogue of what the CLI implements.
 
 The examples on this page perform effects, which you can verify with
 `eyg run -c '<code>'` because `eyg eval` does not run effects. The `Abort`

@@ -191,7 +191,7 @@ One line per guide, grouped as the website navigation groups them.
 
 ### Embedding
 
-- [Embedding EYG in Gleam programs](/guides/embedding-in-gleam-programs) -
+- [Embedding EYG in Gleam programs](/guides/embedding-eyg-in-gleam-programs) -
   EYG as an embedded scripting language in Gleam.
-- [Embedding EYG in Erlang programs](/guides/embedding-in-erlang-programs) -
+- [Embedding EYG in Erlang programs](/guides/embedding-eyg-in-erlang-programs) -
   using EYG types, effects and packages from Erlang.
