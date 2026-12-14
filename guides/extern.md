@@ -1,6 +1,6 @@
 ---
 name: Externs and link
-description: Modules declare dependencies with extern; a loader supplies answers at link time, checking coverage and shape before any module code runs.
+description: Modules declare dependencies with extern; a loader supplies answers at link time, checking coverage and ascriptions before any module code runs.
 group: Language
 order: 115
 ---
@@ -70,7 +70,7 @@ so a module with unfilled externs cannot run, and the failure names the
 condition rather than producing a wrong value. Where the implementation comes
 from is decided at link time, not at authoring time.
 
-## Linking: coverage, shape, fill
+## Linking: coverage, ascriptions, fill
 
 A loader links a module by supplying one answer per extern; each answer is EYG
 source for a value. Linking happens in a fixed order, and a module that
@@ -83,13 +83,21 @@ refuses to link never runs its code:
    link error: undefined symbol: clock
    ```
 
-2. **Shape** — each answer is checked against its extern's ascription. A
-   non-function answer to a function ascription (or the reverse) fails the
-   load:
+2. **Ascriptions** — each answer is checked against its extern's parsed
+   ascription, before any module code runs and even when the module body
+   never uses the extern. A function ascription must be answered with
+   something callable to the ascription's depth, and its result must not
+   contradict the residual type; a leaf ascription must be answered with
+   something non-callable whose literal does not contradict it. A wrong
+   answer fails the load:
 
    ```text
    link error: the answer for `clock` does not fit its ascription `(Unit) -> Int` (found a string)
    ```
+
+   An ascription naming a type the checker does not know keeps the ordinary
+   verdict — the category check (a function ascription answered with
+   something callable, and vice versa), not a guess.
 
 3. **Fill** — each answer replaces its named Vacant binding in the module's
    IR, and the filled module evaluates through the ordinary loop. References
@@ -173,10 +181,12 @@ same source serves production and test without an edit.
 
 ## Status
 
-The declaration syntax (Change A) and the loader's coverage, shape and fill
-(Change B) are implemented. Shape checking is structural today — a function
-ascription must be answered with something callable, and vice versa; full
-ascription type-checking is planned.
+The declaration syntax (Change A) and the loader's coverage, ascription
+checking and fill (Changes B and C) are implemented. Answers are checked
+against their parsed ascriptions at link time — before any module code runs,
+and even for externs the module body never uses. Expressions of unknown type
+(variables, applications) pass the link-time check by design; full inference
+remains the checker's job.
 
 ## Related guides
 

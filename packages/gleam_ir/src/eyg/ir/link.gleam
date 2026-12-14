@@ -76,7 +76,7 @@ pub fn shape(
   }
 }
 
-fn describe(exp: ir.Expression(a)) -> String {
+pub fn describe(exp: ir.Expression(a)) -> String {
   case exp {
     ir.Lambda(..) -> "a function"
     ir.Builtin(identifier) -> "the builtin `" <> identifier <> "`"

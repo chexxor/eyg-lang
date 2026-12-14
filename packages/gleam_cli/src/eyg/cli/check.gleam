@@ -1,12 +1,15 @@
 import eyg/analysis/inference/levels_j/contextual as infer
-import eyg/analysis/type_/binding
+import eyg/analysis/type_/binding.{type Mono, type Poly}
 import eyg/analysis/type_/binding/debug
+import eyg/analysis/type_/extern_ascription
 import eyg/cli/diagnostics
 import eyg/cli/internal/config
 import eyg/cli/report
 import eyg/hub/cache
 import eyg/ir/tree as ir
+import eyg/parser
 import filepath
+import gleam/dict
 import gleam/list
 import gleam/option.{Some}
 import loam/execute
@@ -33,7 +36,9 @@ pub fn execute(
   )
 
   let context =
-    infer.pure() |> infer.with_effects(interface.types(computer.effects()))
+    infer.pure()
+    |> infer.with_effects(interface.types(computer.effects()))
+    |> infer.with_declarations(extern_declarations(code))
   let state = execute.State(config.client.origin, cache.empty())
 
   use #(_poly, type_, errors, _) <- system.then(check_from(
@@ -61,6 +66,27 @@ pub fn execute(
   }
 }
 
+/// The module's extern declaration table as checker types: each ascription
+/// parsed to the closed type it declares. A declaration whose ascription the
+/// checker cannot read is left out, and keeps the ordinary Vacant verdict -
+/// an unknown type name is not a hole of a known type. The source parsed a
+/// moment ago is parsed again here, the way the loader does in `loam/link`:
+/// one grammar, two readers. (The table rides the top module's context; a
+/// relative-import dependency is checked with the same table, so a name
+/// declared here is a declared hole there too.)
+fn extern_declarations(code: String) -> dict.Dict(String, Mono) {
+  case parser.block_with_declarations_from_string(code) {
+    Error(_) -> dict.new()
+    Ok(#(_, declarations, _)) ->
+      list.fold(declarations, dict.new(), fn(table, declaration) {
+        case extern_ascription.parse(declaration.type_) {
+          Ok(type_) -> dict.insert(table, declaration.name, type_)
+          Error(_) -> table
+        }
+      })
+  }
+}
+
 /// This type checks input within a location
 ///
 /// Every node carries the place its own bytes were read from, so a diagnostic
@@ -75,9 +101,7 @@ pub fn check_from(
   cwd: String,
   context: infer.Context,
   state: execute.State,
-) -> system.Effect(
-  #(binding.Poly, binding.Mono, List(infer.Report(source.Location)), _),
-) {
+) -> system.Effect(#(Poly, Mono, List(infer.Report(source.Location)), _)) {
   let #(dir, path) = case source.1.origin {
     source.Host(path:) -> #(filepath.directory_name(path), path)
     // source without a file resolves imports against the working directory.
@@ -100,7 +124,7 @@ fn check_loop(
   state: execute.State,
   errors: List(infer.Report(source.Location)),
   visited: List(String),
-) -> system.Effect(#(binding.Poly, binding.Mono, _, _)) {
+) -> system.Effect(#(Poly, Mono, _, _)) {
   case step {
     infer.Done(analysis) ->
       system.Done(#(

@@ -18,6 +18,12 @@ pub type Context {
     level: Int,
     bindings: Dict(Int, binding.Binding),
     expected_type: Option(binding.Mono),
+    /// The module's extern declaration table: name to the type its
+    /// ascription declares. A `Let` whose value is a Vacant with a name in
+    /// this table is a declared hole of that type, not unfinished code
+    /// (notes/externs-checker-design.md, Decision 2). Value semantics do
+    /// not move: the Vacant still fails at run time.
+    declarations: Dict(String, binding.Mono),
   )
 }
 
@@ -25,14 +31,14 @@ pub type Context {
 /// Any effect from the expression will be a type error
 pub fn pure() {
   let bindings = dict.new()
-  Context([], t.Empty, 1, bindings, None)
+  Context([], t.Empty, 1, bindings, None, dict.new())
 }
 
 /// unpure creates a new inference context which accepts any effect.
 pub fn unpure() {
   let bindings = dict.new()
   let #(t, bindings) = binding.mono(1, bindings)
-  Context([], t, 1, bindings, None)
+  Context([], t, 1, bindings, None, dict.new())
 }
 
 pub fn with_effect(context, label, lift, lower) {
@@ -55,6 +61,16 @@ pub fn with_expected_type(context: Context, expected: binding.Mono) -> Context {
   Context(..context, expected_type: Some(expected))
 }
 
+/// Carry the module's extern declaration table into inference: every name in
+/// it turns the Vacant bound to that name into a declared hole of the
+/// ascribed type (see `Context.declarations`).
+pub fn with_declarations(
+  context: Context,
+  declarations: Dict(String, binding.Mono),
+) -> Context {
+  Context(..context, declarations:)
+}
+
 pub type Analysis(meta) {
   Analysis(
     bindings: Dict(Int, binding.Binding),
@@ -71,13 +87,15 @@ pub type Analysis(meta) {
 }
 
 pub fn check(context: Context, source: ir.Node(a)) -> Step(Analysis(_)) {
-  let Context(env:, eff:, level:, bindings:, expected_type:) = context
+  let Context(env:, eff:, level:, bindings:, expected_type:, declarations:) =
+    context
   use #(bindings, _type, _eff, tree) <- bind(do_infer(
     source,
     env,
     eff,
     level,
     bindings,
+    declarations,
   ))
   // TODO make opaque analysis
   let analysis = Analysis(bindings:, tree:, original: source)
@@ -626,7 +644,14 @@ fn blame(
   }
 }
 
-pub fn do_infer(source, env, eff, level, bindings) -> Step(_) {
+pub fn do_infer(
+  source,
+  env,
+  eff,
+  level,
+  bindings,
+  declarations: Dict(String, binding.Mono),
+) -> Step(_) {
   let #(exp, _meta) = source
   case exp {
     ir.Variable(x) ->
@@ -665,6 +690,7 @@ pub fn do_infer(source, env, eff, level, bindings) -> Step(_) {
         type_eff,
         level,
         bindings,
+        declarations,
       ))
 
       let type_ = t.Fun(type_x, type_eff, type_r)
@@ -683,6 +709,7 @@ pub fn do_infer(source, env, eff, level, bindings) -> Step(_) {
         eff,
         level,
         bindings,
+        declarations,
       ))
       use #(bindings, ty_arg, eff, arg) <- bind(do_infer(
         arg,
@@ -690,6 +717,7 @@ pub fn do_infer(source, env, eff, level, bindings) -> Step(_) {
         eff,
         level,
         bindings,
+        declarations,
       ))
 
       let #(ty_ret, bindings) = binding.mono(level, bindings)
@@ -763,26 +791,53 @@ pub fn do_infer(source, env, eff, level, bindings) -> Step(_) {
     }
     ir.Let(label, value, then) -> {
       let level = level + 1
-      use #(bindings, ty_value, eff, value) <- bind(do_infer(
-        value,
-        env,
-        eff,
-        level,
-        bindings,
-      ))
-      let level = level - 1
-      let sch_value =
-        binding.gen(close(ty_value, level, bindings), level, bindings)
+      // A declared extern is a hole of its ascribed type, not unfinished
+      // code (Decision 2 in notes/externs-checker-design.md): the binding
+      // takes the declared type and no Todo verdict. The Vacant node itself
+      // is untouched, so running the module still refuses it.
+      case value, dict.get(declarations, label) {
+        #(ir.Vacant, _), Ok(declared) -> {
+          let sch_value = binding.gen(declared, level, bindings)
+          use #(bindings, ty_then, eff, then) <- bind(do_infer(
+            then,
+            [#(label, sch_value), ..env],
+            eff,
+            level,
+            bindings,
+            declarations,
+          ))
+          let meta = #(Ok(Nil), ty_then, t.Empty, env)
+          // The annotated child carries the declared type and an Ok verdict,
+          // as the Vacant case rebuilds its own node; the source-level value
+          // node is not reused here, its meta type is not the annotation.
+          let hole = #(ir.Vacant, #(Ok(Nil), declared, t.Empty, env))
+          Done(#(bindings, ty_then, eff, #(ir.Let(label, hole, then), meta)))
+        }
+        _, _ -> {
+          use #(bindings, ty_value, eff, value) <- bind(do_infer(
+            value,
+            env,
+            eff,
+            level,
+            bindings,
+            declarations,
+          ))
+          let level = level - 1
+          let sch_value =
+            binding.gen(close(ty_value, level, bindings), level, bindings)
 
-      use #(bindings, ty_then, eff, then) <- bind(do_infer(
-        then,
-        [#(label, sch_value), ..env],
-        eff,
-        level,
-        bindings,
-      ))
-      let meta = #(Ok(Nil), ty_then, t.Empty, env)
-      Done(#(bindings, ty_then, eff, #(ir.Let(label, value, then), meta)))
+          use #(bindings, ty_then, eff, then) <- bind(do_infer(
+            then,
+            [#(label, sch_value), ..env],
+            eff,
+            level,
+            bindings,
+            declarations,
+          ))
+          let meta = #(Ok(Nil), ty_then, t.Empty, env)
+          Done(#(bindings, ty_then, eff, #(ir.Let(label, value, then), meta)))
+        }
+      }
     }
     ir.Vacant -> {
       let #(type_, bindings) = binding.mono(level, bindings)
