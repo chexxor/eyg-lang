@@ -1,0 +1,40 @@
+// v2 loader — the "linker".
+//
+// The loader decides where implementations come from, verifies the
+// answers cover every question (a missing question is a load-time
+// failure, mirroring a linker's undefined-symbol error), and produces
+// a working module instance. The module never sees any of this.
+
+// Pure check: which questions have no answer in `provided`?
+let undefined = (questions, provided) -> {
+  !list_fold(questions, [], (q, missing) -> {
+    let known = !list_fold(provided, False({}), (name, found) -> {
+      match found {
+        True(_) -> { True({}) }
+        False(_) -> {
+          match !equal(name, q) {
+            True(_) -> { True({}) }
+            False(_) -> { False({}) }
+          }
+        }
+      }
+    })
+    match known {
+      True(_) -> { missing }
+      False(_) -> { [q, ..missing] }
+    }
+  })
+}
+
+// The linking step. Fail at load time on any unanswered question —
+// the same failure mode as an undefined symbol at link time.
+let link = (module, answers, provided) -> {
+  match !list_pop(undefined(module.questions, provided)) {
+    Error(_) -> { module.make(answers) }
+    Ok({head, tail}) -> {
+      perform Abort(!string_append("link error: undefined symbol: ", head))
+    }
+  }
+}
+
+{undefined, link}

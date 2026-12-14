@@ -1,0 +1,22 @@
+// The caller is the only place where dependencies are named.
+//
+// Contrast with the import model: greeter.eyg and shouter.eyg contain no
+// imports and know nothing about each other or about where their answers
+// come from. This file supplies every answer, once, and composition
+// (shout(greet(x))) is a call-site decision, not a module decision.
+let {greeter} = import "./greeter.eyg"
+let {shouter} = import "./shouter.eyg"
+
+let answers = {
+  greeting: "hello, ",
+  punctuate: (s) -> { !string_append(s, "!") },
+  upper: (s) -> { !string_uppercase(s) },
+}
+
+let greet = greeter(answers)
+let shout = shouter(answers)
+
+let greeting_line = greet("world")
+let shout_line = shout("a quiet day")
+let output = !string_append(!string_append(greeting_line, "\n"), shout_line)
+perform StandardOut(!string_append(output, "\n"))

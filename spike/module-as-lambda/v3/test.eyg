@@ -1,0 +1,49 @@
+// Tests for the v3 spike. Run with:
+//   eyg run spike/module-as-lambda/v3/test.eyg
+// Any failure aborts with a non-zero exit; success prints "ok".
+let {service} = import "./service.eyg"
+let {provided_names, undefined, link} = import "./loader.eyg"
+let {pair} = import "./pairs.eyg"
+
+let check_str = (expected, actual, label) -> {
+  match !string_starts_with(actual, expected) {
+    True(_) -> {
+      match !string_starts_with(expected, actual) {
+        True(_) -> { {} }
+        False(_) -> { perform Abort(!string_append("check failed: ", label)) }
+      }
+    }
+    False(_) -> { perform Abort(!string_append("check failed: ", label)) }
+  }
+}
+
+let check_list = (expected, actual, label) -> {
+  match !equal(expected, actual) {
+    True(_) -> { {} }
+    False(_) -> { perform Abort(!string_append("check failed: ", label)) }
+  }
+}
+
+// 1. The symbol table is DERIVED from the answers: names come out of
+// the pairs themselves, not from a caller-written list.
+let production = [
+  pair("http", (unit) -> { "Welcome, " }),
+  pair("clock", (unit) -> { 9000 }),
+]
+let _ = check_list(["http", "clock"], provided_names(production), "provided_names derives from the answers")
+
+// 2. Coverage check against the module's questions.
+let _ = check_list([], undefined(service.questions, production), "full coverage passes")
+let partial = [pair("http", (unit) -> { "Welcome, " })]
+let _ = check_list(["clock"], undefined(service.questions, partial), "missing question detected")
+
+// 3. Same module, two answer sets, different behavior.
+let prod_instance = link(service, production)
+let mock_instance = link(service, [
+  pair("http", (unit) -> { "MOCK " }),
+  pair("clock", (unit) -> { 0 }),
+])
+let _ = check_str("[t=9000] Welcome, ada", prod_instance.announce("ada"), "production answers")
+let _ = check_str("[t=0] MOCK ada", mock_instance.announce("ada"), "mock answers change behavior")
+
+perform StandardOut("ok\n")

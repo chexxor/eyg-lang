@@ -1,0 +1,29 @@
+// ─── DESIGN ARTIFACT — PROPOSED SYNTAX ───────────────────────────────
+// NOT RUNNABLE on the current eyg CLI (v0.1.0).
+// v6 focus: how the type checker verifies answers against extern
+// ascriptions. Runnable equivalents: ./checks_good.eyg (passes eyg
+// check), ./checks_bad_result.eyg and ./checks_bad_arity.eyg (rejected
+// by eyg check). Assessment: ./ASSESSMENT.md.
+
+extern http : (Unit) -> String
+// ASRIPTION CHECKING: with real extern syntax, the module body itself is
+//   the use site that fixes http's type — `string_append(http({}), ...)`
+//   forces `http : (Unit) -> String`. Any answer supplied at link time is
+//   checked against that type by the existing type checker; a wrong-shaped
+//   answer is a load-time type error. No probes needed (v5's probes were
+//   the stand-in; v6 shows the real check).
+extern clock : (Unit) -> Int
+//   Similarly fixed by `!int_to_string(clock({}))`.
+
+let fetch_greeting = (name) -> { !string_append(http({}), name) }
+//   USE SITE: string_append forces http({}) : String.
+let stamp = (message) -> { !string_append(!string_append(!string_append("[t=", !int_to_string(clock({}))), "] "), message) }
+//   USE SITE: int_to_string forces clock({}) : Integer.
+let announce = (name) -> { stamp(fetch_greeting(name)) }
+
+{fetch_greeting, stamp, announce}
+
+// DESUGAR (unchanged from v5): typed Vacant bindings + declaration
+//   table + make(answers). The v6 addition is the CHECKING story:
+//   link step = coverage check + type check of each answer against the
+//   type fixed by its use site (existing inference), then substitution.

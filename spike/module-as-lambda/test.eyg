@@ -1,0 +1,34 @@
+// Tests for the module-as-lambda spike. Run with:
+//   eyg run spike/module-as-lambda/test.eyg
+// Any failure aborts with a non-zero exit; success prints "ok".
+
+let {greeter} = import "./greeter.eyg"
+let {shouter} = import "./shouter.eyg"
+
+// String equality via mutual starts_with: if a starts with b and b starts
+// with a, their lengths match and they are equal.
+let check_str = (expected, actual, label) -> {
+  match !string_starts_with(actual, expected) {
+    True(_) -> {
+      match !string_starts_with(expected, actual) {
+        True(_) -> { {} }
+        False(_) -> { perform Abort(!string_append("check failed: ", label)) }
+      }
+    }
+    False(_) -> { perform Abort(!string_append("check failed: ", label)) }
+  }
+}
+
+let answers = {
+  greeting: "hello, ",
+  punctuate: (s) -> { !string_append(s, "!") },
+  upper: (s) -> { !string_uppercase(s) },
+}
+
+let first = check_str("hello, world!", greeter(answers)("world"), "greeter composes greeting + punctuate")
+let second = check_str("A QUIET DAY!", shouter(answers)("a quiet day"), "shouter composes upper + punctuate")
+// Note the doubled "!!": greeter punctuates, then shouter punctuates again.
+// Composition is visible exactly where it happens — at the call site.
+let third = check_str("HELLO, WORLD!!", shouter(answers)(greeter(answers)("world")), "composition at the call site")
+
+perform StandardOut("ok\n")

@@ -1,0 +1,12 @@
+// Identity encoding (v5): a module's identity covers its extern
+// declarations — names + ascriptions — not its answers. The current
+// stand-in for the CID: a canonical string over the declaration table.
+let extern_key = (externs) -> {
+  !list_fold(externs, "", (e, acc) -> {
+    !string_append(!string_append(acc, e.name), !string_append(" : ", e.type))
+  })
+}
+
+let identity_key = (externs) -> { extern_key(externs) }
+
+{identity_key}

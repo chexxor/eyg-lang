@@ -1,0 +1,13 @@
+// Module as a lambda — second module, overlapping questions.
+//
+// `upper` and `punctuate` are questions. The caller answers them once and
+// the same answers serve both modules; neither module knows about the
+// other, and neither imports anything. Composition happens entirely at
+// the call site.
+let shouter = (answers) -> {
+  let {upper, punctuate} = answers
+  let shout = (text) -> { punctuate(upper(text)) }
+  shout
+}
+
+{shouter}

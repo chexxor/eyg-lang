@@ -1,0 +1,19 @@
+// v6: well-shaped answers, checked by EYG's REAL type system.
+//   eyg check spike/module-as-lambda/v6/checks_good.eyg   -> exit 0
+//   eyg run  spike/module-as-lambda/v6/checks_good.eyg   -> prints ok
+//
+// The consumers below mirror the module body's use sites: each builtin
+// usage fixes the answer's expected type, exactly as the proposed extern
+// syntax would. No runtime probes — the type checker does the work.
+let use_http = (g) -> { !string_append(g({}), "x") }
+//   string_append forces g({}) : String, so g : (Unit) -> String.
+let use_clock = (g) -> { !int_to_string(g({})) }
+//   int_to_string forces g({}) : Integer, so g : (Unit) -> Integer.
+
+let production_http = (unit) -> { "Welcome, " }
+let production_clock = (unit) -> { 9000 }
+
+let _ = use_http(production_http)
+let _ = use_clock(production_clock)
+
+perform StandardOut("ok\n")

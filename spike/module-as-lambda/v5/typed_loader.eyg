@@ -1,0 +1,32 @@
+// v5 typed loader — the current-encoding stand-in for ascription
+// checking. A "check" is {name, probe}: the probe is applied to the
+// answer at LINK time. A wrong-shaped answer makes the probe fail
+// (calling a non-function, or feeding a wrong-typed result to a
+// builtin) — the load aborts before any module code runs.
+let {find_answer} = import "../v3/pairs.eyg"
+let {undefined} = import "../v3/loader.eyg"
+
+let check_shapes = (pairs, checks) -> {
+  let _ = !list_fold(checks, {}, (check, _) -> {
+    match find_answer(check.name, pairs) {
+      Ok({answer}) -> { check.probe(answer) }
+      Error(_) -> { {} }
+    }
+  })
+  {}
+}
+
+// Coverage first (undefined symbol), then shape (type error), then make.
+let link_typed = (module, pairs, checks) -> {
+  match !list_pop(undefined(module.questions, pairs)) {
+    Error(_) -> {
+      let _ = check_shapes(pairs, checks)
+      module.make(pairs)
+    }
+    Ok({head, tail}) -> {
+      perform Abort(!string_append("link error: undefined symbol: ", head))
+    }
+  }
+}
+
+{check_shapes, link_typed}

@@ -1,0 +1,31 @@
+// Cycle demo: two modules whose answers reference each other.
+//
+// The loader CANNOT link this cycle in one pass: evens needs an `odd`
+// answer that only exists once odds is linked, and odds needs `even`
+// only once evens is linked. The fixed point over the answers bundle
+// comes from !fix — each answer is a lazy closure that re-enters the
+// bundle through `self`.
+//
+// Run: eyg run spike/module-as-lambda/v3/cycle.eyg
+let {evens} = import "./evens.eyg"
+let {odds} = import "./odds.eyg"
+let {pair} = import "./pairs.eyg"
+
+let linked = !fix((self, unit) -> {
+  let evens_instance = evens.make([pair("odd", (n) -> { self({}).odds.is_odd(n) })])
+  let odds_instance = odds.make([pair("even", (n) -> { self({}).evens.is_even(n) })])
+  {evens: evens_instance, odds: odds_instance}
+})
+
+let bundle = linked({})
+let bool_str = (b) -> {
+  match b {
+    True(_) -> { "yes" }
+    False(_) -> { "no" }
+  }
+}
+let l1 = !string_append("is_even(4): ", bool_str(bundle.evens.is_even(4)))
+let l2 = !string_append("is_odd(3): ", bool_str(bundle.odds.is_odd(3)))
+let l3 = !string_append("is_even(7): ", bool_str(bundle.evens.is_even(7)))
+let output = !string_append(l1, !string_append("\n", !string_append(l2, !string_append("\n", l3))))
+perform StandardOut(!string_append(output, "\n"))

@@ -1,0 +1,41 @@
+// ─── DESIGN ARTIFACT — PROPOSED SYNTAX ───────────────────────────────
+// NOT RUNNABLE on the current eyg CLI (v0.1.0).
+// Terminology per SURVEY.md §1: `extern` (C precedent: declare without
+// define, linker supplies) replaces the spike's old "question" term.
+// The IR mechanism remains a (typed) Vacant/hole binding — existing IR
+// nodes only. See ../PROPOSAL.md.
+
+extern http : (Unit) -> String
+// DESUGAR: typed Vacant binding — `let http = ?` with `?` the existing
+//   Vacant IR node (packages/loam/src/loam/ir.gleam). The ascription
+//   `(Unit) -> String` is recorded in the module's declaration table
+//   for the loader to check against (Change A + ascriptions).
+extern clock : (Unit) -> Int
+// DESUGAR: as above.
+
+let fetch_greeting = (name) -> { !string_append(http({}), name) }
+//   USES: `http` — declared extern, ascribed (Unit) -> String.
+let stamp = (message) -> { !string_append(!string_append(!string_append("[t=", !int_to_string(clock({}))), "] "), message) }
+//   USES: `clock` — declared extern, ascribed (Unit) -> Int.
+let announce = (name) -> { stamp(fetch_greeting(name)) }
+//   USES: both externs, across the module.
+
+{fetch_greeting, stamp, announce}
+
+// ─── WHOLE-FILE DESUGAR (existing constructs, no new IR nodes) ───────
+// let service = {
+//   externs: [                                   // declaration table:
+//     {name: "http", type: "(Unit) -> String"}, //   names + ascriptions,
+//     {name: "clock", type: "(Unit) -> Int"},   //   machine-readable
+//   ],
+//   make: (answers) -> {                        // linking step:
+//     let {http, clock} = answers               //   record destructure
+//     let fetch_greeting = (name) -> { !string_append(http({}), name) }
+//     let stamp = (message) -> { ... }
+//     let announce = (name) -> { stamp(fetch_greeting(name)) }
+//     {fetch_greeting, stamp, announce}
+//   },
+// }
+// This is the v3 encoding plus a typed declaration table; the `extern`
+// lines replace the hand-written names list, and the ascriptions give
+// the loader something to type-check answers against (v5 addition).

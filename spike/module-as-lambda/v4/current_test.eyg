@@ -1,0 +1,49 @@
+// Runnable tests for the v4 runnable equivalents. Run with:
+//   eyg run spike/module-as-lambda/v4/current_test.eyg
+// Success prints "ok"; any failure aborts with a non-zero exit.
+let {service} = import "../v3/service.eyg"
+let {link, provided_names, undefined} = import "../v3/loader.eyg"
+let {pair} = import "../v3/pairs.eyg"
+
+let check_str = (expected, actual, label) -> {
+  match !string_starts_with(actual, expected) {
+    True(_) -> {
+      match !string_starts_with(expected, actual) {
+        True(_) -> { {} }
+        False(_) -> { perform Abort(!string_append("check failed: ", label)) }
+      }
+    }
+    False(_) -> { perform Abort(!string_append("check failed: ", label)) }
+  }
+}
+
+let check_list = (expected, actual, label) -> {
+  match !equal(expected, actual) {
+    True(_) -> { {} }
+    False(_) -> { perform Abort(!string_append("check failed: ", label)) }
+  }
+}
+
+// The question table the proposed `question` declarations would derive.
+let _ = check_list(["http", "clock"], service.questions, "question table")
+let _ = check_list(["http", "clock"], provided_names([
+  pair("http", (unit) -> { "x" }),
+  pair("clock", (unit) -> { 0 }),
+]), "symbol table derived from answers")
+let _ = check_list(["clock"], undefined(service.questions, [
+  pair("http", (unit) -> { "x" }),
+]), "missing question detected")
+
+// Two answer sets, one module, different behavior.
+let production = link(service, [
+  pair("http", (unit) -> { "Welcome, " }),
+  pair("clock", (unit) -> { 9000 }),
+])
+let mock = link(service, [
+  pair("http", (unit) -> { "MOCK " }),
+  pair("clock", (unit) -> { 0 }),
+])
+let _ = check_str("[t=9000] Welcome, ada", production.announce("ada"), "production answers")
+let _ = check_str("[t=0] MOCK ada", mock.announce("ada"), "mock answers change behavior")
+
+perform StandardOut("ok\n")

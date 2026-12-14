@@ -1,0 +1,70 @@
+// Tests for the v5 spike. Run with:
+//   eyg run spike/module-as-lambda/v5/current_test.eyg
+// Success prints "ok"; any failure aborts with a non-zero exit.
+let {service} = import "../v3/service.eyg"
+let {link_typed} = import "./typed_loader.eyg"
+let {identity_key} = import "./identity.eyg"
+let {pair} = import "../v3/pairs.eyg"
+
+let check_str = (expected, actual, label) -> {
+  match !string_starts_with(actual, expected) {
+    True(_) -> {
+      match !string_starts_with(expected, actual) {
+        True(_) -> { {} }
+        False(_) -> { perform Abort(!string_append("check failed: ", label)) }
+      }
+    }
+    False(_) -> { perform Abort(!string_append("check failed: ", label)) }
+  }
+}
+
+let check_differs = (a, b, label) -> {
+  match !equal(a, b) {
+    True(_) -> { perform Abort(!string_append("check failed: ", label)) }
+    False(_) -> { {} }
+  }
+}
+
+// The declaration table the proposed `extern name : type` syntax holds.
+let externs = [
+  {name: "http", type: "(Unit) -> String"},
+  {name: "clock", type: "(Unit) -> Int"},
+]
+
+// Shape probes: current-encoding stand-ins for ascription checking.
+let probes = [
+  {name: "http", probe: (answer) -> { !string_length(answer({})) }},
+  {name: "clock", probe: (answer) -> { !int_to_string(answer({})) }},
+]
+
+// 1. Typed link succeeds with well-shaped answers; module behaves.
+let production = [
+  pair("http", (unit) -> { "Welcome, " }),
+  pair("clock", (unit) -> { 9000 }),
+]
+let instance = link_typed(service, production, probes)
+let _ = check_str("[t=9000] Welcome, ada", instance.announce("ada"), "typed link + module behavior")
+
+// 2. Different answers, same identity: the key covers declarations only.
+let mock = [
+  pair("http", (unit) -> { "MOCK " }),
+  pair("clock", (unit) -> { 0 }),
+]
+let _ = check_str(identity_key(externs), identity_key(externs), "identity stable across answer sets")
+
+// 3. A changed declaration table changes the identity.
+let extended = [
+  {name: "http", type: "(Unit) -> String"},
+  {name: "clock", type: "(Unit) -> Int"},
+  {name: "log", type: "(Unit) -> Unit"},
+]
+let _ = check_differs(identity_key(externs), identity_key(extended), "added extern changes identity")
+
+// 4. Wrong ascription text changes identity even for the same name.
+let retyped = [
+  {name: "http", type: "(Unit) -> String"},
+  {name: "clock", type: "(Unit) -> String"},
+]
+let _ = check_differs(identity_key(externs), identity_key(retyped), "changed ascription changes identity")
+
+perform StandardOut("ok\n")

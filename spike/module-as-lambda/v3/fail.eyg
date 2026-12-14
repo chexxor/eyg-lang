@@ -1,0 +1,16 @@
+// v3 failing-load case: the answers do not cover every question.
+//
+// `clock` is missing, so linking fails at load time with a linker-style
+// undefined-symbol error. Run:
+//   eyg run spike/module-as-lambda/v3/fail.eyg
+// Expected: non-zero exit, message "link error: undefined symbol: clock".
+let {service} = import "./service.eyg"
+let {link} = import "./loader.eyg"
+let {pair} = import "./pairs.eyg"
+
+let partial = [
+  pair("http", (unit) -> { "Welcome, " }),
+]
+
+let instance = link(service, partial)
+perform StandardOut(instance.announce("ada"))

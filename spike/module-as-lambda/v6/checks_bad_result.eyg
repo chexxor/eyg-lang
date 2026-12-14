@@ -1,0 +1,13 @@
+// v6: wrong-shaped answer — REJECTED by the type checker.
+//   eyg check spike/module-as-lambda/v6/checks_bad_result.eyg
+// Expected: exit 1, "type mismatch given: Integer expected: String".
+// The answer for `http` returns an Integer, but the use site
+// (string_append) fixes it as String — the real type system catches it,
+// no probe needed.
+let use_http = (g) -> { !string_append(g({}), "x") }
+
+let bad_http = (unit) -> { 5 }
+
+let _ = use_http(bad_http)
+
+perform StandardOut("never reached\n")
