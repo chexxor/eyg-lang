@@ -141,6 +141,8 @@ One line per guide, grouped as the website navigation groups them.
   resolve, and why modules are pure.
 - [workspace modules](/guides/workspace-modules) - reference unpublished
   modules by relative path while developing.
+- [Externs and link](/guides/externs-and-link) - how modules declare
+  dependencies with `extern`, and how a loader supplies answers at link time.
 - [json](/guides/json) - encode, decode and parse JSON with EYG.
 
 ### Effects
