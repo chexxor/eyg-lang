@@ -1,0 +1,70 @@
+// The extern declaration table of a module (Change A of the module-as-lambda
+// proposal, spike/module-as-lambda/PROPOSAL.md section 2) is IR data: the
+// parser records `extern <name> : <type>` declarations as a list of
+// {name, type} records in the compact DAG JSON that `eyg/ir/dag_json` emits.
+//
+// These tests pin that the table is readable EYG data: the @eyg AST tooling
+// decodes the parser's table into the flat AST representation, the decoded
+// AST renders back to the same table, and the decoded structure is exactly
+// the cons chain of record extensions the parser builds - no parser-private
+// format is involved.
+
+let aok = @aok
+let assert = aok.assert
+let ast = import "../ast.eyg"
+
+// The table for these declarations, in source order, exactly as
+// `parser.declaration_table` encodes them (gleam_parser pins this string in
+// test/eyg/parser/extern_test.gleam):
+//   extern http : (Unit) -> String
+//   extern clock : (Unit) -> Int
+let table = "{\"0\":\"a\",\"a\":{\"0\":\"a\",\"a\":{\"0\":\"ta\"},\"f\":{\"0\":\"a\",\"a\":{\"0\":\"a\",\"a\":{\"0\":\"a\",\"a\":{\"0\":\"u\"},\"f\":{\"0\":\"a\",\"a\":{\"0\":\"s\",\"v\":\"(Unit) -> Int\"},\"f\":{\"0\":\"e\",\"l\":\"type\"}}},\"f\":{\"0\":\"a\",\"a\":{\"0\":\"s\",\"v\":\"clock\"},\"f\":{\"0\":\"e\",\"l\":\"name\"}}},\"f\":{\"0\":\"c\"}}},\"f\":{\"0\":\"a\",\"a\":{\"0\":\"a\",\"a\":{\"0\":\"a\",\"a\":{\"0\":\"u\"},\"f\":{\"0\":\"a\",\"a\":{\"0\":\"s\",\"v\":\"(Unit) -> String\"},\"f\":{\"0\":\"e\",\"l\":\"type\"}}},\"f\":{\"0\":\"a\",\"a\":{\"0\":\"s\",\"v\":\"http\"},\"f\":{\"0\":\"e\",\"l\":\"name\"}}},\"f\":{\"0\":\"c\"}}}"
+
+// The flat AST of that table. The outer node is the cons chain of the list
+// (Apply/Cons pairs ending in Tail, http before clock); each record is a
+// chain of Apply/Extend over Empty carrying the name field first and the
+// type field second, matching `ir.record([#("name", ...), #("type", ...)])`.
+let expected = [
+  Apply({}),
+  Apply({}),
+  Cons({}),
+  Apply({}),
+  Apply({}),
+  Extend("name"),
+  String("http"),
+  Apply({}),
+  Apply({}),
+  Extend("type"),
+  String("(Unit) -> String"),
+  Empty({}),
+  Apply({}),
+  Apply({}),
+  Cons({}),
+  Apply({}),
+  Apply({}),
+  Extend("name"),
+  String("clock"),
+  Apply({}),
+  Apply({}),
+  Extend("type"),
+  String("(Unit) -> Int"),
+  Empty({}),
+  Tail({})
+]
+
+let test_declaration_table_decodes_to_readable_data = (_) -> {
+  let decoded = assert.ok(ast.source_json_to_ast(table))
+  let _ = assert.equal(decoded, expected)
+  {}
+}
+
+let test_declaration_table_round_trips_through_the_ast = (_) -> {
+  let decoded = assert.ok(ast.source_json_to_ast(table))
+  let _ = assert.equal_string(ast.ast_to_string(decoded), table)
+  {}
+}
+
+[
+  {name: "extern declaration table decodes to readable data", test: test_declaration_table_decodes_to_readable_data},
+  {name: "extern declaration table round-trips through the ast", test: test_declaration_table_round_trips_through_the_ast}
+]
