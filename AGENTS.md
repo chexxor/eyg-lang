@@ -241,7 +241,7 @@ Every piece carries its own loop, and the loop's cost is written down next to it
 | the world model gate | the two rows above | 0.04-0.09 s wall for lint plus map check |
 | the EYG suite | `eyg script entry.eyg` | **a loop, and it runs**: 100 tests, 0 failed, 5.9 s wall (`@measured 2026-11-17`); `eyg` v0.1.0 resolves to `~/.local/bin/eyg`, so the host has the CLI even without the gleam/OTP toolchain |
 | one EYG package | its `entry.eyg` exports a `tests` field collected by the repository `entry.eyg` | `bin/agent/gate.sh <pkg>` runs the root suite when the diff touches `eyg_packages/`: same 5-6 s |
-| a Gleam package | `cd packages/<pkg> && gleam format --check src test && gleam build --warnings-as-errors && gleam test` (`CONTRIBUTING.md`) | **blocked on this host**: `gleam` is installed but `escript`/`erl` are not, so `gleam build` in `packages/gleam_ir` stops at "Program not found: escript" (@measured 2026-11-15); the javascript-target packages need `bun`, which is present |
+| a Gleam package | `cd packages/<pkg> && gleam format --check src test && gleam build --warnings-as-errors && gleam test` (`CONTRIBUTING.md`) | runs on this host: `escript`, `erl` and `bun` are present (@measured 2026-12-14; `bin/agent/gate.sh` PASS on gleam_ir, gleam_analysis, loam and gleam_cli) - the earlier "escript not found" blocker (@measured 2026-11-15) is gone |
 | the language contract | `spec/ir_suite.json` is the evaluation-rule suite every implementation must pass | reading; running it needs an implementation built against it |
 | a one-line change to EYG source | no offline loop exists yet | the loop must be earned (`S077`): a tool joins the repo only with a test, a mutation proof and a measured cost |
 
