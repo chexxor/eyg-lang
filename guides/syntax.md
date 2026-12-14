@@ -435,6 +435,8 @@ handle Log
 ```
 
 `handle` is used to install custom effect handlers in advanced embedding scenarios.
+The evaluation semantics of effects - raising order, resumption, handler scope -
+are documented in the [IR semantics reference](/guides/ir-semantics-reference).
 
 ---
 

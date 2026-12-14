@@ -10,7 +10,7 @@ order: 610
 This page is a how-to: it guides you through building a new implementation -
 an interpreter, a compiler, a runtime with its own effects, or an editor that
 works structurally - against EYG's stable interface. It assumes the
-[IR semantics reference](/guides/ir-semantics) is open next to you; this page
+[IR semantics reference](/guides/ir-semantics-reference) is open next to you; this page
 does not repeat the evaluation rules.
 
 EYG's premise is that the IR is the interface: EYG has no official syntax, and
@@ -48,18 +48,18 @@ the contract, and a partial pass is not a conformance claim.
 
 1. **Get the IR.** Either build the JSON directly (the node taxonomy and the
    dag-json encoding rules are in the
-   [semantics reference](/guides/ir-semantics#the-ir-is-the-interface)), or
+   [semantics reference](/guides/ir-semantics-reference)), or
    parse surface text with `packages/gleam_parser` - the curly-brace syntax is
    a convenience over the IR, nothing more. References in the IR are CIDs;
    fetch them from the hub (`packages/gleam_hub`) or from the local store.
 2. **Evaluate.** Implement the rules in the
-   [semantics reference](/guides/ir-semantics#evaluation-rules), then the
+   [semantics reference](/guides/ir-semantics-reference), then the
    effect algebra - raising order, resumption, early return, handler scope -
    against `effects_suite.json`. Builtins must match `builtins_suite.json`
    exactly, including failure reasons.
 3. **Declare your runtime's effects.** A runtime declares the effects it
    implements; that set is runtime-variable by design (the guarantees table in
-   the [semantics reference](/guides/ir-semantics#guarantees)). Common effect
+   the [semantics reference](/guides/ir-semantics-reference)). Common effect
    definitions (types, decoders, encoders) live in `packages/touch_grass`; a
    complete computer implementation to copy from is
    `packages/loam/src/loam/platform/computer.gleam`. If your runtime hosts
@@ -84,8 +84,8 @@ the contract, and a partial pass is not a conformance claim.
 If you do not need a new runtime but want EYG inside a host program, you are
 embedding, and there are two guides for the two common hosts:
 
-- [Embedding EYG in Gleam programs](/guides/embedding-in-gleam-programs)
-- [Embedding EYG in Erlang programs](/guides/embedding-in-erlang-programs)
+- [Embedding EYG in Gleam programs](/guides/embedding-eyg-in-gleam-programs)
+- [Embedding EYG in Erlang programs](/guides/embedding-eyg-in-erlang-programs)
 
 ## What conformance does not cover
 
