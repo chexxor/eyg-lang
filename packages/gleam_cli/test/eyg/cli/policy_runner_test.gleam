@@ -1,9 +1,10 @@
 import birdie
 import eyg/cli/helpers
 import eyg/cli/policy_runner
+import eyg/cli/report
 import loam/sandbox
 import loam/sandbox/fs
-import loam/source
+import touch_grass/source
 
 // The gate under test is the one an overlay session binds (see `overlay.gleam`
 // `gated`), installed on the one-shot `--policy` runner. Each test runs inside
@@ -161,6 +162,7 @@ pub fn a_broken_policy_module_is_visible_for_eval_test() {
       source.Code("int_add(1, 2)"),
       source.Code("let _ = perform Abort(\"policy module failed\")\n{}"),
       helpers.config,
+      report.Text,
     )
   let assert #(sandbox.Returned(status), _) =
     sandbox.run(effect, sandbox.sandbox())

@@ -182,7 +182,7 @@ pub fn search_the_tree(
   input: search.Input,
 ) -> system.Effect(Result(List(String), String)) {
   let search.Input(path:, pattern:, limit:) = input
-  use path <- system.then(source.resolve_filepath(origin, path))
+  use path <- system.then(source_io.resolve_filepath(origin, path))
   use path <- system.try(path)
   use found <- system.then(search_directories(
     origin,

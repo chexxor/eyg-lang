@@ -15,8 +15,12 @@ import eyg/cli/eval as pure_eval
 import eyg/cli/internal/arguments as cli_arguments
 import eyg/cli/internal/config
 import eyg/cli/overlay as gate
+import eyg/cli/report
 import eyg/hub/cache
+import eyg/interpreter/block
 import eyg/interpreter/cast
+import eyg/interpreter/evaluation
+import eyg/interpreter/expression
 import eyg/interpreter/simple_debug
 import eyg/interpreter/state
 import eyg/interpreter/value
@@ -24,11 +28,12 @@ import eyg/ir/tree as ir
 import gleam/option.{type Option, None, Some}
 import loam/execute
 import loam/platform/computer
-import loam/source
+import loam/source as source_io
 import loam/system
-import overlay/policy
 import touch_grass/harness/computer as harness_computer
 import touch_grass/interface
+import touch_grass/policy
+import touch_grass/source
 
 /// The effect set a gated run can reach, bound to the policy field for each.
 /// An effect with no rule never reaches the program, and an effect ruled
@@ -53,7 +58,7 @@ pub fn load(
 ) {
   let empty = execute.State(config.client.origin, cache.empty())
   use input <- system.try(source.normalize_input(cwd, input))
-  use code <- system.then(source.read_input(input))
+  use code <- system.then(source_io.read_input(input))
   use code <- system.try(code)
   use module <- system.try(source.parse_input(code, input))
   use #(result, st) <- system.then(execute.block(module, [], empty))
@@ -89,15 +94,22 @@ pub fn evaluate(
   }
 }
 
-/// Hand the parsed program to the gate loop and render a failure against the
-/// working directory the run started in.
+/// Hand the parsed program to the policy gate and render a failure against the
+/// working directory the run started in. The gate is the same pipeline an
+/// overlay session runs: await the block, apply the policy at every effect,
+/// loop the rest to a result.
 fn run_gated(
   program: ir.Node(source.Location),
   policy: policy.Policy(harness_computer.Effect, source.Location),
   execution: execute.State,
   cwd: String,
 ) -> system.Effect(Result(Option(state.Value(source.Location)), String)) {
-  use #(result, _, _) <- system.map(gate.gated(program, policy, execution))
+  let work =
+    block.execute(program, [])
+    |> evaluation.await
+    |> policy.apply_policy(policy, cwd)
+    |> execute.loop(execution, expression.resume)
+  use #(result, _) <- system.map(work)
   case result {
     Ok(#(value, _)) -> Ok(value)
     Error(#(reason, location, _env, stack)) ->
@@ -118,7 +130,7 @@ pub fn run(
   use cwd <- system.then(system.cwd())
   use cwd <- system.try(cwd)
   use input <- system.try(source.normalize_input(cwd, input))
-  use code <- system.then(source.read_input(input))
+  use code <- system.then(source_io.read_input(input))
   use code <- system.try(code)
   use program <- system.try(source.parse_input(code, input))
   use result <- system.then(evaluate(program, policy_input, cwd, config))
@@ -146,7 +158,7 @@ pub fn script(
   use cwd <- system.then(system.cwd())
   use cwd <- system.try(cwd)
   use input <- system.try(source.normalize_input(cwd, input))
-  use code <- system.then(source.read_input(input))
+  use code <- system.then(source_io.read_input(input))
   use code <- system.try(code)
   use program <- system.try(source.parse_input(code, input))
   let program = cli_arguments.wrap_call(program, arguments, program.1)
@@ -171,12 +183,13 @@ pub fn eval(
   input: source.Input,
   policy_input: source.Input,
   config: config.Config,
+  format: report.Format,
 ) -> system.Effect(Result(Int, String)) {
   use cwd <- system.then(system.cwd())
   use cwd <- system.try(cwd)
   use loaded <- system.then(load(policy_input, cwd, config))
   case loaded {
-    Ok(_) -> pure_eval.execute(input, config)
+    Ok(_) -> pure_eval.execute(input, config, format)
     Error(reason) -> system.Done(Error(reason))
   }
 }
