@@ -33,6 +33,7 @@ import eyg/parser/cst.{type Cst}
 import eyg/parser/diagnostic as eyg_diagnostic
 import eyg/parser/location
 import eyg/parser/selection
+import eyg/parser/transform
 import gleam/bit_array
 import gleam/dict.{type Dict}
 import gleam/dynamic.{type Dynamic}
@@ -198,6 +199,14 @@ fn dispatch(state: State, message: Message) -> #(State, List(String), Bool) {
       structural_request(state, message, select_child_compute)
     "eyg/expandSelection" ->
       structural_request(state, message, expand_selection_compute)
+    // Weave W2.2: the transformation surface - the trunk command vocabulary
+    // subset (commands.md: wrap, abstract; split is a recorded gap) served
+    // over the CST. The response carries the transformed document text; the
+    // host applies it as a didChange. A refusal (-32602) names the reason;
+    // nothing malformed is ever returned - transform.gleam validates every
+    // result against the M0 contract before it leaves the module.
+    "eyg/wrap" -> transform_request(state, message, wrap_compute)
+    "eyg/abstract" -> transform_request(state, message, abstract_compute)
     _ -> #(
       state,
       [
@@ -422,6 +431,133 @@ fn expand_selection_compute(
   }
 }
 
+/// The shared shape of the two transformation requests (weave W2.2): open
+/// document -> parse the CST -> hand text and parsed tree to the compute.
+/// Same error discipline as the structural requests: -32602 for params the
+/// request cannot use or a transformation the module refuses, -32603 when
+/// the document does not parse - a transformation needs a CST like selection
+/// does.
+fn transform_request(
+  state: State,
+  message: Message,
+  compute: fn(String, Cst, Dynamic) -> Result(Json, String),
+) -> #(State, List(String), Bool) {
+  case message.params {
+    None -> #(
+      state,
+      [error_message(message.id, -32_602, "the request takes params")],
+      False,
+    )
+    Some(params) ->
+      case uri_of(params) {
+        None -> #(
+          state,
+          [
+            error_message(
+              message.id,
+              -32_602,
+              "params carry no textDocument.uri",
+            ),
+          ],
+          False,
+        )
+        Some(uri) ->
+          case dict.get(state.documents, uri) {
+            Error(Nil) -> #(
+              state,
+              [
+                error_message(
+                  message.id,
+                  -32_602,
+                  "document is not open: " <> uri,
+                ),
+              ],
+              False,
+            )
+            Ok(text) ->
+              case cst.parse(text) {
+                Error(_) -> #(
+                  state,
+                  [
+                    error_message(
+                      message.id,
+                      -32_603,
+                      "document does not parse; transformations need a CST",
+                    ),
+                  ],
+                  False,
+                )
+                Ok(parsed) ->
+                  case compute(text, parsed, params) {
+                    Error(reason) -> #(
+                      state,
+                      [error_message(message.id, -32_602, reason)],
+                      False,
+                    )
+                    Ok(result) -> #(
+                      state,
+                      [response_message(message.id, result)],
+                      False,
+                    )
+                  }
+              }
+          }
+      }
+  }
+}
+
+/// Wrap the selected node: `path`, `kind` ("lambda", "list", "record") and
+/// `label` (the parameter or field name; unused for "list"). The response
+/// carries the whole transformed document.
+fn wrap_compute(
+  text: String,
+  _parsed: Cst,
+  params: Dynamic,
+) -> Result(Json, String) {
+  case
+    int_list_field(params, "path"),
+    string_field(params, "kind"),
+    string_field(params, "label")
+  {
+    Ok(path), Ok(kind), Ok(label) ->
+      case decode_wrap_kind(kind) {
+        None -> Error("wrap kind must be \"lambda\", \"list\" or \"record\"")
+        Some(wrap_kind) ->
+          case transform.wrap(text, path, wrap_kind, label) {
+            Ok(result) -> Ok(json.object([#("text", json.string(result))]))
+            Error(reason) -> Error(reason)
+          }
+      }
+    _, _, _ -> Error("wrap takes a path, a kind and a label")
+  }
+}
+
+/// Extract let (commands.md `abstract`): bind the selected node to `name`.
+/// The response carries the whole transformed document.
+fn abstract_compute(
+  text: String,
+  _parsed: Cst,
+  params: Dynamic,
+) -> Result(Json, String) {
+  case int_list_field(params, "path"), string_field(params, "name") {
+    Ok(path), Ok(name) ->
+      case transform.abstract(text, path, name) {
+        Ok(result) -> Ok(json.object([#("text", json.string(result))]))
+        Error(reason) -> Error(reason)
+      }
+    _, _ -> Error("abstract takes a path and a name")
+  }
+}
+
+fn decode_wrap_kind(kind: String) -> Option(transform.WrapKind) {
+  case kind {
+    "lambda" -> Some(transform.WrapLambda)
+    "list" -> Some(transform.WrapList)
+    "record" -> Some(transform.WrapRecord)
+    _ -> None
+  }
+}
+
 /// The shape every structural request returns: the path - which the adapter
 /// holds for the next request - and the byte span the adapter maps onto its
 /// text range. Spans are UTF-8 byte offsets into the document; on the ASCII
@@ -443,6 +579,13 @@ fn int_field(
   key: String,
 ) -> Result(Int, List(decode.DecodeError)) {
   decode.run(params, decode.at([key], decode.int))
+}
+
+fn string_field(
+  params: Dynamic,
+  key: String,
+) -> Result(String, List(decode.DecodeError)) {
+  decode.run(params, decode.at([key], decode.string))
 }
 
 fn int_list_field(

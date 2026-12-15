@@ -7,6 +7,7 @@
 import eyg/cli/lsp
 import eyg/parser/cst
 import eyg/parser/selection
+import eyg/parser/transform as eyg_transform
 import gleam/dynamic/decode
 import gleam/int
 import gleam/io
@@ -583,6 +584,116 @@ fn wire_request(
   #(state2, result_unwrap_or(list.first(responses), ""))
 }
 
+// Weave W2.2: the transformation requests. Each response is cross-checked
+// against the pure transform module - the wire and the module cannot
+// disagree without a test failing - and a refusal names the reason.
+
+pub fn wrap_request_transforms_the_document_test() {
+  let uri = "file:///tmp/w22_wrap.eyg"
+  let #(state, _, _) =
+    lsp.handle(lsp.initial(), did_open_escaped(uri, clean_program))
+  // The landing at offset 8 is the selection the adapter would hold.
+  let assert Ok(parsed) = cst.parse(clean_program)
+  let assert Some(path) = selection.select_at(parsed, 8)
+  let #(_, response) =
+    wire_request(
+      state,
+      uri,
+      110,
+      "eyg/wrap",
+      "\"path\":" <> path_json(path) <> ",\"kind\":\"lambda\",\"label\":\"p\"",
+    )
+  let text = result_unwrap_or(response_text(response), "")
+  // The wire and the module agree.
+  let assert Ok(expected) =
+    eyg_transform.wrap(clean_program, path, eyg_transform.WrapLambda, "p")
+  assert text == expected
+  // And the result is the expected document, round-tripping.
+  assert text == "let x = (p) -> { 5 }\nx"
+  let assert Ok(reparsed) = cst.parse(text)
+  assert cst.render(reparsed) == text
+}
+
+pub fn abstract_request_binds_the_selection_test() {
+  let uri = "file:///tmp/w22_abstract.eyg"
+  let #(state, _, _) =
+    lsp.handle(lsp.initial(), did_open_escaped(uri, clean_program))
+  let assert Ok(parsed) = cst.parse(clean_program)
+  let assert Some(path) = selection.select_at(parsed, 8)
+  let #(_, response) =
+    wire_request(
+      state,
+      uri,
+      111,
+      "eyg/abstract",
+      "\"path\":" <> path_json(path) <> ",\"name\":\"sum\"",
+    )
+  let text = result_unwrap_or(response_text(response), "")
+  let assert Ok(expected) = eyg_transform.abstract(clean_program, path, "sum")
+  assert text == expected
+  assert text == "let sum = 5\nlet x = sum\nx"
+  let assert Ok(reparsed) = cst.parse(text)
+  assert cst.render(reparsed) == text
+}
+
+pub fn transform_requests_refuse_and_say_why_test() {
+  let uri = "file:///tmp/w22_refuse.eyg"
+  let #(state, _, _) =
+    lsp.handle(lsp.initial(), did_open_escaped(uri, clean_program))
+  let assert Ok(parsed) = cst.parse(clean_program)
+  let assert Some(path) = selection.select_at(parsed, 8)
+  // A path that does not exist.
+  let #(state, response) =
+    wire_request(
+      state,
+      uri,
+      112,
+      "eyg/wrap",
+      "\"path\":[99],\"kind\":\"lambda\",\"label\":\"p\"",
+    )
+  assert string.contains(response, "\"code\":-32602")
+  assert string.contains(response, "the path does not exist in the document")
+    == True
+  // An unknown wrap kind (the path is real, so the refusal is the kind).
+  let #(state, response) =
+    wire_request(
+      state,
+      uri,
+      113,
+      "eyg/wrap",
+      "\"path\":" <> path_json(path) <> ",\"kind\":\"tuple\",\"label\":\"p\"",
+    )
+  assert string.contains(response, "\"code\":-32602")
+  assert string.contains(response, "wrap kind must be") == True
+  // A reserved name (navigation-spec.md finding F4).
+  let #(state, response) =
+    wire_request(
+      state,
+      uri,
+      114,
+      "eyg/abstract",
+      "\"path\":" <> path_json(path) <> ",\"name\":\"handle\"",
+    )
+  assert string.contains(response, "\"code\":-32602")
+  assert string.contains(response, "is reserved") == True
+  // An unparseable document: no CST, no transformation (-32603).
+  let #(state, _, _) = lsp.handle(state, did_open_escaped(uri, broken_program))
+  let #(state, response) =
+    wire_request(
+      state,
+      uri,
+      115,
+      "eyg/wrap",
+      "\"path\":" <> path_json(path) <> ",\"kind\":\"lambda\",\"label\":\"p\"",
+    )
+  let _ = state
+  assert string.contains(response, "\"code\":-32603")
+}
+
+fn response_text(response: String) -> Result(String, json.DecodeError) {
+  json.parse(response, decode.at(["result", "text"], decode.string))
+}
+
 fn response_path(response: String) -> Result(List(Int), json.DecodeError) {
   json.parse(response, decode.at(["result", "path"], decode.list(decode.int)))
 }
@@ -673,7 +784,7 @@ fn span_json(start: Int, end: Int) -> String {
   "[" <> int.to_string(start) <> "," <> int.to_string(end) <> "]"
 }
 
-fn result_unwrap_or(value: Result(String, Nil), fallback: String) -> String {
+fn result_unwrap_or(value: Result(a, b), fallback: a) -> a {
   case value {
     Ok(inner) -> inner
     Error(_) -> fallback
