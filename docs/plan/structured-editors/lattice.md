@@ -171,6 +171,46 @@ fires) before building it.
   selection (same IR path) and undo (buffer unchanged by the switch); demo
   one program shown in all 3 notations on the corpus.
 
+## Canonical-inverse rule for extend chains (recorded 2026-12-15, before L2.2 starts)
+
+The plan's L2.2 precondition: "the canonical-inverse rule for `extend` chains
+(which record literal gets printed?) is written down as a decision with
+rationale before L2.2 starts." The rule, grounded in the tree
+(`packages/morph/src/morph/editable.gleam`, verified 2026-12-15):
+
+**A record displayed as `{f0: v0, f1: v1, ..., fn: vn}` - rows in
+`Record.fields` order - corresponds to exactly ONE IR chain: the shape
+`to_annotated` builds (`editable.gleam` Record case, a `fold_right` over the
+fields): the FIRST field outermost, each layer
+`Apply(Apply(Extend(fk), vk), acc)`, the innermost layer applied to the base
+(`ir.Empty` when `rest = None`, `ir.Overwrite(base)` when `rest = Some`).**
+`gather_extends` is the exact inverse on the IR side: it peels outside-in
+(first layer = `Extend(f0)`), prepends, and reverses - so `Record.fields`
+comes back in source order. The two functions are a verified pair (the
+stability test pins `from (to from t) == from t` over the corpus).
+
+Rationale:
+1. `to_annotated` is the trunk's canonical builder. Pinning the display to
+   its output shape keeps the display invertible to exactly the IR morph
+   produces for the same `Record` - a display round trip can never silently
+   restructure the document.
+2. The display's row order is `Record.fields` order = source order on parsed
+   programs - NEVER the chain's peel order (which is reversed).
+3. Duplicate field names: both layers are kept, no de-duplication (de-duping
+   would be a semantic change, not a notation one).
+4. `rest = Some` (spread/overwrite base): a recorded boundary. The M1 sugar
+   layer falls back on spread bases (sugar.gleam's recorded boundary); the
+   notation renderers must do the same. The rule covers `rest = None` in
+   full and names the `Some` case as a fallback boundary.
+
+Consequences for L2.2: the text and table notations render rows in
+`Record.fields` order; a future structural edit that rebuilds a record from
+displayed rows must emit exactly this chain - or go through `to_annotated`,
+which emits it by construction. The same fold_right shape (first element
+outermost, display order = items order) applies to Cons (list) and Case
+(match) chains; the rule is recorded for extend chains as the plan asks, and
+the list/case renderers follow the same principle.
+
 ## Pitfalls checklist (source §lattice) — honoured, checked at close
 
 - [ ] Don't rebuild MPS: ~15 editors, not 300 — scope ruthlessly (L1.1).
