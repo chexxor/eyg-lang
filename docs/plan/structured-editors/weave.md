@@ -185,11 +185,31 @@ hold at 100%, weave stops and reports (the named kill gate in the goal).
 - **W2.1** selection property tests over the corpus: expand/shrink
   (`eyg/expandSelection`, `eyg/selectParent`, `eyg/selectChild`) satisfy
   up-then-down = identity and have no dead ends (reuses the trunk navigation
-  invariants; M1 W1.4 builds the algebra, W2.1 proves it on all 30 programs).
+  invariants; M1 W1.4 builds the algebra, W2.1 proves it on all 32 programs
+  — the corpus grew 2026-12-15, D7; the W1.4 suite re-ran 32/32, recorded in
+  the Review below). **Design refinement, recorded at W2.1 start:** the
+  algebra-level corpus property (anchored round trip + no dead ends, P1-P4
+  of `corpus_selection_test.gleam`) is the corpus-wide proof; W2.1 adds the
+  command-level proof — the full up-then-down cycle through the four `eyg/`
+  requests (selectNode → iterated selectParent to the root, no dead end →
+  iterated selectChild back at the anchor → the same landing) over hermetic
+  programs mirroring the corpus constructs, including the shared-anchor
+  shape of `13_shared_list`. Hermetic mirrors follow the trunk convention
+  (navigation-spec.md §4: "hermetic string constants mirroring the benchmark
+  corpus"); the corpus-wide proof stays at the algebra layer, where the
+  snapshot lives.
 - **W2.2** transformation surface: a subset of the trunk command vocabulary
   (`wrap`, `split`, `abstract` from `commands.md`) served as LSP custom
   requests over the CST; every transformation renders back to text losslessly
-  (the M0 round-trip property applies to each).
+  (the M0 round-trip property applies to each). **Design refinement, recorded
+  at W2.2 start:** the subset is `wrap` (lambda/list/record kinds) and
+  `abstract` (extract let); `split` is recorded as a gap per `commands.md`
+  ("no morph equivalent — nearest are extend+delete") and is not served;
+  an editor that needs it composes the two or morph gains a real
+  implementation. Transformations are pure text-over-CST-span operations in
+  a new `eyg/parser/transform.gleam`; a transformation that would produce
+  malformed text is refused (principle 5: say exactly why), and each result
+  must satisfy `render(parse(result)) == result` — a test, not an assertion.
 - **W2.3** demonstration: selection + at least two transformations on a corpus
   file through the VS Code adapter and the headless host; evidence = commands
   plus observed output (PLAN.md D6).

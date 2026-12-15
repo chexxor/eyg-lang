@@ -7,7 +7,10 @@
 import eyg/cli/lsp
 import eyg/parser/cst
 import eyg/parser/selection
+import gleam/dynamic/decode
 import gleam/int
+import gleam/io
+import gleam/json
 import gleam/list
 import gleam/option.{Some}
 import gleam/string
@@ -22,6 +25,16 @@ const hint_program = "let x = 5\nlet y = !int_add(x, 3)\ny"
 
 const imported_program =
   "let {list} = import \"../../../eyg_packages/standard/index.eyg.json\"\nlist"
+
+// Weave W2.1 mirror programs: the corpus constructs the command-level
+// property needs, hermetic per navigation-spec.md §4. `shared_program` is
+// the 13_shared_list shape - one let-bound value feeding two positions, the
+// anchor where the naive edit is ambiguous (lever L2.3).
+const shared_program =
+  "let items = [1, 2, 3]\nlet pair = {first: items, second: items}\npair"
+
+const record_select_program =
+  "let person = {name: \"Alice\", age: 30}\nlet name = person.name\n{name}"
 
 fn frame(text: String) -> String {
   "Content-Length: "
@@ -302,6 +315,280 @@ pub fn structural_requests_need_a_parsable_document_test() {
   let #(_, responses, _) = lsp.handle(state, message)
   let response = result_unwrap_or(list.first(responses), "")
   assert string.contains(response, "\"code\":-32603")
+}
+
+// Weave W2.1: the command-level selection property - up-then-down = identity
+// and no dead ends, through the request surface adapters actually use. The
+// corpus-wide algebra proof lives in gleam_parser's corpus_selection_test
+// (32/32 programs); this proves the four eyg/ requests implement that
+// algebra, over mirror programs covering the corpus constructs including the
+// shared-anchor shape. The source's M2 signal for weave - "does expand-shrink
+// satisfy up then down = identity as a property test?" - is answered YES at
+// both layers.
+
+/// The cap on iterated cycles: one full chain costs depth(p) steps; a cycle
+/// that does not converge inside the cap is a failure, not a skip.
+const cycle_cap = 64
+
+pub fn up_then_down_identity_through_requests_test() {
+  let mirrors = [
+    #("clean", clean_program),
+    #("shared", shared_program),
+    #("record", record_select_program),
+  ]
+  let results =
+    list.map(mirrors, fn(mirror) { wire_cycle_mirror(mirror.0, mirror.1) })
+  let failures = list.flatten(list.map(results, fn(result) { result.0 }))
+  // The vacuity guard: a mirror with too few anchors would pass without
+  // exercising the cycle. Every mirror here has several statement-level
+  // positions, so the floor is a real check, not a formality.
+  let thin =
+    list.filter(results, fn(result) { result.1 < 3 })
+    |> list.map(fn(result) { "mirror too thin: " <> int.to_string(result.1) })
+  let anchors =
+    list.fold(results, 0, fn(acc, result) { int.add(acc, result.1) })
+  io.println(
+    "weave W2.1: "
+    <> int.to_string(list.length(mirrors))
+    <> " mirror programs, "
+    <> int.to_string(anchors)
+    <> " anchors, up-then-down identity and no dead ends through the four requests",
+  )
+  list.each(failures, fn(failure) { io.println("weave W2.1: " <> failure) })
+  assert thin == []
+  assert failures == []
+}
+
+fn wire_cycle_mirror(
+  program_name: String,
+  program: String,
+) -> #(List(String), Int) {
+  let uri = "file:///tmp/w21_" <> program_name <> ".eyg"
+  let #(state, _, _) = lsp.handle(lsp.initial(), did_open_escaped(uri, program))
+  let assert Ok(parsed) = cst.parse(program)
+  // The anchors: distinct span starts of nodes that hold a byte - the same
+  // anchor definition the algebra test uses, deduplicated (the cycle is a
+  // function of the offset alone).
+  let anchors =
+    selection.all_paths(parsed)
+    |> list.filter_map(fn(path) {
+      case selection.span_at(parsed, path) {
+        Some(#(start, end)) if start < end -> Ok(start)
+        _ -> Error(Nil)
+      }
+    })
+    |> list.unique
+  let failures =
+    list.flatten(
+      list.map(anchors, fn(anchor) {
+        wire_cycle(state, uri, parsed, program_name, anchor)
+      }),
+    )
+  #(failures, list.length(anchors))
+}
+
+/// One anchor through the request surface: selectNode lands; selectParent
+/// grows the landing to the root in exactly depth steps with no dead end and
+/// the root as its own parent; selectChild back at the anchor returns the
+/// same landing. Every step is cross-checked against the pure algebra - the
+/// wire and the module cannot disagree without a failure here.
+fn wire_cycle(
+  state: lsp.State,
+  uri: String,
+  parsed: cst.Cst,
+  program_name: String,
+  anchor: Int,
+) -> List(String) {
+  let prefix = program_name <> " anchor(" <> int.to_string(anchor) <> ")"
+
+  // Down: the request's landing is the algebra's landing.
+  let #(state, node_response) =
+    wire_request(
+      state,
+      uri,
+      100,
+      "eyg/selectNode",
+      "\"offset\":" <> int.to_string(anchor),
+    )
+  case response_path(node_response) {
+    Error(_) -> [prefix <> " selectNode returned no path"]
+    Ok(reached) ->
+      case selection.select_at(parsed, anchor) {
+        Some(expected) if expected != reached -> [
+          prefix <> " selectNode disagrees with select_at",
+        ]
+        _ -> wire_cycle_up(state, uri, parsed, prefix, anchor, reached)
+      }
+  }
+}
+
+fn wire_cycle_up(
+  state: lsp.State,
+  uri: String,
+  parsed: cst.Cst,
+  prefix: String,
+  anchor: Int,
+  reached: List(Int),
+) -> List(String) {
+  // Up: grow one step at a time to the root; the root is a fixed point.
+  let grown = grow_to_root(state, uri, prefix, reached, 0)
+  case grown {
+    Error(failure) -> [failure]
+    Ok(#(state, steps)) ->
+      case steps == list.length(reached) {
+        False -> [
+          prefix
+          <> " reached the root in "
+          <> int.to_string(steps)
+          <> " steps, expected "
+          <> int.to_string(list.length(reached)),
+        ]
+        True -> {
+          let #(state, root_response) =
+            wire_request(state, uri, 102, "eyg/selectParent", "\"path\":[]")
+          case response_path(root_response) {
+            Error(_) -> [prefix <> " selectParent at the root returned no path"]
+            Ok(root) if root == [] ->
+              wire_cycle_down(state, uri, parsed, prefix, anchor, reached)
+            Ok(other) -> [
+              prefix <> " the root is not its own parent: " <> path_label(other),
+            ]
+          }
+        }
+      }
+  }
+}
+
+fn grow_to_root(
+  state: lsp.State,
+  uri: String,
+  prefix: String,
+  path: List(Int),
+  steps: Int,
+) -> Result(#(lsp.State, Int), String) {
+  case path {
+    [] -> Ok(#(state, steps))
+    _ if steps >= cycle_cap ->
+      Error(prefix <> " did not reach the root inside the cap")
+    _ -> {
+      let #(state, parent_response) =
+        wire_request(
+          state,
+          uri,
+          101,
+          "eyg/selectParent",
+          "\"path\":" <> path_json(path),
+        )
+      case response_path(parent_response) {
+        Error(_) -> Error(prefix <> " selectParent returned no path")
+        Ok(next) ->
+          case selection.expand(path) {
+            expanded if next != expanded ->
+              Error(prefix <> " selectParent disagrees with expand")
+            _ if next == path ->
+              Error(prefix <> " selectParent dead-ended below the root")
+            _ -> grow_to_root(state, uri, prefix, next, steps + 1)
+          }
+      }
+    }
+  }
+}
+
+fn wire_cycle_down(
+  state: lsp.State,
+  uri: String,
+  parsed: cst.Cst,
+  prefix: String,
+  anchor: Int,
+  reached: List(Int),
+) -> List(String) {
+  // Down: from the root, shrink at the anchor until the fixed point; the
+  // fixed point is the landing selectNode returned (the anchored round trip,
+  // through the wire).
+  let landed =
+    shrink_to_fixed_point(state, uri, parsed, prefix, anchor, [], [], 0)
+  case landed {
+    Error(failure) -> [failure]
+    Ok(#(_, final)) if final != reached -> [
+      prefix
+      <> " the shrink chain ended at "
+      <> path_label(final)
+      <> ", selectNode landed at "
+      <> path_label(reached),
+    ]
+    Ok(_) -> []
+  }
+}
+
+fn shrink_to_fixed_point(
+  state: lsp.State,
+  uri: String,
+  parsed: cst.Cst,
+  prefix: String,
+  anchor: Int,
+  path: List(Int),
+  seen: List(List(Int)),
+  steps: Int,
+) -> Result(#(lsp.State, List(Int)), String) {
+  case steps >= cycle_cap {
+    True -> Error(prefix <> " the shrink chain did not converge inside the cap")
+    False ->
+      case list.contains(seen, path) {
+        True -> Error(prefix <> " the shrink chain revisited a path")
+        False -> {
+          let fields =
+            "\"path\":"
+            <> path_json(path)
+            <> ",\"offset\":"
+            <> int.to_string(anchor)
+          let #(state, child_response) =
+            wire_request(state, uri, 103, "eyg/selectChild", fields)
+          case response_path(child_response) {
+            Error(_) -> Error(prefix <> " selectChild returned no path")
+            Ok(next) ->
+              case selection.shrink(parsed, path, anchor) {
+                expected if next != expected ->
+                  Error(prefix <> " selectChild disagrees with shrink")
+                _ ->
+                  case next == path {
+                    True -> Ok(#(state, next))
+                    False ->
+                      shrink_to_fixed_point(
+                        state,
+                        uri,
+                        parsed,
+                        prefix,
+                        anchor,
+                        next,
+                        [path, ..seen],
+                        steps + 1,
+                      )
+                  }
+              }
+          }
+        }
+      }
+  }
+}
+
+fn wire_request(
+  state: lsp.State,
+  uri: String,
+  id: Int,
+  method: String,
+  fields: String,
+) -> #(lsp.State, String) {
+  let #(state2, responses, _) =
+    lsp.handle(state, request(id, method, doc_params(uri, fields)))
+  #(state2, result_unwrap_or(list.first(responses), ""))
+}
+
+fn response_path(response: String) -> Result(List(Int), json.DecodeError) {
+  json.parse(response, decode.at(["result", "path"], decode.list(decode.int)))
+}
+
+fn path_label(path: List(Int)) -> String {
+  "/" <> string.join(list.map(path, int.to_string), with: "/")
 }
 
 fn request(id: Int, method: String, params: String) -> String {
