@@ -13,10 +13,14 @@
 // on a pass. A suspect claim is never auto-promoted back to current: only the page
 // owner or the human does that, after reading the source.
 //
+// Every non-dry run also regenerates the tier-0 map: those writes move the dates
+// and status the index carries, so `world_map --check` must stay green right after
+// a verify run instead of stale-by-a-day (the date-churn fix, 2026-12-14).
+//
 // Exit 0 when every selected claim passed, 1 when one did not, 2 when the run could
 // not start (bad ref, no docs/world).
 
-import { verify, allRecords } from "../lib/world_model.mjs";
+import { verify, allRecords, writeMap } from "../lib/world_model.mjs";
 
 function parse(argv) {
   const options = { all: false, changedFrom: null, files: [], jsonl: false, dryRun: false, root: process.cwd() };
@@ -45,6 +49,17 @@ try {
 } catch (error) {
   console.error(`error: ${error.message}`);
   process.exit(2);
+}
+
+// verified_at and status writes move the pages the tier-0 index carries, so the
+// map is regenerated here; the note goes to stderr, keeping --jsonl pure.
+if (!options.dryRun) {
+  try {
+    const map = writeMap(options.root);
+    if (map.changed) console.error("world map: regenerated after verify (the index moved with the records)");
+  } catch (error) {
+    console.error(`warning: could not regenerate the world map: ${error.message}`);
+  }
 }
 
 if (options.jsonl) {
