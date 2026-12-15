@@ -3,9 +3,10 @@ import gleam/option.{None, Some}
 import lattice/cell
 import lattice/corpus
 import lattice/document
+import lattice/layout
 import lattice/model.{
   type Model, type Msg, CancelEdit, CommitEdit, EditTarget, Model, SelectProgram,
-  StartEdit, UndoEdit, UpdateEditField, empty,
+  StartEdit, SwitchView, UndoEdit, UpdateEditField, empty,
 }
 import lattice/view
 import lustre
@@ -57,6 +58,15 @@ pub fn update(model: Model, msg: Msg) -> #(Model, effect.Effect(Msg)) {
     CommitEdit -> commit(model)
     CancelEdit -> #(Model(..model, editing: None), effect.none())
     UndoEdit -> undo(model)
+    // The notation switch: the document and the undo history are untouched -
+    // a notation is a view of the document, not an edit of it. The choice
+    // lives in the layout (the sidecar state); an unknown id falls back to
+    // the text view at render time (the deterministic default, never a
+    // crash).
+    SwitchView(id) -> #(
+      Model(..model, layout: layout.Layout(..model.layout, view: id)),
+      effect.none(),
+    )
   }
 }
 
@@ -74,6 +84,9 @@ fn select(model: Model, id: String) -> #(Model, effect.Effect(Msg)) {
       effect.none(),
     )
     Ok(program) ->
+      // A freshly selected program opens with the DEFAULT layout: the
+      // embedded corpus has no sidecar files, and a host that has them
+      // loads them here (recorded: persistence is the host's job).
       case document.open(program.document) {
         Error(Nil) -> #(
           Model(
@@ -82,6 +95,7 @@ fn select(model: Model, id: String) -> #(Model, effect.Effect(Msg)) {
             failure: Some("document did not decode"),
             editing: None,
             undo: [],
+            layout: layout.default(),
           ),
           effect.none(),
         )
@@ -92,6 +106,7 @@ fn select(model: Model, id: String) -> #(Model, effect.Effect(Msg)) {
             failure: None,
             editing: None,
             undo: [],
+            layout: layout.default(),
           ),
           effect.none(),
         )

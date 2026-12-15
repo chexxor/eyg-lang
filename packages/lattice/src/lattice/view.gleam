@@ -2,10 +2,12 @@ import gleam/list
 import gleam/option.{type Option, None, Some}
 import lattice/cell
 import lattice/corpus
+import lattice/layout
 import lattice/model.{
   type Model, type Msg, CancelEdit, CommitEdit, SelectProgram, StartEdit,
-  UndoEdit, UpdateEditField,
+  SwitchView, UndoEdit, UpdateEditField,
 }
+import lattice/notation
 import lustre/attribute as a
 import lustre/element.{type Element, text}
 import lustre/element/html as h
@@ -61,7 +63,15 @@ fn program_list(
 
 fn tree_pane(model: Model) -> Element(Msg) {
   case model.node {
-    Some(node) -> render_cell(cell.editor(node))
+    Some(node) ->
+      h.div([], [
+        view_switcher(model.layout.view),
+        // The projection of the selected notation (L2.2/L2.3): the registry
+        // resolves the notation per node, so a record nested in a let block
+        // still meets the table notation. The document is the IR - the
+        // notation is a view of it, never a second copy.
+        render_cell(notation.render(layout.registry(model.layout), [], node)),
+      ])
     None ->
       h.p([], [
         text(case model.failure {
@@ -70,6 +80,30 @@ fn tree_pane(model: Model) -> Element(Msg) {
         }),
       ])
   }
+}
+
+/// The notation switcher: one button per view (mouse path; a host key binding
+/// dispatches the same `SwitchView` message - one `update`, principle 6).
+/// The switch is explicit and reversible; it never touches the document.
+fn view_switcher(current: String) -> Element(Msg) {
+  let views = ["text", "table", "diagram"]
+  h.div(
+    [a.class("view-switcher")],
+    list.map(views, fn(view) {
+      let class = case view == current {
+        True -> " view current"
+        False -> " view"
+      }
+      h.button(
+        [
+          event.on_click(SwitchView(view)),
+          a.class(class),
+          a.title("show this document in the " <> view <> " notation"),
+        ],
+        [text(view)],
+      )
+    }),
+  )
 }
 
 /// Render one cell. A Constant is text; a Property is a button that opens the

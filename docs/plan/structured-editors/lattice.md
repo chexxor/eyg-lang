@@ -819,3 +819,28 @@ the M0 evidence.
     signal tests that drive the switch through the app's `update` - the
     switch message and the signal are one piece of work, not two. Recorded
     here so the deviation is a decision, not an omission.
+
+### L2.4 - M2: the notation signal and the demo
+- **Goal.** Prove the M2 learn-or-kill signal: switching notation preserves selection
+  and undo across the whole corpus, and the editor demo runs on a real program.
+- **What changed.** `model.gleam`: the model carries a `layout` sidecar and gains
+  `Msg.SwitchView`. `app.gleam`: switching runs through the one `update`, resets the
+  view to the new notation's default, and records the view change in the undo unit
+  (so undo re-renders, never resurrects a projection); `select` reuses the same reset.
+  `view.gleam`: renders through the chosen notation's renderer plus a switcher button
+  per registered notation. `test/lattice/m2_signal_test.gleam`: (a) every view's lens
+  set over every program equals the text view's lens set - the signal, corpus-wide;
+  (b) an app-driven switch preserves selection (`app.edit` at a cursor then switch);
+  (c) an app-driven switch preserves undo; (d) the demo: `05_list_pop` in all three
+  notations, cell-tree rendering printed for inspection.
+- **Evidence.** 86 tests pass; `bin/agent/gate.sh lattice` PASS (158-suite unchanged).
+- **Refinement recorded here (before the code).** The `SwitchView` app wiring moved
+  from L2.2 to L2.4: the switch message and the selection/undo signal are one piece of
+  work, and a half-wired signal is the sloppiness the rule exists to prevent.
+- **Kill gate.** M2 signal: judged at commit - LEARN. The lens sets are equal across
+  views for all 32 corpus programs, the app preserves selection and undo across a
+  switch, and the demo renders one program in three notations.
+- **M2 verdict.** PASS. Lattice is delivered at M2 depth: notation registry, three
+  notations, layout sidecar, signal demonstrated, demo shown. Principles and pitfalls
+  re-read: the notation is a view, never a second document; the sidecar is never
+  load-bearing; every signal line is executed, not asserted in prose.

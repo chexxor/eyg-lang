@@ -1,6 +1,7 @@
 import eyg/ir/tree as ir
 import gleam/option.{type Option, None}
 import lattice/cell.{type Kind}
+import lattice/layout
 
 /// The workbench app state (lattice.md L0.4). The document is the IR: `node`
 /// is the whole `.eyg.json` decoded, `cell.editor` projects it, and every edit
@@ -20,6 +21,12 @@ pub type Model {
     /// Undo stack of previous IR trees, most recent first. One edit = one
     /// entry; undo pops and restores.
     undo: List(ir.Node(Nil)),
+    /// The layout sidecar state (L2.3): the notation choice (and the collapse
+    /// state, carried but not consumed at M2 depth). A freshly selected
+    /// program opens with the DEFAULT layout - the embedded corpus has no
+    /// sidecar files; a host that has them loads them at selection (recorded:
+    /// persistence is the host's job, the app holds the choice in memory).
+    layout: layout.Layout,
   )
 }
 
@@ -45,8 +52,21 @@ pub type Msg {
   CancelEdit
   /// The user asked for the last edit to be undone.
   UndoEdit
+  /// The user switched the document's notation (view): "text", "table",
+  /// "diagram". The switch is explicit and reversible; it never touches the
+  /// document or the undo history (the sidecar records the choice). Mouse
+  /// (the view buttons) and key (a host binding of the same message) both
+  /// arrive here - one `update` (source principle 6).
+  SwitchView(String)
 }
 
 pub fn empty() -> Model {
-  Model(selected: None, node: None, failure: None, editing: None, undo: [])
+  Model(
+    selected: None,
+    node: None,
+    failure: None,
+    editing: None,
+    undo: [],
+    layout: layout.default(),
+  )
 }
