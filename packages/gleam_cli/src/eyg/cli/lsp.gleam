@@ -1,0 +1,422 @@
+//// The weave M1 LSP server's pure protocol core (docs/plan/structured-
+//// editors/weave.md W1.1).
+////
+//// Everything here is a pure function: message framing, JSON-RPC decoding,
+//// dispatch, diagnostics conversion, response encoding. The stdio shell
+//// (`lsp_stdio.gleam`) owns the event loop and the byte writes; nothing in
+//// this module touches a stream. That split is what makes the protocol
+//// testable without a host (test/eyg/cli/lsp_test.gleam) and keeps the
+//// server's logic host-agnostic - the same core can serve any transport.
+////
+//// Diagnostics at W1.1 depth are parse diagnostics: the document text goes
+//// through `touch_grass/source`'s own parse entry point, so an LSP editor
+//// sees the same failure the `eyg check` command would report, positioned by
+//// the byte spans the parser blames. Type errors (W1.2) and inlay hints
+//// (W1.3) land on top of this core without changing its shape.
+////
+//// Known boundary, recorded: LSP positions are declared utf-16, but columns
+//// are computed with `location.position_at`, which counts graphemes. For the
+//// ASCII corpus the two agree exactly; an emoji-heavy source can shift a
+//// column by the surrogate width. The fix is a utf16-code-unit walk; it is
+//// not needed at prototype depth.
+
+import eyg/parser/diagnostic as eyg_diagnostic
+import eyg/parser/location
+import gleam/bit_array
+import gleam/dict.{type Dict}
+import gleam/dynamic.{type Dynamic}
+import gleam/dynamic/decode
+import gleam/int
+import gleam/json.{type Json}
+import gleam/list
+import gleam/option.{type Option, None, Some}
+import gleam/string
+import touch_grass/source
+
+pub type State {
+  /// Every open document, by uri.
+  State(documents: Dict(String, String))
+}
+
+pub fn initial() -> State {
+  State(documents: dict.new())
+}
+
+pub type Message {
+  Message(
+    method: String,
+    id: Option(Dynamic),
+    params: Option(Dynamic),
+  )
+}
+
+/// Pull every complete Content-Length framed message out of the buffer.
+/// Returns the message bodies (raw JSON text, earliest first) plus whatever
+/// remains for the next chunk.
+///
+/// Two recorded choices. Headers are ASCII by the LSP spec, so `split_once`
+/// on the separator cuts headers from body safely and the header text can be
+/// parsed as text; the body is then sliced by bytes, because Content-Length
+/// counts bytes and the body may be any UTF-8. A buffer that cannot hold a
+/// complete message returns what it has and keeps the rest - the shell feeds
+/// it the next chunk. A header that claims no Content-Length is a broken
+/// client: `Error`.
+pub fn frame_all(buffer: String) -> Result(#(List(String), String), String) {
+  frame_loop(buffer, [])
+}
+
+fn frame_loop(
+  buffer: String,
+  messages: List(String),
+) -> Result(#(List(String), String), String) {
+  case string.split_once(buffer, "\r\n\r\n") {
+    Error(Nil) -> Ok(#(list.reverse(messages), buffer))
+    Ok(#(headers, _after)) ->
+      case content_length(headers) {
+        Error(reason) -> Error(reason)
+        Ok(length) -> {
+          let bits = bit_array.from_string(buffer)
+          let body_start = string.byte_size(headers) + 4
+          case string.byte_size(buffer) >= body_start + length {
+            False -> Ok(#(list.reverse(messages), buffer))
+            True ->
+              case bit_array.slice(bits, body_start, length) {
+                Error(Nil) -> Error("message body ran past the buffer")
+                Ok(body_bits) ->
+                  case bit_array.to_string(body_bits) {
+                    Error(Nil) -> Error("message body is not valid utf8")
+                    Ok(body) ->
+                      // A negative take would mean "the last N bytes"; the
+                      // rest is the first (total - consumed) bytes from the
+                      // body end on.
+                      case
+                        bit_array.slice(
+                          bits,
+                          body_start + length,
+                          bit_array.byte_size(bits) - body_start - length,
+                        )
+                      {
+                        Error(Nil) -> Error("rest ran past the buffer")
+                        Ok(rest_bits) ->
+                          case bit_array.to_string(rest_bits) {
+                            Error(Nil) ->
+                              Error("trailing bytes are not valid utf8")
+                            Ok(rest) -> frame_loop(rest, [body, ..messages])
+                          }
+                      }
+                  }
+              }
+          }
+        }
+      }
+  }
+}
+
+fn content_length(headers: String) -> Result(Int, String) {
+  case find_content_length(string.split(headers, "\r\n")) {
+    Error(Nil) -> Error("message headers carry no Content-Length")
+    Ok(value) ->
+      case int.parse(value) {
+        Error(Nil) -> Error("Content-Length is not a number: " <> value)
+        Ok(length) -> Ok(length)
+      }
+  }
+}
+
+fn find_content_length(lines: List(String)) -> Result(String, Nil) {
+  case lines {
+    [] -> Error(Nil)
+    [line, ..rest] -> {
+      let lowered = string.lowercase(line)
+      case string.starts_with(lowered, "content-length:") {
+        True -> Ok(string.trim_start(string.drop_start(lowered, 15)))
+        False -> find_content_length(rest)
+      }
+    }
+  }
+}
+
+/// Handle one framed message. Returns the new state, the messages to write
+/// back (raw JSON text - the shell adds the framing), and whether the server
+/// should stop (`exit`).
+pub fn handle(
+  state: State,
+  message: String,
+) -> #(State, List(String), Bool) {
+  case json.parse(message, message_decoder()) {
+    Error(_) ->
+      #(state, [error_message(None, -32700, "invalid JSON")], False)
+    Ok(decoded) -> dispatch(state, decoded)
+  }
+}
+
+fn message_decoder() -> decode.Decoder(Message) {
+  decode.then(
+    decode.at(["method"], decode.string),
+    fn(method) {
+      decode.then(
+        optional_dynamic_field("id"),
+        fn(id) {
+          decode.then(
+            optional_dynamic_field("params"),
+            fn(params) {
+              decode.success(Message(method:, id:, params:))
+            },
+          )
+        },
+      )
+    },
+  )
+}
+
+/// An optional JSON-RPC field: notifications carry neither `id` nor `params`,
+/// so a missing field decodes to `None` rather than failing the message.
+fn optional_dynamic_field(
+  key: String,
+) -> decode.Decoder(Option(Dynamic)) {
+  decode.one_of(
+    decode.map(decode.at([key], decode.dynamic), fn(value) { Some(value) }),
+    or: [decode.success(None)],
+  )
+}
+
+fn dispatch(state: State, message: Message) -> #(State, List(String), Bool) {
+  case message.method {
+    "initialize" ->
+      #(state, [response_message(message.id, initialize_result())], False)
+    "initialized" -> #(state, [], False)
+    "shutdown" -> #(state, [response_message(message.id, json.null())], False)
+    "exit" -> #(state, [], True)
+    "textDocument/didOpen" -> open(state, message.params)
+    "textDocument/didChange" -> change(state, message.params)
+    "textDocument/didClose" -> close(state, message.params)
+    _ ->
+      #(
+        state,
+        [
+          error_message(
+            message.id,
+            -32601,
+            "method not found: " <> message.method,
+          ),
+        ],
+        False,
+      )
+  }
+}
+
+fn initialize_result() -> Json {
+  json.object([
+    #("capabilities", json.object([
+      // Full sync: every change carries the whole document, which is what
+      // the diagnostics pipeline consumes (parse over text).
+      #("textDocumentSync", json.int(1)),
+      #("positionEncoding", json.string("utf-16")),
+    ])),
+  ])
+}
+
+fn open(
+  state: State,
+  params: Option(Dynamic),
+) -> #(State, List(String), Bool) {
+  case params {
+    None -> #(state, [], False)
+    Some(params) ->
+      case uri_of(params), text_of(params) {
+        Some(uri), Some(text) -> {
+          let state = State(dict.insert(state.documents, uri, text))
+          #(state, [diagnostics_message(uri, text)], False)
+        }
+        _, _ -> #(state, [], False)
+      }
+  }
+}
+
+fn change(
+  state: State,
+  params: Option(Dynamic),
+) -> #(State, List(String), Bool) {
+  case params {
+    None -> #(state, [], False)
+    Some(params) ->
+      case uri_of(params), changed_text_of(params) {
+        Some(uri), Some(text) -> {
+          let state = State(dict.insert(state.documents, uri, text))
+          #(state, [diagnostics_message(uri, text)], False)
+        }
+        _, _ -> #(state, [], False)
+      }
+  }
+}
+
+fn close(
+  state: State,
+  params: Option(Dynamic),
+) -> #(State, List(String), Bool) {
+  case params {
+    None -> #(state, [], False)
+    Some(params) ->
+      case uri_of(params) {
+        Some(uri) -> {
+          let state = State(dict.delete(state.documents, uri))
+          #(state, [publish(uri, [])], False)
+        }
+        None -> #(state, [], False)
+      }
+  }
+}
+
+fn uri_of(params: Dynamic) -> Option(String) {
+  run_to_option(decode.run(params, decode.at(["textDocument", "uri"], decode.string)))
+}
+
+fn text_of(params: Dynamic) -> Option(String) {
+  run_to_option(decode.run(params, decode.at(["textDocument", "text"], decode.string)))
+}
+
+fn change_text_decoder() -> decode.Decoder(String) {
+  use text <- decode.field("text", decode.string)
+  decode.success(text)
+}
+
+fn changed_text_of(params: Dynamic) -> Option(String) {
+  // Full sync (textDocumentSync 1): contentChanges carries exactly one
+  // element, the whole document; the first is the document.
+  let decoder = {
+    use changes <- decode.field(
+      "contentChanges",
+      decode.list(change_text_decoder()),
+    )
+    decode.success(changes)
+  }
+  case decode.run(params, decoder) {
+    Ok([first, ..]) -> Some(first)
+    Ok([]) -> None
+    Error(_) -> None
+  }
+}
+
+fn run_to_option(
+  value: Result(a, List(decode.DecodeError)),
+) -> Option(a) {
+  case value {
+    Ok(inner) -> Some(inner)
+    Error(_) -> None
+  }
+}
+
+fn diagnostics_message(uri: String, text: String) -> String {
+  publish(uri, parse_diagnostics(text))
+}
+
+fn publish(uri: String, diagnostics: List(Json)) -> String {
+  json.to_string(
+    json.object([
+      #("jsonrpc", json.string("2.0")),
+      #("method", json.string("textDocument/publishDiagnostics")),
+      #("params", json.object([
+        #("uri", json.string(uri)),
+        #("diagnostics", json.preprocessed_array(diagnostics)),
+      ])),
+    ]),
+  )
+}
+
+/// The document's parse failures, in LSP shape. The text goes through the
+/// same parse entry point the `eyg check` command uses, so what an editor
+/// shows is what the CLI would say.
+fn parse_diagnostics(text: String) -> List(Json) {
+  case source.parse_diagnostic(text, source.Code(text), "") {
+    Ok(_) -> []
+    Error(failure) -> [to_lsp_diagnostic(failure, text)]
+  }
+}
+
+fn to_lsp_diagnostic(
+  failure: eyg_diagnostic.Diagnostic,
+  text: String,
+) -> Json {
+  let span = primary_span(failure)
+  json.object([
+    #("range", json.object([
+      #("start", position_json(lsp_position(text, span.0))),
+      #("end", position_json(lsp_position(text, span.1))),
+    ])),
+    #("severity", json.int(severity_code(failure.severity))),
+    #("source", json.string("eyg")),
+    #("message", json.string(failure.message)),
+  ])
+}
+
+fn primary_span(failure: eyg_diagnostic.Diagnostic) -> #(Int, Int) {
+  case
+    list.find(
+      failure.sites,
+      fn(site) { site.role == eyg_diagnostic.Primary },
+    )
+  {
+    Ok(site) -> site.span
+    Error(_) -> #(0, 0)
+  }
+}
+
+fn lsp_position(text: String, offset: Int) -> #(Int, Int) {
+  case location.position_at(text, offset) {
+    #(0, 0) -> #(0, 0)
+    #(line, column) -> #(line - 1, column - 1)
+  }
+}
+
+fn position_json(position: #(Int, Int)) -> Json {
+  json.object([
+    #("line", json.int(position.0)),
+    #("character", json.int(position.1)),
+  ])
+}
+
+fn severity_code(severity: eyg_diagnostic.Severity) -> Int {
+  case severity {
+    eyg_diagnostic.Error -> 1
+    eyg_diagnostic.Warning -> 2
+    eyg_diagnostic.Info -> 3
+  }
+}
+
+fn response_message(id: Option(Dynamic), result: Json) -> String {
+  json.to_string(
+    json.object([
+      #("jsonrpc", json.string("2.0")),
+      #("id", id_json(id)),
+      #("result", result),
+    ]),
+  )
+}
+
+fn error_message(id: Option(Dynamic), code: Int, message: String) -> String {
+  json.to_string(
+    json.object([
+      #("jsonrpc", json.string("2.0")),
+      #("id", id_json(id)),
+      #("error", json.object([
+        #("code", json.int(code)),
+        #("message", json.string(message)),
+      ])),
+    ]),
+  )
+}
+
+fn id_json(id: Option(Dynamic)) -> Json {
+  case id {
+    None -> json.null()
+    Some(value) ->
+      case decode.run(value, decode.int) {
+        Ok(number) -> json.int(number)
+        Error(_) ->
+          case decode.run(value, decode.string) {
+            Ok(text) -> json.string(text)
+            Error(_) -> json.null()
+          }
+      }
+  }
+}

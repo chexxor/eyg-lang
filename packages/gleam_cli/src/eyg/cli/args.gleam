@@ -7,6 +7,7 @@ import touch_grass/source
 pub type Args {
   Shell(Option(source.Input))
   Tui(Option(source.Input))
+  Lsp
   Run(input: source.Input, policy: Option(source.Input))
   Script(
     input: source.Input,
@@ -44,8 +45,8 @@ pub fn parse(arguments: List(String)) -> #(Args, Format) {
 
 /// The commands, so a flag straight after one is a flag on the tool.
 const commands = [
-  "shell", "tui", "run", "eval", "script", "check", "compile", "parse", "share",
-  "fetch", "publish", "signatory", "overlay", "help", "version",
+  "shell", "tui", "lsp", "run", "eval", "script", "check", "compile", "parse",
+  "share", "fetch", "publish", "signatory", "overlay", "help", "version",
 ]
 
 const flag_usage =
@@ -124,6 +125,11 @@ fn command(args) {
     ["tui", "#" <> _ as code] | ["tui", "@" <> _ as code] ->
       Tui(Some(source.Code(code)))
     ["tui", file] -> Tui(Some(source.File(file)))
+    ["lsp"] -> Lsp
+    ["lsp", ..] ->
+      InvalidArguments(
+        "usage: eyg lsp — the language server reads a piped stdio",
+      )
     ["run", ..rest] -> run_args(rest)
     ["eval", ..rest] -> eval_args(rest)
     ["script", ..rest] -> script_args(rest)
@@ -189,6 +195,7 @@ commands:
   tui #<mod>, @<pkg>     start a tui with a module or package as shell config
   tui -, --stdin         start a tui with stdin as shell config
   tui -c, --code <code>  start a tui with inline shell config
+  lsp                    start the language server on stdio (weave M1)
   script <file>          run the script from the provided file
   script -, --stdin      run a script read from stdin
   script -c, --code <code>

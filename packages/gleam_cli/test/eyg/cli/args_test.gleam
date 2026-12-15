@@ -221,3 +221,9 @@ pub fn help_documents_the_format_flag_test() {
   assert string.contains(args.help_text, "--format text")
   assert string.contains(args.help_text, "standard error")
 }
+
+pub fn lsp_command_test() {
+  assert args.Lsp == command(["lsp"])
+  let assert args.InvalidArguments(_) = command(["lsp", "extra"])
+  assert string.contains(args.help_text, "lsp")
+}

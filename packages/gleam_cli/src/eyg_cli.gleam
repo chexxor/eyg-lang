@@ -4,6 +4,7 @@ import eyg/cli/check
 import eyg/cli/compile
 import eyg/cli/eval
 import eyg/cli/fetch
+import eyg/cli/lsp_stdio
 import eyg/cli/internal/config
 import eyg/cli/overlay
 import eyg/cli/parse
@@ -80,6 +81,7 @@ fn with_config(
       panic as "handled above"
     args.Shell(input) -> shell.execute(input, config) |> system.run()
     args.Tui(input) -> tui.execute(input, config)
+    args.Lsp -> lsp_stdio.execute()
     args.Run(input:, policy: Some(policy)) ->
       policy_runner.run(input, policy, config) |> system.run()
     args.Run(input:, policy: None) ->

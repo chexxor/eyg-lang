@@ -119,7 +119,9 @@ hold at 100%, weave stops and reports (the named kill gate in the goal).
 
 - **W1.1** LSP server skeleton: `initialize`, `textDocument/didOpen/didChange`,
   `publishDiagnostics` over the weave core. Gate: a headless LSP client
-  round-trips a diagnostics request on a corpus file.
+  round-trips a diagnostics request on a corpus file. **Done 2026-12-15**
+  (Review entry below): `eyg lsp` command, pure protocol core in
+  `gleam_cli`, headless gate passed both in-process and over real stdio.
 - **W1.2** diagnostics: parse/type errors surfaced as LSP diagnostics (reuse
   `gleam_analysis`/the CLI's diagnostics if available). Gate: a corpus program
   with an error reports it.
@@ -253,3 +255,41 @@ starts (PLAN.md §5).
   this Gleam version has no parenthesized grouping (`let x = (a + b)` is a
   syntax error - group with `{ }` or split into steps), and a line starting
   with `(` is read as a continuation of the line above.
+- 2026-12-15, delegate (weave-m1, W1.1): **LSP server skeleton done, headless
+  gate PASSED.** `eyg lsp` is a new CLI command: the pure protocol core
+  (`packages/gleam_cli/src/eyg/cli/lsp.gleam`) does framing (Content-Length
+  over a UTF-8 buffer, byte-exact bodies), JSON-RPC dispatch
+  (`initialize`/`initialized`/`shutdown`/`exit`/`didOpen`/`didChange`/
+  `didClose`), and diagnostics conversion; the stdio shell
+  (`lsp_stdio.gleam`) owns only the event loop (tui's promise-executor +
+  mutable-reference + guarded-callback pattern) and the exact-byte writes
+  (`io.print` adds no newline, which the framing requires). Diagnostics at
+  this depth are parse diagnostics: the document text goes through
+  `touch_grass/source.parse_diagnostic` - the same entry point `eyg check`
+  uses - so an editor sees what the CLI would say, positioned by the byte
+  spans the parser blames and converted with `location.position_at`.
+
+  **Gate evidence.** In-process: 13 protocol tests in
+  `test/eyg/cli/lsp_test.gleam` (framing single/two/partial/missing-header,
+  initialize capabilities, didOpen clean -> empty diagnostics, didOpen broken
+  -> one positioned severity-1 diagnostic, didChange replaces, didClose
+  clears, unknown method -> -32601, shutdown -> null, exit -> stop); full
+  suite 244 passed. Over real stdio: `demo/lsp_client.cjs` (headless client
+  spawning the built CLI) against `editors/corpus/small/01_arith.eyg`:
+  6/6 PASS - initialize capabilities, clean program empty diagnostics,
+  broken program one positioned error, repair clears, shutdown null, exit
+  code 0 (`weave W1.1 headless LSP gate: PASS`). `bin/agent/gate.sh
+  gleam_cli` PASS (javascript target) + EYG suite green in the same run.
+
+  **Recorded boundaries:** positions are declared utf-16 but columns come
+  from grapheme counting - identical on the ASCII corpus, an emoji-heavy
+  source can shift a column by the surrogate width (fix = a utf16-code-unit
+  walk, not needed at prototype depth); the server refuses an interactive
+  terminal (piped stdio only). Rejected: a framing layer in JS FFI - the
+  pure-Gleam framer keeps the whole protocol testable without a host.
+
+  Toolchain notes added to the pitfalls: this Gleam has no parenthesized
+  grouping, no recursive local closures (again - `feed` had to become a
+  top-level function), `list.find` returns Result, `bit_array.slice` with a
+  negative take means "last N bytes" (the framing rest bug), and pattern
+  assertions need `let assert`.
