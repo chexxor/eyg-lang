@@ -159,30 +159,26 @@ pub fn corpus_13_shared_list_is_scope_ambiguous_test() {
   // patches the shared literal, changing both lists. The demo shows the M3
   // chooser's "apply to all occurrences" question without a chooser.
   report_of(corpus_13_shared_list)
-  |> should.equal(
-    ambiguity.Report(
-      gestures: 6,
-      pinned: 6,
-      multi_edit_ambiguous: 0,
-      scope_ambiguous: 6,
-      duplicated: 0,
-    ),
-  )
+  |> should.equal(ambiguity.Report(
+    gestures: 6,
+    pinned: 6,
+    multi_edit_ambiguous: 0,
+    scope_ambiguous: 6,
+    duplicated: 0,
+  ))
 }
 
 pub fn corpus_14_numeric_record_pins_its_gestures_test() {
   // Two numeric leaves, distinct paths: the constant lens's demo targets,
   // every gesture pinned.
   report_of(corpus_14_numeric_record)
-  |> should.equal(
-    ambiguity.Report(
-      gestures: 2,
-      pinned: 2,
-      multi_edit_ambiguous: 0,
-      scope_ambiguous: 0,
-      duplicated: 0,
-    ),
-  )
+  |> should.equal(ambiguity.Report(
+    gestures: 2,
+    pinned: 2,
+    multi_edit_ambiguous: 0,
+    scope_ambiguous: 0,
+    duplicated: 0,
+  ))
 }
 
 pub fn invariant_pinned_plus_multi_is_gestures_test() {
