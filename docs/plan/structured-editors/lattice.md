@@ -150,3 +150,40 @@ after weave-m2 per PLAN.md §5.
   escalation. M3/M4 and workspace scale recorded out of scope with reasons.
   Reviewed by delegate before any lattice work item starts; kill-gate rule
   (M0 signal) stated up front, same form as weave M0.
+- 2026-12-15, delegate (task `lattice-plan`, plan-before-work gate): the
+  plan is reviewed and lattice may start (weave closed at 1df7c74b, so the
+  PLAN.md §5 order holds). Re-verified the plan's claims against the tree
+  today, after weave closed:
+  - `editable.from_annotated` / `to_annotated` are the bidirectional pair
+    (`packages/morph/src/morph/editable.gleam:92` / `:297`); the panic claim
+    is exact - bare `Cons`/`Extend`/`Overwrite` panic at `editable.gleam`
+    lines 105/113/120 (each prints its name first). L0.1's coverage probe
+    therefore has a precise target: run every corpus IR through
+    `from_annotated` and record which programs stay off those three paths.
+  - `projection.gleam` (Projection/Focus) and `buffer.gleam` (Buffer/
+    History) exist as the plan claims; morph's test dir carries the trunk
+    property tests L1.2 extends rather than reinvents.
+  - Dependency subset confirmed against `packages/lever/gleam.toml` and
+    `packages/website/gleam.toml`: `eyg_ir`, `eyg_parser`, `morph`, `lustre`,
+    `gleam_json`, `gleam_stdlib` are all already used in-tree. The new
+    `packages/lattice/gleam.toml` adds no external dependency, so the PLAN.md
+    §7 escalation ("new gleam.toml dependencies") is not triggered - the same
+    reading the lever precedent was built on. Recorded here so the M0 gate
+    does not re-litigate it.
+  - Notation scope is limited as the task requires: exactly three notations
+    (text, table, diagram) at L2.2; the canonical-inverse rule for extend
+    chains is a recorded decision owed BEFORE L2.2 starts (not now - it needs
+    the L2.1 registry shape in hand); the sidecar is disposable and may never
+    become load-bearing (L2.3 + pitfall 5). Nothing beyond these three
+    notations is in scope; a fourth is a scope change for the operator.
+  - The ~15-editor bound (pitfall 1) is carried as L1.1's acceptance rule:
+    the three M0 core editors plus the shared grammar-cell editor plus the
+    L1.1 sugar set must fit the bound; hitting it is a signal to stop adding,
+    not to redesign.
+  Decisions of record from this review: (1) L0.1 runs BEFORE any app code -
+  the coverage probe decides the demo surface, so the kill gate is judged on
+  programs morph can actually represent; (2) any panic hit during L0.1 is a
+  recorded finding, never a silent workaround (the plan's rule, reaffirmed);
+  (3) the M0 kill signal stays "is a cell tree expressible without per-node
+  imperative code?" - if the three core editors need hand-written per-node
+  code, stop and report.
