@@ -1,0 +1,152 @@
+# lattice — milestone plan
+
+Level 2 of 3. Parent: `PLAN.md` §6.4. Work items map to goal tasks
+`lattice-plan` (this document), `lattice-m0`, `lattice-m1`, `lattice-m2`.
+
+## Scope
+
+The third app: a keyboard-first, cell-based projectional editor in the MPS
+tradition (source §3). The IR (`.eyg.json`) is the only truth; the notation
+for each node is a *choice*, not a fixed rendering. Host: web (Gleam/Lustre
+app, like lever) — the pure core stays host-agnostic so a TUI can be a second
+consumer later (source principle 6); no TUI in this scope.
+
+- **M0** (task `lattice-m0`, **KILL GATE**): cell framework + editors for the
+  3 core IR nodes (`lambda`/`apply`/`let`), IR-only storage. Learn-or-kill:
+  *is a cell tree expressible without per-node imperative code?* If the three
+  core editors cannot be written as pure IR→cell-tree functions, **stop and
+  report** (same rule as the other kill gates).
+- **M1** (task `lattice-m1`): `Editable` sugar editors + zipper navigation
+  with property tests. Learn-or-kill: *do all navigation invariants hold
+  (up/down inverse, no dead ends)?*
+- **M2** (task `lattice-m2`, added at plan-revision, PLAN.md D5): notation
+  registry + 3 notations (text, table, diagram) + layout sidecar.
+  Learn-or-kill: *does a notation switch preserve selection and undo
+  correctly?*
+
+Out of scope (PLAN.md D5, source §lattice milestones): M3 structural diff,
+M4 three-way merge + TUI, workspace scale (module graph, imports,
+cross-module navigation — source's "most expensive" hard problem; recorded as
+the known gap, not built here).
+
+## Layout decision (L1, recorded 2026-12-15)
+
+`packages/lattice`, following the lever precedent: new package, web target,
+one Lustre app over a pure core.
+
+- **Dependencies are a subset of what the tree already uses**: `gleam_stdlib`,
+  `eyg_ir`, `eyg_parser`, `morph`, `lustre`, `gleam_json`. No new external
+  dependency → no escalation needed (PLAN.md §7). `gleeunit` as a
+  dev-dependency is the repo-wide convention (verified 2026-12-15: present in
+  gleam_ir, gleam_parser, gleam_analysis, morph, lever, website); open
+  decision O1 covers only *using* it for a perf smoke harness, not its
+  presence.
+- **`morph` facts, verified against the tree 2026-12-15**
+  (`packages/morph/src/morph/`): `editable.from_annotated` /
+  `editable.to_annotated` are a bidirectional pair over
+  `ir.Node(m) <-> Editable`; `Editable` = `Pattern` (Bind/Destructure) +
+  `Expression` (Variable, Block, Call, Function, List, Record, Select, Case,
+  …) + `Assignments`; `projection.gleam` carries `Projection`/`Focus`;
+  `buffer.gleam` carries `Buffer`/`History` (projection + undo + analysis).
+  `editable.from_annotated` **panics on bare `Cons`/`Extend`/`Overwrite`**
+  (reachable IR states) — M0 must keep to IR states the corpus actually
+  produces, and record any panic hit as a finding, not work around it
+  silently.
+- The source's "vendor morph" note is moot: morph is already in this tree
+  (`packages/morph`, 34+ tests incl. navigation property tests from trunk).
+
+## M0 work items (task `lattice-m0`, kill gate)
+
+- **L0.1 — morph/IR coverage probe (pure, before any app code).** Run
+  `editable.from_annotated` over the benchmark corpus IR; record which
+  programs parse to `Editable` cleanly and which hit the bare-Cons/Extend/
+  Overwrite panic paths. Output: a coverage note in the status board. This
+  decides which corpus programs the M0 editors may be demonstrated on.
+- **L0.2 — cell model + 3 core editors (pure).** `Cell = Constant(text) |
+  Property(lens) | Collection(child editors) | Child(editor)` plus
+  `editor(ir.Node) -> Cell tree` for `lambda`, `apply`, `let`. Every editor
+  is a pure function; no imperative per-node code (the M0 signal). Simple
+  leaf variants (variables, integers, strings) get one shared grammar-cell
+  editor; anything that would need hand-written code per node is a kill-signal
+  datum, recorded.
+- **L0.3 — IR-only storage.** Open `.eyg.json` via `eyg_ir` decode, render
+  the cell tree, apply edits through one `update` function, re-render. No
+  sidecar, no layout file: the document is the IR alone.
+- **L0.4 — Lustre app shell + signal recording.** Minimal app over L0.3
+  (open, navigate the 3 core nodes, edit a value, see it re-render);
+  demonstrate on the L0.1-covered corpus programs; record the learn-or-kill
+  verdict in the Review below. Gate: `bin/agent/gate.sh lattice` PASS.
+
+## M1 work items (task `lattice-m1`)
+
+- **L1.1 — `Editable` sugar editors.** Cells over `morph.Editable` variants
+  (Function/Block/Call/Record/List/Case), reusing `to_annotated` for
+  edit→IR. The ~15-editor bound from the source pitfalls checklist applies.
+- **L1.2 — zipper navigation with property tests.** Navigation over the
+  projection (screen order), never the IR (source principle 3). Invariants
+  from the trunk navigation spec (`navigation-spec.md`): up-then-down =
+  identity, no dead ends, no unreachable nodes. Property tests, not examples.
+  **O2 trigger:** if navigation needs morph walk-closure extensions, O2's
+  deferral fires — escalate to the operator before building it.
+- **L1.3 — buffer integration.** `morph.Buffer` for undo; the analysis rule
+  "navigation preserves analysis; only edits invalidate it" (source
+  principle 4) enforced and tested; analysis = `gleam_analysis` over the IR.
+- **L1.4 — signal + demo.** Run the navigation property suite; record the
+  verdict; demo on corpus programs from L0.1's covered set.
+
+## M2 work items (task `lattice-m2`)
+
+- **L2.1 — notation registry.** `Notation = { id, appliesTo, cellTree,
+  defaultFor }`; notation is data, not code paths (source principle 2).
+  Lookup by node path with a deterministic default.
+- **L2.2 — 3 notations.** text (source-like sugar), table (records/lists as
+  rows), diagram (case trees). **Notation determinism** (source hard problem
+  1): every notation choice is persisted or deterministically derived, and
+  the canonical-inverse rule for `extend` chains (which record literal gets
+  printed?) is written down as a decision with rationale before L2.2 starts.
+- **L2.3 — layout sidecar.** `.eyg.layout.json`: notations, collapse state.
+  Disposable but versioned; **must not become load-bearing** — a program
+  opens with its defaults when the sidecar is absent (source pitfall).
+- **L2.4 — signal + demo.** Property test: switching notation preserves
+  selection (same IR path) and undo (buffer unchanged by the switch); demo
+  one program shown in all 3 notations on the corpus.
+
+## Pitfalls checklist (source §lattice) — honoured, checked at close
+
+- [ ] Don't rebuild MPS: ~15 editors, not 300 — scope ruthlessly (L1.1).
+- [ ] Notation change is explicit and undoable, never implicit (L2.4 test).
+- [ ] Workspace resolution is not editing — two subsystems; workspace work
+      stays out of scope entirely (no conflation by omission).
+- [ ] No private diff format — moot while M3 is out of scope; revisit when
+      structural diff is proposed.
+- [ ] Sidecar never load-bearing (L2.3).
+- [ ] Not keyboard-only: icons/menus alongside keys, both through one
+      `update` (L0.4, principle 6).
+
+## Principles (source §lattice, carried verbatim as acceptance criteria)
+
+1. One tree, many projections, zero exceptions.
+2. Notation is data, not code paths.
+3. Screen order is the navigation truth; tree order is the semantics.
+4. Navigation preserves analysis; only edits invalidate it.
+5. Every version is expressible as a set of edits over a shared-with-holes
+   base. (M3/M4 concern; recorded so M0-M2 do not paint into a corner.)
+6. No action is mouse-only or key-only; both paths go through one `update`.
+
+## Order
+
+L0.1 → L0.2 → L0.3 → L0.4 (kill gate) → Review → L1.1-L1.4 → Review →
+L2.1-L2.4 → Review. No work item starts before this plan is reviewed and the
+previous milestone's Review entry exists (PLAN.md §4). lattice starts only
+after weave-m2 per PLAN.md §5.
+
+## Review
+
+- 2026-12-15, delegate (task `plan-revision`, goal expansion D5): created
+  with M0-M2 scope. Layout decision (L1) verified against the tree the same
+  day: morph present with bidirectional `from_annotated`/`to_annotated`,
+  Projection/Focus and Buffer/History modules, gleeunit dev-dep universal in
+  the repo; dependency subset introduces no new external dependency and no
+  escalation. M3/M4 and workspace scale recorded out of scope with reasons.
+  Reviewed by delegate before any lattice work item starts; kill-gate rule
+  (M0 signal) stated up front, same form as weave M0.

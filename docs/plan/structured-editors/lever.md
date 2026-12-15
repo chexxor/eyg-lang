@@ -14,11 +14,15 @@ handles; a pointer/field edit synthesizes the IR edit that makes it true.
 - **M1** (task `lever-m1`): provenance tracing — drag/field edits patch
   constants, then record-field and list-element lenses; preview before
   apply; one gesture = one undo. Learn-or-kill: *is provenance tracing
-  through `apply`/`let` tractable?*
+  through `apply`/`let` tractable?* — answered YES for the pure subset
+  (Review below).
+- **M2** (task `lever-m2`, added at plan-revision, PLAN.md D5): demonstrate
+  the list/constant lenses in the browser on the corpus and log the
+  ambiguity rate. Learn-or-kill: *how often is the naive edit ambiguous?*
 
-Out of scope at prototype depth (PLAN.md D3): parameterization and the
-ambiguity chooser (source M3), effect gating beyond a minimal freshness
-gate (source M4), user studies.
+Out of scope (PLAN.md D5): parameterization and the ambiguity chooser
+(source M3), effect gating beyond a minimal freshness gate (source M4),
+user studies.
 
 ## Layout decision (L1)
 
@@ -112,6 +116,29 @@ gate (source M4), user studies.
   lens/synth/provenance (hand-rolled cases, no new dependency);
   `bin/agent/audit.sh` exit 0.
 
+## M2 work items (task `lever-m2`)
+
+The source places record/list lenses at M2; this effort built them at M1
+(L1.3) and closed M1 with them unit-tested but browser-undemonstrated
+(Review, M1 close-out finding). M2 is demonstration plus the source's
+signal, not new lens code:
+
+- **L2.1** coverage decision (open decision O4, PLAN.md §8.1): extend the
+  shadow tracer to builtins, or add pure list/constant demo programs to the
+  corpus, so the list and constant lenses get a browser demonstration.
+  Decide at start and record here; the choice trades tracer scope against
+  corpus scope.
+- **L2.2** browser demonstration of the list-element and constant lenses on
+  the corpus (or the demo programs L2.1 chooses), same edit discipline as
+  M1: preview before/after, apply, one undo (pitfall 5). Evidence: commands
+  plus observed output (headless Chromium harness, as M1).
+- **L2.3** ambiguity rate (source §lever M2 signal): for naive edits on at
+  least three corpus programs, count how often more than one minimal edit
+  satisfies the gesture (ambiguous provenance), and log the rate. No chooser
+  UI (that is M3) — the rate is the finding.
+- M2 gates: `bin/agent/gate.sh lever` PASS; `bin/agent/audit.sh` exit 0;
+  Review entry plus findings updated (PLAN.md D6: no close on assertion).
+
 ## Pitfalls checklist (source §1) — honoured, checked at close
 
 1. Canvas is never the only surface — L0.4; verified at M0 close.
@@ -133,9 +160,10 @@ are M3 and out of scope here; the plan says so rather than pretending.
 ## Order
 
 L0.1 → L0.2 → L0.3 → L0.4 → L0.5 → M0 review → L1.1 → L1.2 → L1.3 →
-L1.4/L1.5 → L1.6 → M1 review. lever closes (both milestones demonstrated,
-findings document written, plan Review updated) before weave starts
-(PLAN.md §5).
+L1.4/L1.5 → L1.6 → M1 review → L2.1 → L2.2 → L2.3 → M2 review. lever closes
+(all three milestones demonstrated, findings document written, plan Review
+updated) before weave-m2 starts (PLAN.md §5; weave-m1 was in flight at the
+scope expansion and completes first).
 
 ## Review
 
@@ -291,3 +319,10 @@ findings document written, plan Review updated) before weave starts
 
   M1 complete. lever is done: both milestones demonstrated, findings recorded.
   Next: weave (PLAN.md §5) — starts only now that lever is closed.
+
+- 2026-12-15, delegate (plan-revision, task `plan-revision`): M2 section
+  added (PLAN.md D5). The source's M2 lens work is already built (M1 L1.3);
+  M2 is the browser demonstration of the list/constant lenses (closing the M1
+  coverage finding) plus the ambiguity-rate signal, with the tracer-vs-corpus
+  coverage decision (O4) deferred to L2.1 start. No new dependencies, so no
+  escalation. M2 gate per PLAN.md D6.

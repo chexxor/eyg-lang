@@ -1,7 +1,7 @@
 # weave — milestone plan
 
 Level 2 of 3. Parent: `PLAN.md` §6.3. Work items map to goal tasks
-`weave-plan` (this document), `weave-m0`, `weave-m1`.
+`weave-plan` (this document), `weave-m0`, `weave-m1`, `weave-m2`.
 
 ## Scope
 
@@ -17,11 +17,16 @@ constraint: "Weave stays host-editor-based (not browser)").
   (PLAN.md §6.3; source: "If not, stop — everything depends on it").
 - **M1** (task `weave-m1`): LSP with diagnostics + inlay hints, VS Code
   adapter, structural selection (expand/shrink). Learn-or-kill: *is IR↔CST
-  mapping fast enough for per-keystroke use?*
+  mapping fast enough for per-keystroke use?* VS Code/VSCodium is not
+  installed on this host, so the W1.5 adapter demonstration uses the
+  headless-adapter-test path W1.5's gate already permits.
+- **M2** (task `weave-m2`, added at plan-revision, PLAN.md D5): selection
+  property tests across hosts + transformation surface. Learn-or-kill: *does
+  expand-shrink satisfy "up then down = identity" as a property test?*
 
-Out of scope at prototype depth (PLAN.md §6.3, source §"weave"): Emacs/Neovim
-adapters, the transformation menu, dependency analysis, structural clipboard
-beyond cut/copy/paste — all M2+.
+Out of scope (PLAN.md D5, source §"weave"): Emacs/Neovim adapters, dependency
+analysis, structural clipboard beyond cut/copy/paste — M4. The transformation
+menu moves from out-of-scope into M2 (W2.2) at the scope expansion.
 
 ## CST prerequisite risk (named, per the `weave-plan` contract)
 
@@ -74,6 +79,12 @@ hold at 100%, weave stops and reports (the named kill gate in the goal).
   requests per source §weave: `eyg/selectParent`, `eyg/selectChild`,
   `eyg/expandSelection`, `eyg/moveHole{Next,Prev}`; standard
   `publishDiagnostics`, `inlayHint`.
+  **Resolved at plan-revision (2026-12-15): the server lives in `gleam_cli`**
+  (JS-only, bun — the runtime a VS Code adapter spawns; it already depends on
+  `eyg_parser` with the CST, `eyg_analysis`, `eyg_interpreter`; no new
+  package, no new dependency, no escalation). The M0 trigger to split
+  `packages/weave` stays deferred: a separate package is a new `gleam.toml`
+  and needs an explicit operator flag (PLAN.md §8.1).
 - **VS Code adapter**: extends `packages/vscode-eyg` (which already declares
   the `eyg` language + grammar); adds the LSP client, structural selection
   commands and inlay hints. Adapters are thin (~source: "~400 lines each").
@@ -128,6 +139,22 @@ hold at 100%, weave stops and reports (the named kill gate in the goal).
 - M1 gates: `bin/agent/gate.sh <pkg>` PASS (including pure-core property tests
   for the CST mappings and selection algebra); `bin/agent/audit.sh` exit 0.
 
+## M2 work items (task `weave-m2`)
+
+- **W2.1** selection property tests over the corpus: expand/shrink
+  (`eyg/expandSelection`, `eyg/selectParent`, `eyg/selectChild`) satisfy
+  up-then-down = identity and have no dead ends (reuses the trunk navigation
+  invariants; M1 W1.4 builds the algebra, W2.1 proves it on all 30 programs).
+- **W2.2** transformation surface: a subset of the trunk command vocabulary
+  (`wrap`, `split`, `abstract` from `commands.md`) served as LSP custom
+  requests over the CST; every transformation renders back to text losslessly
+  (the M0 round-trip property applies to each).
+- **W2.3** demonstration: selection + at least two transformations on a corpus
+  file through the VS Code adapter and the headless host; evidence = commands
+  plus observed output (PLAN.md D6).
+- M2 gates: `bin/agent/gate.sh <pkg>` PASS; `bin/agent/audit.sh` exit 0;
+  Review entry + findings updated.
+
 ## Pitfalls checklist (source §weave) — honoured, checked at close
 
 1. **Lossless syntax** — comments/layout/blank lines have a CST home; nothing
@@ -145,8 +172,9 @@ keep working." The CST is an affordance layer; the file format never changes.
 ## Order
 
 W0.1 → W0.2 → W0.3 → W0.4 → W0.5 → **M0 kill gate** → W1.1 → W1.2 → W1.3 →
-W1.4 → W1.5 → M1 review. weave closes (M0+M1 demonstrated, findings written,
-Review updated) before lattice starts (PLAN.md §5).
+W1.4 → W1.5 → M1 review → W2.1 → W2.2 → W2.3 → M2 review. weave closes
+(M0+M1+M2 demonstrated, findings written, Review updated) before lattice
+starts (PLAN.md §5).
 
 ## Review
 
@@ -177,3 +205,10 @@ Review updated) before lattice starts (PLAN.md §5).
   (`corpus_snapshot.gleam`, generated from `editors/corpus`) so the gate is
   hermetic on both targets — regenerate after any corpus change. M1 (LSP +
   diagnostics + inlay hints + VS Code adapter + structural selection) is next.
+- 2026-12-15, delegate (plan-revision, task `plan-revision`): M2 section
+  added (PLAN.md D5). Layout resolution recorded: the LSP server lives in
+  `gleam_cli` (no new package/dependency, no escalation; `packages/weave`
+  split stays deferred behind an operator flag). W1.5 note: VS Code/VSCodium
+  is not installed on this host, so the adapter demonstration uses the
+  headless-adapter-test path. M2 = selection property tests (W2.1) +
+  transformation surface (W2.2) + demonstration (W2.3).
