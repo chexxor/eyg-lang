@@ -147,3 +147,48 @@ findings document written, plan Review updated) before weave starts
   flagged for operator ratification with the open perf-harness question;
   M1 bounded to constant/record/list lenses (parameterization deferred to
   a future M3, consistent with D3 prototype depth).
+- 2026-12-15, delegate (M0 close-out): **M0 learn-or-kill signal — *can
+  every `gleam_ir` value be rendered generically?* — answered YES.** All
+  eight `eyg/interpreter/value` constructors render through
+  `lever/value.from_value` (Number/Text/Bytes/Rows/Form/Tagged plus
+  `Inert` for Closure and Partial). Closure and Partial render as inert
+  chips, not editable handles; that is the expected M0 boundary, not a
+  failure — the signal only fails if a constructor cannot render at all,
+  and none does. Evidence: 9 unit tests in `test/lever/value_test.gleam`
+  (one per constructor + record-field sort + `to_text`).
+
+  **Corpus demonstration** (`demo/sweep.cjs`, headless Chromium, zero
+  console errors): **25/30 programs render.** The 5 that do not are all
+  explained, and two are M0 findings:
+  - `09_hole` — parse-only by design (a hole has no value); eval-failed
+    is correct.
+  - `10_extern` — an `extern` declaration needs a runtime loader the empty
+    browser scope does not have.
+  - `01_team_report`, `02_log_analyzer`, `03_task_tracker` (realistic) —
+    these `import "eyg_packages/standard"`; the browser evaluation path
+    uses an empty scope and does not resolve package imports. **Finding:
+    M0 evaluation has no package resolution.** M1+ must add a hub/cache or
+    embed the standard library if realistic programs are to render.
+  - Widget coverage: corpus top-level results are mostly `Number` and
+    `Form`; `Rows`, `Tagged` and `Bytes` are exercised by unit tests but
+    not by any corpus top-level result. **Finding: the corpus does not
+    exercise the list/tagged/bytes widgets end-to-end** — worth a corpus
+    addition or an M1 demo program.
+
+  **Large-program latency** (click→result wall time in the browser,
+  including fetch + parse + eval + widget + DOM patch, `@measured
+  2026-12-15`, loaded host): `02_record` 112 ms, `04_big_list` 124 ms,
+  `01_chain` 146 ms, `03_tower` 151 ms on ~2400–3200-object programs.
+  Against the trunk baselines (trunk.md Review: parse ~15 ms, morph render
+  ≤20 ms at 3k nodes), lever's value pipeline is dominated by interpreter
+  evaluation plus fetch plus DOM patching, not by widget rendering — the
+  render phase itself stays small. Sub-16 ms drag feedback (source §1
+  latency) will need the cached value graph or incremental evaluation the
+  source doc describes; M0 does not attempt it.
+
+  **Gates:** `bin/agent/gate.sh lever` PASS (format --check, build
+  --warnings-as-errors, `gleam test --target javascript --runtime bun`,
+  10 passed); `bin/agent/audit.sh` exit 0. `eyg_packages/` untouched, so
+  `entry.eyg` not re-run for this package.
+
+  M0 complete. Next: M1 (L1.1 provenance investigation).
