@@ -48,3 +48,7 @@ records the move (`notes/porting-modula-world-model.md`) stays local to `error-r
 - 2026-12-15 — a record missing a field reads as a missing effect: under `check`,
   `perform ReadFile({ path: "/x" })` fails "unhandled effect 'offset'" ('limit' when offset is given) -
   a suspected diagnostic bug, not a language rule; the full shape `{ path: "/x", offset: 0, limit: 10 }` works. verify: `packages/gleam_cli/dist/eyg check -c 'perform ReadFile({ path: "/x" })' 2>&1 | grep -q "unhandled effect 'offset'"`
+
+- 2026-12-15 — `world_verify --all` in a fresh worktree marks trap-11 suspect: its verify runs the untracked
+  `packages/gleam_cli/dist/eyg`, absent there. Fix first: `ln -sfn <main-checkout>/packages/gleam_cli/dist packages/gleam_cli/dist`
+  (gitignored, ~0.1 s); undo a suspect write with `git checkout -- docs/world/traps.md`. verify: `test -e packages/gleam_cli/dist/eyg`
