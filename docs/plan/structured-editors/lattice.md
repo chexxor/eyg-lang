@@ -787,3 +787,35 @@ the M0 evidence.
     `bin/agent/gate.sh lattice` PASS (pass=2 fail=0 unverified=0
     uncovered=0). The L2.4 signal (notation switch preserves selection and
     undo) and the sidecar (L2.3) are the remaining M2 work items.
+- 2026-12-15, delegate (task `lattice-m2`, L2.3): **the layout sidecar is
+  done** - `packages/lattice/src/lattice/layout.gleam`, `.eyg.layout.json`.
+  - Shape (the recorded reading of the plan's "notations, collapse state"):
+    `Layout { version, view, collapsed }` - `version` is the format version
+    (a sidecar of another version is dropped, never misread); `view` is the
+    document's notation choice ("text"/"table"/"diagram"); `collapsed` is the
+    IR child-index paths of collapsed nodes. Per-node-kind notation mixing is
+    recorded future work (the plan's M2 scope is one choice per document);
+    the collapse UI is not wired at M2 depth - the format carries the field,
+    the display does not consume it yet. Both recorded, not oversights.
+  - **The never-load-bearing rule (pitfall 5) is the module's shape**:
+    `load` turns absent, undecodable, or wrong-version into `default()` -
+    never a failure to open. `registry(layout)` maps the choice to the view
+    registry; an unknown view id selects the text view (deterministic, never
+    a crash). The sidecar is machine-written, disposable, and never
+    hand-patched: a hand-edited sidecar missing a field fails to decode and
+    falls back to defaults - the intended reading.
+  - Encoding: `gleam_json` (an existing dependency - no new one, no
+    escalation). The sidecar is a display layer; IR-only storage (L0.3) is
+    unchanged - the CLI does not read or write it.
+  - Tests (`layout_test.gleam`, 6): defaults; encode/decode round trip;
+    absent/garbage -> defaults; wrong version -> defaults; the registry
+    selection (record->table, case->diagram, unknown->text); and the
+    pitfall-5 property over the whole corpus - a program renders with an
+    absent/garbage/wrong-version sidecar exactly as with the text view.
+  - Evidence: suite 82 passed, no failures (76 + 6); `bin/agent/gate.sh
+    lattice` PASS (pass=2 fail=0 unverified=0 uncovered=0).
+  - Refinement of the recorded decision (3) ("the app wires the notation
+    switch in L2.2"): the app wiring lands with L2.4, together with the
+    signal tests that drive the switch through the app's `update` - the
+    switch message and the signal are one piece of work, not two. Recorded
+    here so the deviation is a decision, not an omission.
