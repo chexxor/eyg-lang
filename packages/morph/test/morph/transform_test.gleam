@@ -1,4 +1,5 @@
 import eyg/ir/dag_json
+import eyg/parser
 import gleam/json
 import gleam/option.{None}
 import gleeunit/should
@@ -86,6 +87,48 @@ pub fn let_pattern_test() {
   let scope = p.focus_at(source, [0, 1])
   scope.0
   |> should.equal(p.Exp(e.Record([], None)))
+}
+
+// A `"""` block survives the editable round trip unchanged: the string that the
+// editor holds is the same string the parser produced, newlines and all, and the
+// annotated tree rebuilt from it is the tree that went in.
+pub fn multi_line_string_round_trip_test() {
+  let source = "let sql = \"\"\"\n  select 1\n  from t\n  \"\"\"\nsql"
+  let assert Ok(tree) = parser.all_from_string_with(source, True)
+  let program = e.from_annotated(tree) |> e.open_all
+
+  let scope = p.focus_at(program, [0, 1])
+  scope.0
+  |> should.equal(p.Exp(e.String("select 1\nfrom t")))
+
+  rebuild(scope)
+  |> should.equal(program)
+
+  let rebuilt = e.to_annotated(program, [])
+  dag_json.to_string(rebuilt)
+  |> should.equal(dag_json.to_string(tree))
+}
+
+// The block and the ordinary literal of the same value are the same value: the
+// editor cannot tell the two spellings apart.
+pub fn multi_line_string_equals_literal_test() {
+  let assert Ok(block) =
+    parser.all_from_string_with("\"\"\"\n  a\\nb\n  \"\"\"", True)
+  let assert Ok(literal) = parser.all_from_string("\"a\\nb\"")
+  e.from_annotated(block)
+  |> should.equal(e.from_annotated(literal))
+}
+
+// A string with a newline in it is still one leaf: walking the program does not
+// split it, and stepping into it lands on the string itself.
+pub fn multi_line_string_is_one_leaf_test() {
+  let source = "let sql = \"\"\"\n  select 1\n  from t\n  \"\"\"\nsql"
+  let assert Ok(tree) = parser.all_from_string_with(source, True)
+  let program = e.from_annotated(tree) |> e.open_all
+  p.focus_at(program, [0, 1])
+  |> p.zoom_in()
+  |> p.step()
+  |> should.be_ok()
 }
 
 pub fn case_test() {

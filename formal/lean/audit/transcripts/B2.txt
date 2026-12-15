@@ -1,0 +1,7 @@
+OBL #8 covered | comment at :163-164 (+ obligation 2) | the fold is written generically over any `[BEq α]`, so dedup compares the mirrored `Candidate` struct (whose `Published` reference already stands for a `Nat` cid) instead of Gleam’s structural `==` on `Candidate`
+OBL #9 covered | obligation 5 (with the comment at :171-172) | the parameterised `Type(var)` collapses into one `Ty` whose `var` carries a `Bool` flag plus a `Nat`, standing for both `Type(Int)` and `Type(#(Bool, Int))`, and `EffectExtend`’s `#(Type, Type)` pair is curried into two arguments
+OBL #10 covered | comment at :194-197 (obligation 5) | the recursive rebuild that rewrites every node and sets the var flag to `false` becomes the identity
+OBL #11 covered | obligation 7 (and 5) | `Unbound(level: Int)` becomes `unbound : Nat` and `Bound(Mono)` becomes `bound : Ty`
+OBL #12 covered | obligation 4 | the `Dict(Int, binding.Binding)` becomes an insertion-ordered association list keyed by `Nat`, whose key order the pass never observes
+OBL #13 covered | obligation 5 (with 4) | a linear first-match scan returns Lean `Option` where Gleam’s `dict.get` returns `Maybe(Binding) = Sum(Binding, Nil)`
+OBL #14 covered | obligation 4 (and the comment at :215-216) | insert deletes the old entry and appends the new one at the end, so the store’s key order is not the dict’s and `dictSize` is the list length

@@ -1,4 +1,5 @@
 import eyg/compiler
+import eyg/compiler/capability
 import eyg/compiler/js
 import eyg/parser
 import gleam/dict
@@ -318,11 +319,49 @@ pub fn effect_test() {
   |> should.be_error()
 }
 
+// A discharge to an effect the compiled runtime does not perform is refused
+// before it emits.
+//
+// `handle` discharges a program effect by raising `StandardOut`. The compiled
+// runtime performs only what `js.effects` names, so the label is reported with
+// the position it appears at, in the vocabulary the reader sees - instead of
+// dying with "undefined is not a function" at the first handled line, or
+// answering a stub value nobody implemented. The composition that needs
+// `StandardOut` runs on the reference runtime: examples/ffi_composition/
+// demo.eyg names `eyg --ffi ... run` in its own header, and the interpreter
+// suite answers the discharge there.
+pub fn compiled_discharge_outside_the_table_is_refused_test() {
+  let source =
+    "handle Log((line, resume) -> {
+      let _ = perform StandardOut(line)
+      resume(line)
+    }, (_) -> { perform Log(\"hello\") })"
+  let tree =
+    source
+    |> parser.from_string()
+    |> should.be_ok()
+    |> pair.first()
+  // The discharge label is the one reported; the `Log` the handler performs is
+  // in the table and is not.
+  list.any(capability.unsupported(tree), fn(finding) {
+    finding.1 == capability.UnsupportedEffect("StandardOut")
+  })
+  |> should.be_true()
+  list.any(capability.unsupported(tree), fn(finding) {
+    finding.1 == capability.UnsupportedEffect("Log")
+  })
+  |> should.be_false()
+}
+
 pub fn compile_builtin_test() {
   test_eval("!int_compare(1, 2)", tagged("Lt", unit()))
   test_compilation(
     "!int_add(1, 2)",
-    "let int_add = (x) => (y) => x + y;
+    "let int_add = (x) => (y) => {
+  const result = x + y;
+  if (!Number.isSafeInteger(result)) throw {eygBreak: {Unrepresentable: {builtin: \"int_add\", args: [x, y]}}};
+  return result;
+};
 int_add(1)(2)",
     dynamic.int(3),
   )

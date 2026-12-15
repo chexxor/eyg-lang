@@ -1,0 +1,20 @@
+ARMS #36 gleam: t.Fun(a,e,r); t.List(a); t.Promise(a); t.Record(row); t.Union(row); t.RowExtend(_label,field,rest); t.EffectExtend(_label,#(a,b),rest); _ | lean: Ty.arrow a e r; Ty.list a; Ty.promise a; Ty.record r; Ty.union r; Ty.rowExtend _ f r; Ty.effectExtend _ lift reply r; _ (tailsInRow: Ty.var _ i; Ty.rowExtend _ f r; _)
+OK #36 every arm of row_tail_indices and tails_in_row in the same order, with the catch-all last and identical accumulator threading (a before e before r; lift before reply before rest; `i :: acc` matching `[i, ..acc]`)
+
+ARMS #37 gleam: t.Record(_row); _ | lean: Ty.record _; _
+OK #37 record arm first with the catch-all last, and inside it unusedParameter then parameterIsRowTail then Ok(Nil) in the same nested order as Gleam's occurs_in then any(row_tail_indices …) chain
+
+ARMS #38 gleam: t.Var(#(_,index)) if index==parameter; t.Var(#(_,_)); t.Fun; t.List; t.Record; t.Union; t.Promise; t.RowExtend; t.EffectExtend; t.Integer; t.Binary; t.String; t.Empty; t.Never | lean: Ty.var _ index (if/else merging the two Var arms); Ty.arrow; Ty.list; Ty.record; Ty.union; Ty.promise; Ty.rowExtend; Ty.effectExtend; catch-all `t, _, _, _, s => (t, s)` last
+OK #38 same arm order with the parameter guard preceding the fresh-meta case, arguments threaded poly→parameter→replacement→level→store, and the five Gleam leaf arms covered by the trailing identity catch-all with sub-instances instantiated argument-first, then effect, then return
+
+ARMS #39 gleam: InScope; Published(ir.Reference) | lean: inScope; published Ref
+OK #39 same two constructors in the same order, with no extra or missing alternative
+
+ARMS #40 gleam: Candidate(name,origin) | lean: name; origin
+OK #40 the two fields in the same order with the same types
+
+ARMS #41 gleam: External(name,reference) | lean: name; reference
+OK #41 the two fields in the same order with the same types
+
+ARMS #42 gleam: Selection(class,instance,head,origin) | lean: className; inst; head; origin
+OK #42 four fields in the same order and same types, only the first two renamed

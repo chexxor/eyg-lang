@@ -1,0 +1,7 @@
+OBL #64 covered | source comment | `filterSome` is the mirror's hand-written copy of `gleam/list#filter_map` with the list and predicate swapped relative to `List.filterMap` (its `Option` predicate standing for Gleam's `Result(x, Nil)`, obligation 5)
+OBL #65 covered | source 5 | the two `list.filter_map` calls of `candidates` return `Result(Candidate, Nil)` in Gleam and are mirrored as `Option Candidate`
+OBL #66 NOT COVERED | kind representation | severity medium | nothing states that `unique` dedups whole `Candidate` records, so the `Nat` standing for a published reference's `Cid` is compared by the pass, while obligation 2 claims a Cid is only ever a dictionary key or inside `candidate_id`
+OBL #67 covered | source 7 | `findFirst` matches `Nat` pick positions where Gleam's `list.find` compares `Int` pair indices, and returns `Option` where Gleam returns `Result(x, Nil)` (obligation 5)
+OBL #68 covered | source 5 | the mirror's `findFirst` is `Option`-returning and `Nat`-indexed where Gleam's `list.find` is `Result`-returning over `Int` positions (obligation 7)
+OBL #69 covered | source 8 | `replaceNode` splits Gleam's pair pattern into a node match then a lookup, with the `_` catch-all standing for every node kind the pass does not inspect and the threaded counter returned unchanged
+OBL #70 covered | source 3 | `chooseF` is threaded with a fuel the Gleam `choose` does not have, which adds the mirror-only `outOfFuel`/`Failure.stuck` arm (`well_formed`'s `Ok(Nil)` becoming `Sum.inl ()`, obligation 5)

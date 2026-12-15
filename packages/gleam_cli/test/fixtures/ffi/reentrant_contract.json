@@ -1,0 +1,102 @@
+{
+  "builtins": [
+    {
+      "name": "list_fold",
+      "arity": 3,
+      "total": true,
+      "kind": "reentrant",
+      "callbacks": [
+        "Log"
+      ],
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "list",
+          "of": {
+            "t": "var",
+            "key": 0
+          }
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "fun",
+          "arg": {
+            "t": "var",
+            "key": 1
+          },
+          "effect": {
+            "t": "empty"
+          },
+          "ret": {
+            "t": "fun",
+            "arg": {
+              "t": "fun",
+              "arg": {
+                "t": "var",
+                "key": 0
+              },
+              "effect": {
+                "t": "var",
+                "key": 2
+              },
+              "ret": {
+                "t": "fun",
+                "arg": {
+                  "t": "var",
+                  "key": 1
+                },
+                "effect": {
+                  "t": "var",
+                  "key": 2
+                },
+                "ret": {
+                  "t": "var",
+                  "key": 1
+                }
+              }
+            },
+            "effect": {
+              "t": "var",
+              "key": 2
+            },
+            "ret": {
+              "t": "var",
+              "key": 1
+            }
+          }
+        }
+      },
+      "notes": "Folds over a list. The reducer is an EYG function and may perform effects; it terminates when the reducer does."
+    },
+    {
+      "name": "int_add",
+      "arity": 2,
+      "total": true,
+      "kind": "pure",
+      "callbacks": [],
+      "type": {
+        "t": "fun",
+        "arg": {
+          "t": "integer"
+        },
+        "effect": {
+          "t": "empty"
+        },
+        "ret": {
+          "t": "fun",
+          "arg": {
+            "t": "integer"
+          },
+          "effect": {
+            "t": "empty"
+          },
+          "ret": {
+            "t": "integer"
+          }
+        }
+      }
+    }
+  ]
+}

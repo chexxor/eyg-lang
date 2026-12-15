@@ -296,6 +296,12 @@ pub fn render_reason_at(reason, context: Context) -> String {
     error.MissingRow(label) -> "missing row '" <> label <> "'"
     error.MissingEffect(label:, candidates: _) ->
       "unhandled effect '" <> label <> "'"
+    error.UnallowedCallback(builtin, label) ->
+      "'!"
+      <> builtin
+      <> "' resumes with row '"
+      <> label
+      <> "', which its declaration does not allow"
     error.TypeMismatch(supplied: supplied, required: required) ->
       mismatch_words(supplied, required, context)
     error.Recursive -> "Recursive"
@@ -304,6 +310,33 @@ pub fn render_reason_at(reason, context: Context) -> String {
       <> render_at(first, context)
       <> " and "
       <> render_at(second, context)
+    error.MissingDictionary(class: class, head: head) ->
+      "missing dictionary '" <> dictionary_name(class, head) <> "'"
+    error.AmbiguousDictionary(class: class, head: head, ids: ids) ->
+      "more than one dictionary for class '"
+      <> class
+      <> "' at '"
+      <> head
+      <> "': "
+      <> string.join(ids, ", ")
+    error.UndeterminedDictionary(class: class) ->
+      "the dictionary for class '" <> class <> "' cannot be chosen yet"
+    error.DictionaryMismatch(class: class, reason: inner) ->
+      "class '"
+      <> class
+      <> "' is used at a type that is not of the class' shape: "
+      <> render_reason(inner)
+    error.DictionaryNotAMember(class: class, instance: instance, reason: inner) ->
+      "'"
+      <> instance
+      <> "' is not a value of class '"
+      <> class
+      <> "': "
+      <> render_reason(inner)
+    error.IllFormedClass(class: class, problem: problem) ->
+      "class '" <> class <> "' is not usable as declared: " <> problem
+    error.AnnotatedTreeMismatch ->
+      "a node of the program has no inference annotation to go with it"
   }
 }
 
@@ -411,6 +444,11 @@ pub fn hint_at(reason, context: Context) -> String {
         [only] -> "did you mean '" <> only <> "'?"
         many -> did_you_mean(many)
       }
+    error.UnallowedCallback(builtin, _label) ->
+      "a re-entrant builtin only resumes into the effect labels its declaration lists; check "
+      <> "the callbacks field of '!"
+      <> builtin
+      <> "'"
     error.TypeMismatch(supplied: supplied, required: required) ->
       case context.role, required {
         Callee, t.Fun(..) ->
@@ -423,6 +461,26 @@ pub fn hint_at(reason, context: Context) -> String {
       "this expression has a recursive type which is not supported"
     error.SameTail(first: _first, second: _second) ->
       "the row tails must be different"
+    error.MissingDictionary(class: class, head: head) ->
+      "define '"
+      <> dictionary_name(class, head)
+      <> "' in scope, or '"
+      <> class
+      <> "_any' for one that fits every type"
+    error.AmbiguousDictionary(_, _, ids: ids) ->
+      "only one of "
+      <> string.join(ids, ", ")
+      <> " can be in scope at this use site: keep one and rename or delete the others, noting that a nearer binding only stands aside a farther one of the same name"
+    error.UndeterminedDictionary(_) ->
+      "the value type the class is used at is not known at this use site, so no dictionary can be picked here"
+    error.DictionaryMismatch(_, _) ->
+      "the value a class names must be used as a record with the class' fields"
+    error.DictionaryNotAMember(_, _, _) ->
+      "an instance must be a record with the class' fields, all at one value type"
+    error.IllFormedClass(_, _) ->
+      "a class row must be a record row that mentions its parameter, and that parameter index must not be used as a row tail"
+    error.AnnotatedTreeMismatch ->
+      "inference annotates every node of the program it returns; report this to the tool's maintainers"
   }
 }
 
@@ -500,6 +558,12 @@ fn mentions_in_row(rows, id: Int) -> Bool {
       || mentions_in_row(rest, id)
     _ -> False
   }
+}
+
+/// The name of the binding the selection convention looks for: `<class>_<head>`,
+/// where `<head>` names the head constructor of the value type the class is used at.
+fn dictionary_name(class: String, head: String) -> String {
+  class <> "_" <> head
 }
 
 fn row_docs(r, label: Label) -> List(Document) {

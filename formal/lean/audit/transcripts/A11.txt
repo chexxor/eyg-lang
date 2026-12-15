@@ -1,0 +1,20 @@
+ARMS #71 gleam: no case arms - record construction only: `Context(env:, eff:, level:, bindings:, expected_type:)` (contextual.gleam:12-20) | lean: no case arms - `structure Context { env, eff, level, bindings, expectedType }` (Theorems.lean:3054-3059)
+OK #71 the five fields are the five fields, declared in the same order; `Dict(Int, Binding)` standing for `Store` and `Int` for `Nat` are the representations obligations 4 and 7 already name
+
+ARMS #72 gleam: no arms: `let bindings = dict.new()`, `Context([], t.Empty, 1, bindings, None)` (24-26) | lean: no arms: `{env := [], eff := Ty.empty, level := 1, bindings := [], expectedType := none}` (3064-3066)
+OK #72 every position of the record literal is the same value in the same slot, `t.Empty` being `Ty.empty` and `dict.new()` the empty store
+
+ARMS #73 gleam: no arms: `let #(t, bindings) = binding.mono(1, bindings)` then `Context([], t, 1, bindings, None)` (30-33) | lean: no arms: `let (eff, bindings) := mono 1 []` then the same five-field record (3069-3071)
+OK #73 the fresh-unbound-mono step and its threaded store are `mono 1 []` in the same order with the same level 1, and the four untouched fields match position by position
+
+ARMS #74 gleam: no arms: `Context(..context, expected_type: Some(expected))` (52-54) | lean: no arms: record update `expectedType := some expected`, the other four fields copied from `c` (3074-3076)
+OK #74 only the expectation is written, and the `Some`/`some` polarity is the one obligation 5 fixes
+
+ARMS #75 gleam: no arms: `let eff = t.EffectExtend(label, #(lift, lower), eff)`, `Context(..context, eff:)` (36-40) | lean: no arms: `Ty.effectExtend label lift lower c.eff`, other four fields copied (3079-3081)
+OK #75 the effect constructor takes label, lift, lower, inner effect in that order on both sides - Gleam's `#(lift, lower)` pair is the two curried arguments in the mirror - and env/level/bindings/expectedType are carried through unchanged
+
+ARMS #76 gleam: `list.fold_right(effects, context, fn(context, effect) { let #(label, #(lift, lower)) = effect; with_effect(context, label, lift, lower) })` (42-46); fold arms: empty -> init, cons -> f(head, fold(tail)) | lean: `[] => c`; `(label, (lift, lower)) :: rest => withEffect (withEffects c rest) label lift lower` (3085-3087)
+OK #76 for `[e1, e2]` both compute `withEffect (withEffect c e2) e1`, so the fold direction, the empty case and the destructuring of the pair all agree
+
+ARMS #77 gleam: no arms: `Analysis(bindings: Dict(Int, binding.Binding), tree: ir.Node(#(Result(Nil, error.Reason), binding.Mono, binding.Mono, List(#(String, binding.Poly)))), original: ir.Node(meta))` (56-68) | lean: no arms: `structure Analysis { bindings : Store, tree : List ANode, original : List Expr }` (3094-3097)
+OK #77 the three fields are the three fields; the nested annotated node of Gleam is stored as the flattened list of node annotations and the `meta` parameter is erased, which the citation itself names as obligations 11 and 8

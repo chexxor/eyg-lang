@@ -61,11 +61,63 @@ let b = "line one\nline two"
 "she said \"hi\""
 ```
 
+### Multi-line strings
+
+A `"""` block is a string written across lines. The line break after the opening
+`"""` is not part of the value. The column the closing `"""` sits in is the
+indentation every content line must start with, and that indentation is removed from
+each line. Escapes are read after the layout rules, so a `\n` in the text is content,
+not layout.
+
+Both are opt-in. `"""` is lexed as a block only when the program is run with
+`--classes <table>`, the same flag that turns on the class-dictionary pass (see
+[class dictionaries](./class_dictionaries.md)). With the flag off, three quotes in a
+row are still what they always were - an empty string, a literal that happens to span
+lines, and another empty string:
+
+```eyg
+// run
+let sql = """
+  select 1
+  """
+perform StandardOut(sql)
+// error: unexpected
+```
+
+An empty table is enough to switch the syntax on, because there is no class to fill in:
+
+```json
+[]
+```
+
+```eyg
+// run --classes []
+let sql = """
+  select 1
+  from t
+  """
+perform StandardOut(sql)
+// -> select 1
+// -> from t
+```
+
+The block is an ordinary string the moment it is read: `"""` with the same resulting
+value is the same node as `"..."`, so it checks, hashes and prints exactly the same
+way.
+
 ---
 
 ## Variables
 
 A variable is any lowercase identifier (letters, digits, and underscores, starting with a letter or underscore).
+
+An unbound lowercase identifier is an error (`variable undefined`), except in one case
+documented separately: when its label names a class, a dictionary-selection elaboration
+can replace it with the instance for the value type at that use site. See
+[class dictionaries](./class_dictionaries.md). The pass is opt-in: it runs only when the
+command is given a class table with `--classes <table>`. `eyg elaborate` always runs it; `eyg
+run`, `eyg eval` and `eyg check` run it when they are given a table and never otherwise, so
+without the flag an unbound class name still reports the plain undefined-variable error.
 
 ```eyg
 let _ = x

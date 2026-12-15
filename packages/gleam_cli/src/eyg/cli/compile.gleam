@@ -13,32 +13,59 @@
 
 import eyg/cli/diagnostics
 import eyg/cli/internal/config
+import eyg/cli/internal/contract
+import eyg/cli/internal/opt_in
 import eyg/cli/report
 import eyg/compiler
 import eyg/compiler/capability
 import eyg/compiler/js
 import gleam/dict
+import gleam/list
 import loam/source as source_io
 import loam/system
 import touch_grass/source
 
 pub fn execute(
   input: source.Input,
-  _config: config.Config,
+  config: config.Config,
   format: report.Format,
 ) -> system.Effect(Result(Int, String)) {
   use cwd <- system.then(system.cwd())
   use cwd <- system.try(cwd)
   use code <- system.then(source_io.read_input(input))
   use code <- system.try(code)
+  // A syntax error is a diagnostic like every other failure: it names the file
+  // and the bytes, and it goes on the channel.
   use node <- report.try_parse(
-    source.parse_diagnostic(code, input, cwd),
+    source.parse_diagnostic_with(code, input, cwd, opt_in.blocks(config.opt_in)),
     format,
   )
-  let refused = diagnostics.from_capability(capability.unsupported(node), cwd)
-  use Nil <- report.halt_on(refused, format)
-  use Nil <- system.then(
-    system.stdout(compiler.to_js(node, dict.new(), js.basic())),
-  )
-  system.Done(Ok(0))
+  opt_in.with_classes(node, cwd, config, fn(program) {
+    let refused =
+      diagnostics.from_capability(capability.unsupported(program), cwd)
+    use Nil <- report.halt_on(refused, format)
+    // The same declaration the checker used. The backend needs it too: a granted
+    // name is only meaningful in the emitted JavaScript if the emitted JavaScript
+    // says where the function comes from.
+    use grant <- system.then(contract.declare(config))
+    use #(_grant, foreign) <- system.try(grant)
+    let emitted =
+      list.map(foreign, fn(function) {
+        js.Foreign(
+          name: function.name,
+          export: function.export,
+          module: function.module,
+          arity: function.arity,
+        )
+      })
+    use Nil <- system.then(
+      system.stdout(compiler.to_js_with(
+        program,
+        dict.new(),
+        js.basic(),
+        emitted,
+      )),
+    )
+    system.Done(Ok(0))
+  })
 }

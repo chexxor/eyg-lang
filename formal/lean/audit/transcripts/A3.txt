@@ -1,0 +1,20 @@
+ARMS #15 gleam: none (`gleam/dict#size`, no case body quoted) | lean: none (`s.length`)
+OK #15 `dictSize s = s.length` against `dict.size(bindings)`, with `Store` the admitted association list whose keys are kept distinct by `dictInsert`
+
+ARMS #16 gleam: none (`new`/`mono` are let-bindings, no case) | lean: none
+OK #16 `mono` returns `(Var(size), insert(bindings, size, Unbound(level)))` in the same tuple order as `#(t.Var(i), bindings)`, with `size` taken before the insert
+
+ARMS #17 gleam: `Var(i)`; `Fun(arg, eff, ret)`; `Integer`; `Binary`; `String`; `Empty`; `List(el)`; `Record(rows)`; `Union(rows)`; `RowExtend(label, field, rest)`; `EffectExtend(label, #(lift, reply), rest)`; `Never`; `Promise(inner)` | lean: `0, t, _`; `k+1, t, s` (inner: `var _ i`; `arrow a e r`; `list a`; `record r`; `union r`; `rowExtend l f r`; `effectExtend l lift reply r`; `promise a`; `_`)
+OK #17 every Gleam arm is either spelled out or folded into the trailing catch-all `_ => t`, which returns exactly what the identity arms `Integer/Binary/String/Empty/Never` return; the catch-all is last so no specific arm is shadowed, and the threaded `(t', s)` chase order matches
+
+ARMS #18 gleam: none (`dict.new()` passed as `subs`) | lean: none (`abbrev`)
+OK #18 `Subs := List (Nat × Mono)` stands for the `subs` dict, an abstraction the citation itself declares
+
+ARMS #19 gleam: `Var(#(True, i))`; `Var(#(False, i))`; `Fun(arg, eff, ret)`; `Integer`; `Binary`; `String`; `Empty`; `List(el)`; `Record(rows)`; `Union(rows)`; `RowExtend(label, field, rest)`; `EffectExtend(label, #(lift, reply), rest)`; `Never`; `Promise(inner)` | lean: `var true i`; `var false i`; `arrow a e r`; `list a`; `record r`; `union r`; `rowExtend l f r`; `effectExtend l lift reply r`; `promise a`; `t` (catch-all)
+OK #19 the `True/False` var arms, the subterm sequencing (`arg, eff, ret`; `field, rest`; `lift, reply, rest`) and the returned `(mono, bindings, subs)` triple all line up; the constants missing from the Lean list fall to the trailing catch-all returning `(t, s, u)`, identical to the Gleam identity arms
+
+ARMS #20 gleam: none (`instantiate` is a let-binding) | lean: none
+OK #20 `bindingInstantiate` returns `(doInst p lvl s [].1, .2.1)` i.e. `(mono, bindings)` with `[]` standing for `dict.new()`, discarding the `subs` component exactly as `instantiate` does
+
+ARMS #21 gleam: `IntegerHead`; `StringHead`; `BinaryHead`; `ListHead`; `FunHead`; `PromiseHead`; `RecordHead(List(String))`; `UnionHead(List(String))`; `OpenHead` | lean: `intHead`; `stringHead`; `binaryHead`; `listHead`; `funHead`; `promiseHead`; `recordHead (List String)`; `unionHead (List String)`; `openHead`
+OK #21 the nine constructors appear in the same order with the same arities, the two label-carrying heads at the same positions

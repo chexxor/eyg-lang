@@ -1,11 +1,14 @@
 import dag_json
 import eyg/interpreter/break
 import eyg/interpreter/expression as r
+import eyg/interpreter/ffi
 import eyg/interpreter/state
 import eyg/interpreter/value as v
 import eyg/ir/dag_json as codec
 import eyg/ir/tree as ir
 import gleam/dynamic/decode
+import gleam/int
+import gleam/io
 import gleam/json
 import gleam/list
 import gleam/string
@@ -20,6 +23,9 @@ type Fixture {
     name: String,
     source: ir.Node(Nil),
     effects: List(Effect),
+    // Host modules this fixture declares. Registering them is what makes the
+    // foreign names in `source` callable at all.
+    ffi: List(String),
     final: Result(Value, state.Reason(Nil)),
   )
 }
@@ -105,6 +111,31 @@ fn effect_decoder() {
   decode.success(Effect(label, lift, reply))
 }
 
+// A break can carry a value. The flat form (`{"UndefinedVariable": "acc"}`)
+// is kept for the breaks that carry only a name; the structured form
+// (`{"Unrepresentable": {"builtin": ..., "args": [...]}}`) is for the breaks
+// whose payload is what the assertion is about.
+fn unrepresentable_decoder() {
+  use builtin <- decode.field("builtin", decode.string)
+  use args <- decode.field("args", decode.list(value_decoder()))
+  decode.success(break.Unrepresentable(builtin, args))
+}
+
+fn incorrect_term_decoder() {
+  use expected <- decode.field("expected", decode.string)
+  use got <- decode.field("got", value_decoder())
+  decode.success(break.IncorrectTerm(expected, got))
+}
+
+// A perform with no handler in the machine's stack raises this break, carrying
+// the value the program lifted. The payload is the assertion: the label alone is
+// not enough to pin what the program actually raised.
+fn unhandled_effect_decoder() {
+  use label <- decode.field("label", decode.string)
+  use lift <- decode.field("value", value_decoder())
+  decode.success(break.UnhandledEffect(label, lift))
+}
+
 fn expectation_decoder() {
   decode.one_of(
     {
@@ -129,6 +160,27 @@ fn expectation_decoder() {
                 use _ <- decode.field("NotImplemented", decode.string)
                 decode.success(Error(break.Vacant))
               },
+              {
+                use reason <- decode.field(
+                  "Unrepresentable",
+                  unrepresentable_decoder(),
+                )
+                decode.success(Error(reason))
+              },
+              {
+                use reason <- decode.field(
+                  "IncorrectTerm",
+                  incorrect_term_decoder(),
+                )
+                decode.success(Error(reason))
+              },
+              {
+                use reason <- decode.field(
+                  "UnhandledEffect",
+                  unhandled_effect_decoder(),
+                )
+                decode.success(Error(reason))
+              },
             ],
           ),
         )
@@ -147,8 +199,9 @@ fn suite_decoder() {
       [],
       decode.list(effect_decoder()),
     )
+    use hosts <- decode.optional_field("ffi", [], decode.list(decode.string))
     use expected <- decode.map(expectation_decoder())
-    Fixture(name, source, effects, expected)
+    Fixture(name, source, effects, hosts, expected)
   })
 }
 
@@ -170,7 +223,12 @@ fn check_evaluated(name, got, expected) {
 pub fn evaluation_suite_test() {
   let dir = "../../spec/evaluation/"
   let tests =
-    ["core_suite.json", "builtins_suite.json", "effects_suite.json"]
+    [
+      "core_suite.json",
+      "builtins_suite.json",
+      "effects_suite.json",
+      "ffi_suite.json",
+    ]
     |> list.map(fn(file) {
       simplifile.read_bits(dir <> file)
       |> should.be_ok
@@ -179,8 +237,20 @@ pub fn evaluation_suite_test() {
     })
     |> list.flatten
 
+  io.println(
+    "Reference runtime: "
+    <> int.to_string(list.length(tests))
+    <> " fixtures from spec/evaluation/",
+  )
+
   list.map(tests, fn(fixture) {
-    let Fixture(name, source, effects, expected) = fixture
+    let Fixture(name, source, effects, hosts, expected) = fixture
+    list.each(hosts, fn(module) {
+      case ffi.read_certificate(module) {
+        Ok(declarations) -> ffi.register(module, declarations)
+        Error(reason) -> panic as { name <> " cannot load host: " <> reason }
+      }
+    })
     let got = r.execute(source, [])
     let final =
       list.fold(effects, got, fn(return, expected) {

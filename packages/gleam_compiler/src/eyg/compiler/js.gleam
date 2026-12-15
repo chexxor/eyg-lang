@@ -1,7 +1,17 @@
+import eyg/analysis/precondition
 import eyg/ir/tree as ir
 import gleam/int
 import gleam/list
 import gleam/string
+
+/// A function the host declared, as the CLI read it from the module's certificate.
+///
+/// The backend needs four things: the name the program writes, the export in the
+/// module, the module itself and the arity the name is curried over. It does not
+/// need the type - the checker already refused a call whose shape disagrees.
+pub type Foreign {
+  Foreign(name: String, export: String, module: String, arity: Int)
+}
 
 // can't wrap program in `()` because js assumes expression and breaks with let
 // but also cant wrap in `{}` because in brackets is assuemd to be object
@@ -23,7 +33,11 @@ fn assign_to(source: ir.Node(Nil), label) {
 /// There is no host under compiled code, so this table is short on purpose. It
 /// used to carry `Ask: (_) => 10`, a stub that made a compiled program that
 /// performed `Ask` report the number 10 for an effect nobody implemented
-/// (corpus `E3`).
+/// (corpus `E3`). A program that discharges to an effect outside the table -
+/// `StandardOut` above all, which is how `handle` answers a program effect - is
+/// refused before it emits, and the hint names `eyg run` as the runtime that
+/// has the effect; the composition that needs `StandardOut` runs on the
+/// reference runtime, not on this table.
 pub const effects = [
   #("Alert", "(x) => window.alert(x)"),
   #("Log", "(x) => console.log(x)"),
@@ -51,7 +65,28 @@ pub fn basic() -> String {
 }
 
 pub fn render(exp: ir.Node(Nil), handler: String) -> String {
-  let used = ir.list_builtins(exp)
+  render_with(exp, handler, [])
+}
+
+/// Render with the host's declared foreign functions.
+///
+/// A foreign name is emitted as a `let` next to the builtin definitions, so the
+/// program sees it as an ordinary function. The wrapper converts the compiled
+/// representation (cons lists, `{$T, $V}` tags, `Uint8Array` binaries) into the
+/// plain JavaScript a host function is written against, and the answer back.
+/// That is the same conversion the reference interpreter's boundary makes, so the
+/// host function sees the same shapes in both runtimes.
+pub fn render_with(
+  exp: ir.Node(Nil),
+  handler: String,
+  foreign: List(Foreign),
+) -> String {
+  // A builtin the checker discharged at every call site has no caller left: the
+  // guarded definition would be emitted and never reached.
+  let used =
+    exp
+    |> ir.list_builtins
+    |> list.filter(fn(name) { precondition.needs_definition(exp, name) })
   let #(definitions, program) = case needs_effect_runtime(exp) {
     False -> #(list.map(used, render_builtin), do_render(exp))
     True -> {
@@ -61,16 +96,142 @@ pub fn render(exp: ir.Node(Nil), handler: String) -> String {
         ..list.filter(used, fn(x) { x != "bind" && x != "handle" })
       ]
       #(
-        ["let extrinsic = " <> handler, ..list.map(used, render_builtin)],
+        [extrinsic(handler), ..list.map(used, render_builtin)],
         do_render(assign_to(exp, "program")),
       )
     }
   }
-  list.append(definitions, [program])
+  list.append(foreign_definitions(foreign), list.append(definitions, [program]))
   |> list.filter(fn(x) { x != "" })
   |> list.intersperse(";\n")
   |> string.concat
 }
+
+// The host's handler is a map of labels to answers, or a function that decides a
+// label itself. The two forms meet here and nowhere else: a map answers the
+// runtime's question - "does this label have an entry?" - and a label with no
+// entry is the `UnhandledEffect` break the reference machine raises, carrying the
+// value the program lifted; a function handler (`js.basic()`) carries its own
+// table and its own refusal, so the wrapper delegates to it unchanged.
+fn extrinsic(handler: String) -> String {
+  "let eygHost = "
+  <> handler
+  <> ";\nlet extrinsic = (label, value) => {\n  if (typeof eygHost === \"function\") return eygHost(label, value);\n  const handler = eygHost[label];\n  if (handler === undefined) throw {eygBreak: {UnhandledEffect: {label, value}}};\n  return handler(value);\n}"
+}
+
+fn foreign_definitions(foreign: List(Foreign)) -> List(String) {
+  case foreign {
+    [] -> []
+    _ -> [foreign_helper, ..list.map(foreign, render_foreign)]
+  }
+}
+
+fn render_foreign(function: Foreign) -> String {
+  "let "
+  <> function.name
+  <> " = eygForeign("
+  <> json_string(function.module)
+  <> ", "
+  <> json_string(function.export)
+  <> ", "
+  <> int.to_string(function.arity)
+  <> ")"
+}
+
+fn json_string(text: String) -> String {
+  "\"" <> escape_js(text) <> "\""
+}
+
+// The boundary helper. Emitted once, only when a program names a foreign
+// function. `eygToPlain` reads the compiled representation; `plainToEyg` writes
+// it back. A value the boundary cannot carry is a break that names the builtin,
+// never a silent coercion.
+const foreign_helper =
+  "function eygToPlain(value) {
+  if (value === undefined || value === null) return undefined;
+  if (typeof Eff !== 'undefined' && value instanceof Eff) {
+    throw {eygBreak: {Unrepresentable: {builtin: 'foreign', args: []}}};
+  }
+  if (value instanceof Uint8Array) return value;
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value;
+  if (Array.isArray(value)) {
+    const items = [];
+    let cursor = value;
+    while (Array.isArray(cursor) && cursor.length === 2) {
+      items.push(eygToPlain(cursor[0]));
+      cursor = cursor[1];
+    }
+    if (Array.isArray(cursor) && cursor.length === 0) return items;
+    items.push(eygToPlain(cursor));
+    return items;
+  }
+  if (typeof value === 'object' && '$T' in value) {
+    return {[value.$T]: eygToPlain(value.$V)};
+  }
+  const fields = {};
+  for (const [key, inner] of Object.entries(value)) fields[key] = eygToPlain(inner);
+  return fields;
+}
+
+function plainToEyg(value) {
+  if (value === undefined || value === null) return {};
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    // A host that writes the boundary grammar by hand - the only way to express a
+    // tagged union in JavaScript - is normalised, not passed through. This is the
+    // same rule the reference runtime applies, so both sides read one host file
+    // the same way.
+    if ('integer' in value) return value.integer;
+    if ('string' in value) return value.string;
+    if ('binary' in value) return new Uint8Array(Buffer.from(value.binary['/'].bytes, 'base64'));
+    if ('list' in value) return value.list.map(plainToEyg);
+    if ('record' in value) {
+      const fields = {};
+      for (const [key, inner] of Object.entries(value.record)) fields[key] = plainToEyg(inner);
+      return fields;
+    }
+    if ('tagged' in value) return {$T: value.tagged.label, $V: plainToEyg(value.tagged.value)};
+  }
+  if (typeof value === 'number') {
+    if (!Number.isSafeInteger(value)) {
+      throw {eygBreak: {Unrepresentable: {builtin: 'foreign', args: []}}};
+    }
+    return value;
+  }
+  if (typeof value === 'string') return value;
+  if (value instanceof Uint8Array) return value;
+  if (typeof value === 'boolean') return {$T: value ? 'True' : 'False', $V: {}};
+  if (Array.isArray(value)) {
+    return value.reduceRight((tail, item) => [plainToEyg(item), tail], []);
+  }
+  if (typeof value === 'object') {
+    const entries = Object.entries(value);
+    if (entries.length === 1 && typeof entries[0][1] === 'object' && entries[0][1] !== null) {
+      return {$T: entries[0][0], $V: plainToEyg(entries[0][1])};
+    }
+    const fields = {};
+    for (const [key, inner] of entries) fields[key] = plainToEyg(inner);
+    return fields;
+  }
+  throw {eygBreak: {Unrepresentable: {builtin: 'foreign', args: []}}};
+}
+
+function eygForeign(module, exported, arity) {
+  // The host is found in the registry the embedding installs, and only then by
+  // requiring the file. A compiled program run as CommonJS has `require`; one
+  // evaluated inside another process does not, so the registry is the portable
+  // half and require is the convenience.
+  const hosts = globalThis.__eygFfiHosts || {};
+  const source = hosts[module] || (typeof require === 'undefined' ? undefined : require(module));
+  const host = source ? source[exported] : undefined;
+  if (typeof host !== 'function') {
+    throw {eygBreak: {UndefinedBuiltin: exported}};
+  }
+  const gather = (taken, args) => {
+    if (taken === arity) return plainToEyg(host(...args));
+    return (argument) => gather(taken + 1, [...args, eygToPlain(argument)]);
+  };
+  return arity === 0 ? plainToEyg(host()) : gather(0, []);
+}"
 
 fn needs_effect_runtime(node: ir.Node(Nil)) {
   case node.0 {
@@ -141,6 +302,33 @@ fn do_render(source) {
     }
     ir.Apply(#(ir.Apply(#(ir.Builtin("bind"), _), value), _), then) ->
       string.concat(["bind(", do_render(value), ", ", do_render(then), ")"])
+    // A builtin call whose guard the checker discharged. The arguments are integer
+    // literals and the operator's result is provably inside the range the target
+    // represents exactly, so the run-time check could never fire and the call site
+    // is emitted as the operator itself.
+    ir.Apply(#(ir.Apply(#(ir.Builtin(name), _), left), _), right) ->
+      case precondition.discharged_call(exp) {
+        Ok(discharge) ->
+          string.concat([
+            "(",
+            do_render(left),
+            " ",
+            discharge.operator,
+            " ",
+            do_render(right),
+            ")",
+          ])
+        Error(_) ->
+          string.concat([
+            do_render(ir.builtin(name)),
+            "(",
+            do_render(left),
+            ")",
+            "(",
+            do_render(right),
+            ")",
+          ])
+      }
     ir.Apply(f, a) -> string.concat([do_render(f), "(", do_render(a), ")"])
     ir.Variable(x) -> x
     ir.Lambda(x, body) -> {
@@ -314,7 +502,8 @@ let do_handle = (label, handler, m) => {
   if (m.label == label) return handler(m.value)(k);
   return new Eff(m.label, m.value, k);
 }"
-    "int_add" -> "let int_add = (x) => (y) => x + y"
+    "int_add" ->
+      "let int_add = (x) => (y) => {\n  const result = x + y;\n  if (!Number.isSafeInteger(result)) throw {eygBreak: {Unrepresentable: {builtin: \"int_add\", args: [x, y]}}};\n  return result;\n}"
     "int_absolute" -> "let int_absolute = (x) => Math.abs(x)"
     "equal" ->
       "let equal = (x) => (y) => {
@@ -335,8 +524,14 @@ let do_handle = (label, handler, m) => {
   const self = (x) => bind(f(self), (g) => g(x));
   return f(self);
 }"
-    "int_subtract" -> "let int_subtract = (x) => (y) => x - y"
-    "int_multiply" -> "let int_multiply = (x) => (y) => x * y"
+    "never" ->
+      "let never = (value) => {
+  throw {eygBreak: {IncorrectTerm: {expected: \"Never\", got: value}}};
+}"
+    "int_subtract" ->
+      "let int_subtract = (x) => (y) => {\n  const result = x - y;\n  if (!Number.isSafeInteger(result)) throw {eygBreak: {Unrepresentable: {builtin: \"int_subtract\", args: [x, y]}}};\n  return result;\n}"
+    "int_multiply" ->
+      "let int_multiply = (x) => (y) => {\n  const result = x * y;\n  if (!Number.isSafeInteger(result)) throw {eygBreak: {Unrepresentable: {builtin: \"int_multiply\", args: [x, y]}}};\n  return result;\n}"
     "int_divide" ->
       "let int_divide = (x) => (y) => y === 0 ? {$T: \"Error\", $V: {}} : {$T: \"Ok\", $V: Math.trunc(x / y)}"
     "int_parse" ->

@@ -1,0 +1,7 @@
+id unify-leaf-mismatch
+pins unify.gleam#do_unify
+arm report-a-mismatch-of-two-leaves
+expect mismatch
+fuel 500
+level 1
+probe int string

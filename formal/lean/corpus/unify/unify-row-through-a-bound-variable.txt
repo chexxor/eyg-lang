@@ -1,0 +1,8 @@
+id unify-row-through-a-bound-variable
+pins unify.gleam#rewrite_row
+arm row-rewrite-follows-an-already-bound-variable
+expect missing_row
+fuel 500
+level 1
+probe (field a int empty) (v 0)
+binding 0 (bound (field b string empty))

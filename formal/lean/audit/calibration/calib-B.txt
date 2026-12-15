@@ -1,0 +1,45 @@
+=== calibration run B: seeded-mutation recall ===
+date:            2026-11-30T04:32:49Z (session start), finished 2026-11-30T04:47Z
+model:           strata/qwen3.8-flash-next-q2_0
+role:            B - default-branch and return-value auditor
+prompt:          .ai-work/understanding-the-formal-proof/audit/calibration/calib-prompt-B.txt
+pi session id:   calib-b-20261130
+session journal: /tmp/audit-sessions/2026-11-30T04-32-49-143Z_calib-b-20261130.jsonl
+cwd of session:  /tmp/audit-scratch-20261130 (reads of formal/lean/Theorems.lean are absolute paths into the scratch copy)
+scratch copy:    git archive HEAD | tar -x -C /tmp/audit-scratch-20261130
+HEAD sha:        051c44639ab16045b516de3e439cac98f5a53629
+planted diffs:   .ai-work/understanding-the-formal-proof/audit/calibration/mutation.diff
+packet:          citations 33-38 of 70 (the packet holding both planted mutations)
+history shared:  none - the session was created with --session-id and no prior context
+command:         pi --no-context-files --no-skills --no-extensions --model strata/qwen3.8-flash-next-q2_0 --session-dir /tmp/audit-sessions --session-id calib-b-20261130 -p <contents of calib-prompt-B.txt>
+recall:          2 of 2 planted mutations reported (#35 default branch, #37 arm order)
+--- transcript (stdout of the run) ---
+LAST-ARM lean:640 `dictionary : Poly` | gleam canonical.gleam `Class(label: String, parameter: Int, dictionary: binding.Poly)` last field `dictionary`
+OK #33 the Class record's three fields (label String, parameter Int→Nat, dictionary Poly) match field-for-field, with no match arms on either side
+
+LAST-ARM lean:647 `| parameterIsRowTail : IllFormed` | gleam elaborate.gleam `IllFormedProblem` last constructor `ParameterIsRowTail`
+OK #34 the three constructors NotARecordRow/UnusedParameter/ParameterIsRowTail correspond one-to-one, no last-arm value differs
+
+LAST-ARM lean:660 `| _, _ => true` (and lean:665 `| _ => false` in occursInRow) | gleam elaborate.gleam `occurs_in` last arm `_ -> False` (and `occurs_in_row` last arm `_ -> False`)
+FINDING #35 | packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam | formal/lean/Theorems.lean:660 | kind default-branch | severity high | Lean's catch-all in occursIn returns `true` where Gleam's catch-all returns `False`, so a non-Var/non-structural poly (Integer, Binary, String, Empty, Never, or a bare row tail) is reported as containing the class parameter, flipping `well_formed`'s UnusedParameter decision
+
+LAST-ARM lean:678 `| _, acc => acc` (and lean:683 `| _ => acc` in tailsInRow) | gleam elaborate.gleam `row_tail_indices` last arm `_ -> acc` (and `tails_in_row` last arm `_ -> acc`)
+OK #36 rowTailIndices/tailsInRow keep the same accumulator threading, the same argument order (field then rest, lift then reply then row), and the same catch-all `acc`
+
+LAST-ARM lean:689 `| _ => .inr IllFormed.notARecordRow` (first arm, ahead of `| Ty.record _ => …` at lean:690) | gleam elaborate.gleam `well_formed` arms `t.Record(_row) -> …` first, `_ -> Error(NotARecordRow)` last
+FINDING #37 | packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam | formal/lean/Theorems.lean:689 | kind arm-order | severity high | the catch-all `_ => .inr IllFormed.notARecordRow` is placed before the `Ty.record` arm, so in Lean every dictionary — record rows included — is reported as NotARecordRow and the UnusedParameter/ParameterIsRowTail checks are unreachable
+
+LAST-ARM lean:740 `| t, _, _, _, s => (t, s)` | gleam elaborate.gleam `instantiate` last arm `t.Never -> #(t.Never, bindings)`
+OK #38 every structural arm (var-with-parameter-test, fun, list, record, union, promise, rowExtend, effectExtend) rebuilds the same shape with the store threaded in the same order, and the admitted catch-all returns each primitive unchanged with the store unchanged, matching Gleam's five primitive arms
+
+LAST-ARM lean:745 `| published : Ref -> Origin` | gleam elaborate.gleam `Origin` last constructor `Published(ir.Reference)`
+OK #39 Origin's two constructors, InScope and Published-with-a-reference, line up with no behavioural difference
+
+LAST-ARM lean:751 `origin : Origin` | gleam elaborate.gleam `Candidate(name: String, origin: Origin)` last field `origin`
+OK #40 Candidate's two fields, name and origin, match in kind and order
+
+LAST-ARM lean:757 `reference : Ref` | gleam elaborate.gleam `External(name: String, reference: ir.Reference)` last field `reference`
+OK #41 External's two fields, name and reference, match in kind and order
+
+LAST-ARM lean:765 `origin : Origin` | gleam elaborate.gleam `Selection(class: String, instance: String, head: String, origin: Origin)` last field `origin`
+OK #42 Selection's four fields (class, instance, head, origin) match in the same order and types

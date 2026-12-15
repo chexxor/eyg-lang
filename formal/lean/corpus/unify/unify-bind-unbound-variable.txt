@@ -1,0 +1,8 @@
+id unify-bind-unbound-variable
+pins unify.gleam#do_unify
+arm bind-an-unbound-variable
+expect ok
+fuel 500
+level 1
+probe (v 0) int
+binding 0 (unbound 1)

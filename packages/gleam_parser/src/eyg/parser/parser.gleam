@@ -1,5 +1,6 @@
 import eyg/ir/integer
 import eyg/ir/tree as ir
+import eyg/parser/block
 import eyg/parser/token as t
 import gleam/int
 import gleam/list
@@ -55,6 +56,10 @@ pub type Reason {
   InvalidEscapeSequence(escape_char: String, span: Span)
   // Raised when an integer literal can't be represented exactly on the target.
   IntegerLiteralOutOfRange(raw: String, span: Span)
+  // Raised when a `"""` block is opened but not followed by a line terminator
+  BlockMissingNewline(span: Span)
+  // Raised when a line of a `"""` block is less indented than the closing `"""`
+  BlockIndentation(line: String, span: Span)
   // Raised when a `[` or `{` is never closed. `span` is the opener, not the
   // point where input ran out, so the caret can show what was left open.
   UnclosedBracket(kind: String, opener: String, span: Span)
@@ -415,6 +420,33 @@ pub fn expression(tokens, ops: List(Infix), min_prec: Int) {
       }
     }
     t.String(value) -> Ok(#(#(ir.String(value), span), rest))
+    // A `"""` block is the same IR node as an ordinary string: the layout and
+    // escape rules run here and produce one plain value.
+    t.StringBlock(raw, _) -> {
+      // The offsets block.value reports are bytes into the text between the
+      // delimiters; the opening delimiter itself spans span.0 .. span.0 + 3.
+      let base = span.0 + 3
+      case block.value(raw) {
+        Ok(value) -> Ok(#(#(ir.String(value), span), rest))
+        Error(block.MissingNewline) ->
+          Error(BlockMissingNewline(#(span.0, base)))
+        Error(block.UnderIndented(line, offset)) ->
+          Error(
+            BlockIndentation(line, #(
+              base + offset,
+              base + offset + string.byte_size(line),
+            )),
+          )
+        Error(block.BadEscape(char, offset)) ->
+          Error(
+            InvalidEscapeSequence(char, #(
+              base + offset,
+              base + offset + 1 + string.byte_size(char),
+            )),
+          )
+        Error(block.Unterminated) -> Error(UnterminatedStringLiteral(span))
+      }
+    }
     t.LeftSquare -> do_list(rest, span, span, [], ops)
     t.LeftBrace -> do_record(rest, span, span, [], ops)
     t.Uppername(label) -> Ok(#(#(ir.Tag(label), span), rest))

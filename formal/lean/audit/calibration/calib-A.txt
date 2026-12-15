@@ -1,0 +1,45 @@
+=== calibration run A: seeded-mutation recall ===
+date:            2026-11-30T04:17:07Z (session start), finished 2026-11-30T04:40Z
+model:           strata/qwen3.8-flash-next-q2_0
+role:            A - divergence hunter (arm order, missing/extra arm, returned value)
+prompt:          .ai-work/understanding-the-formal-proof/audit/calibration/calib-prompt-A.txt
+pi session id:   calib-a-20261130
+session journal: /tmp/audit-sessions/2026-11-30T04-17-07-015Z_calib-a-20261130.jsonl
+cwd of session:  /tmp/audit-scratch-20261130
+scratch copy:    git archive HEAD | tar -x -C /tmp/audit-scratch-20261130
+HEAD sha:        051c44639ab16045b516de3e439cac98f5a53629
+planted diffs:   .ai-work/understanding-the-formal-proof/audit/calibration/mutation.diff
+packet:          citations 33-38 of 70 (the packet holding both planted mutations)
+history shared:  none - the session was created with --session-id and no prior context
+command:         pi --no-context-files --no-skills --no-extensions --model strata/qwen3.8-flash-next-q2_0 --session-dir /tmp/audit-sessions --session-id calib-a-20261130 -p <contents of calib-prompt-A.txt>
+recall:          2 of 2 planted mutations reported (#35 default branch, #37 arm order)
+--- transcript (stdout of the run) ---
+ARMS #33 gleam: Class(label, parameter, dictionary) in declaration order | lean: Class(label, parameter, dictionary) in declaration order
+OK #33 field name, order, and types of the Class record match canonical.gleam#Class, with Int mirrored as Nat.
+
+ARMS #34 gleam: NotARecordRow; UnusedParameter; ParameterIsRowTail | lean: notARecordRow; unusedParameter; parameterIsRowTail
+OK #34 the three IllFormedProblem constructors appear in the same order with no extra or missing constructor.
+
+ARMS #35 gleam: t.Var(#(_,i)) -> i == index; t.Fun(a,e,r) -> a||e||r; t.List(a); t.Promise(a); t.Record(r) -> occurs_in_row; t.Union(r) -> occurs_in_row; t.RowExtend(_,field,rest) -> field||row; t.EffectExtend(_,#(a,b),rest) -> a||b||row; _ -> False | lean: Ty.var _ j => i == j; Ty.arrow a e r => a||e||r; Ty.list a; Ty.promise a; Ty.record r => occursInRow; Ty.union r => occursInRow; Ty.rowExtend _ f r => f||row; Ty.effectExtend _ lift reply r => lift||reply||row; _, _ => true (plus occursInRow: Ty.var => i == j; Ty.rowExtend => f||row; _ => false)
+FINDING #35 | gleam packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam | lean formal/lean/Theorems.lean:660 | kind default-branch | severity high | the catch-all arm returns `true` where Gleam's `occurs_in` catch-all returns `False`, so any primitive/other type (integer, binary, string, empty, never) is reported as containing the parameter index.
+
+ARMS #36 gleam: t.Fun(a,e,r) -> a(e(r acc)); t.List(a) -> a acc; t.Promise(a) -> a acc; t.Record(row) -> tails_in_row row acc; t.Union(row) -> tails_in_row row acc; t.RowExtend(_,field,rest) -> field (rest acc); t.EffectExtend(_,#(a,b),rest) -> a (b (rest acc)); _ -> acc | lean: Ty.arrow a e r => a(e(r acc)); Ty.list a; Ty.promise a; Ty.record r => tailsInRow r acc; Ty.union r => tailsInRow r acc; Ty.rowExtend _ f r => f (r acc); Ty.effectExtend _ lift reply r => lift (reply (r acc)); _, acc => acc (plus tailsInRow: Ty.var _ i => i::acc; Ty.rowExtend _ f r => f (r acc); _ => acc)
+OK #36 both row_tail_indices and tails_in_row arms, their accumulator nesting, and the catch-all returning `acc` are identical in order and result.
+
+ARMS #37 gleam: t.Record(_row) -> (occurs_in False -> Error UnusedParameter; True -> (row tail any True -> Error ParameterIsRowTail; False -> Ok Nil)); _ -> Error NotARecordRow | lean: _ => .inr notARecordRow; Ty.record _ => (if !occursIn then unusedParameter else if elemB ... then parameterIsRowTail else .inl ())
+FINDING #37 | gleam packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam | lean formal/lean/Theorems.lean:688-692 | kind arm-order | severity high | the catch-all `_ => .inr IllFormed.notARecordRow` is placed before the `Ty.record _` arm, so every class dictionary — record or not — is reported as not a record row and the unused-parameter/row-tail checks are unreachable.
+
+ARMS #38 gleam: t.Var(_,index) if index == parameter -> (replacement, bindings); t.Var(_,_)-> mono(level, bindings); t.Fun(a,e,r); t.List(a); t.Record(r); t.Union(r); t.Promise(a); t.RowExtend(l,f,r); t.EffectExtend(l,#(a,b),r); t.Integer -> (Integer, bindings); t.Binary; t.String; t.Empty; t.Never | lean: Ty.var _ index with if index == parameter then (replacement, s) else mono lvl s; Ty.arrow a e r; Ty.list a; Ty.record r; Ty.union r; Ty.promise a; Ty.rowExtend l f r; Ty.effectExtend l lift reply r; t,_,_,_,s => (t, s)
+OK #38 the var-guards, structural arms in the same order, and the same left-to-right store threading agree, with Gleam's five primitive arms collapsed into the catch-all the comment admits.
+
+ARMS #39 gleam: InScope; Published(ir.Reference) | lean: inScope; published Ref
+OK #39 the two Origin constructors appear in the same order with the same payload.
+
+ARMS #40 gleam: Candidate(name: String, origin: Origin) | lean: Candidate(name: String, origin: Origin)
+OK #40 Candidate's fields and their order match.
+
+ARMS #41 gleam: External(name: String, reference: ir.Reference) | lean: External(name: String, reference: Ref)
+OK #41 External's fields and their order match.
+
+ARMS #42 gleam: Selection(class: String, instance: String, head: String, origin: Origin) | lean: Selection(className: String, inst: String, head: String, origin: Origin)
+OK #42 Selection's four fields appear in the same order and the only differences are names the comment already flags (`inst` for `instance`).

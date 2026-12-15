@@ -29,6 +29,7 @@ pub const config: config.Config =
     client: eyg_client,
     dirs: os.Directories(config_dir: "", cache_dir: "", data_dir: ""),
     styled: False,
+    opt_in: config.off,
   )
 
 pub fn state() {

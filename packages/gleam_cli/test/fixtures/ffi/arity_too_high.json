@@ -1,0 +1,13 @@
+{
+  "module": "test/fixtures/ffi/ladder.mjs",
+  "functions": [
+    {
+      "name": "five",
+      "export": "four",
+      "arity": 5,
+      "kind": "pure",
+      "callbacks": "all",
+      "type": { "t": "fun", "arg": { "t": "integer" }, "effect": { "t": "empty" }, "ret": { "t": "fun", "arg": { "t": "integer" }, "effect": { "t": "empty" }, "ret": { "t": "fun", "arg": { "t": "integer" }, "effect": { "t": "empty" }, "ret": { "t": "fun", "arg": { "t": "integer" }, "effect": { "t": "empty" }, "ret": { "t": "fun", "arg": { "t": "integer" }, "effect": { "t": "empty" }, "ret": { "t": "integer" } } } } } }
+    }
+  ]
+}

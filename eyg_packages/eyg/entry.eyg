@@ -6,7 +6,8 @@ let tests = @standard.list.flatten([
   import "./test/cid_test.eyg",
   import "./test/declaration_table_test.eyg",
   import "./test/dag_json_test.eyg",
-  import "./test/json_test.eyg"
+  import "./test/json_test.eyg",
+  import "./test/ffi_test.eyg"
 ])
 
 {

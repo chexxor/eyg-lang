@@ -1,11 +1,14 @@
-# Pi keeps its per-project work state in .pi/: active and archived goals, the
-# goal event log, ledger checkpoints and lock files. That is the state of one
-# session on one machine, not repository material, so it stays out of the tree.
-# .pi/settings.json is deliberately tracked: it declares ./pi-simple-world-model,
-# without which a clone has no world model gate.
+# Pi keeps its per-project work state out of the tree: the goal pool, the event
+# log and the ledger checkpoints are the state of one session on one machine, not
+# repository material. .pi/settings.json is deliberately tracked: it declares the
+# world model package project-locally, without which a clone has no world model
+# gate and no tier-0 map in the system prompt.
 .pi/goals/
 .pi/.goals-pool-snapshot.json
 
 # pi installs project-local packages under .pi/npm/: an install artefact of this
 # machine (the npm tree of the declarations in .pi/settings.json), not source.
 .pi/npm/
+
+# Scratch working state of an agent session (handoffs, worktrees, STATE files).
+.ai-work/

@@ -1,0 +1,20 @@
+ARMS #64 gleam: `[] -> []`; `cons x xs -> Ok v -> [v, ..filter_map(xs, f)]`, `Error _ -> filter_map(xs, f)` | lean: `[] => []`; `x :: xs -> some b -> b :: filterSome xs f`, `none -> filterSome xs f`
+OK #64 filterSome's nil/cons arms with `some`-keeps / `none`-drops are exactly `list.filter_map`, and the mirror takes the list first as Gleam does (`filterSome l f`) while `List.filterMap` flips it — an order the citation itself flags; the proof even establishes the equality by induction on the list.
+
+ARMS #65 gleam: `matches(entry.0) -> True -> Ok(Candidate(...,InScope))`, `False -> Error(Nil)` (559-562); `matches(entry.name) -> True -> Ok(Candidate(...,Published(...)))`, `False -> Error(Nil)` (573-576); `list.any(all, ...) -> True -> filter(all, exact)`, `False -> all` (585-587) | lean: `filterSome`: `[] => []`; `x :: xs -> some b -> b :: ...`, `none -> ...`; proof arms: nil; cons
+OK #65 `mem_filterSome` characterizes membership in exactly the keep-on-`Ok`/drop-on-`Error` filter_map the two candidate lambdas perform (`Ok` mirrored by `some`, `Error(Nil)` by `none`), and `b ∈ filterSome l f ↔ ∃ x ∈ l, f x = some b` is the true reading of both.
+
+ARMS #66 gleam: `list.any(seen, known == candidate) -> True -> seen`, `False -> list.append(seen, [candidate])` | lean `uniqueFrom`: `[] => acc`; `x :: xs => uniqueFrom (if elemB acc x then acc else acc ++ [x]) xs`
+OK #66 the fold's seen-branch-first order is preserved (`elemB acc x` mirrors `list.any(seen, …)`, `acc ++ [x]` mirrors `list.append(seen, [candidate])`), and `uniqueFrom` is the accumulator form of `unique` as `foldl … acc l`, so the nodup claim holds for the mirror.
+
+ARMS #67 gleam: `list.find(picks, fn(pair) { pair.0 == at })` (stdlib: first match is returned, else `Error(Nil)`) | lean `findFirst`: `[] => none`; `x :: xs => if p x then some x else findFirst xs p`
+OK #67 `findFirst` returns the first element satisfying the predicate or `none`, matching `list.find`, and the position test `pair.1 == pos` is the `Nat` (the `fst` of the `Nat × Selection` pair) compared to `at`, mirroring `pair.0 == at`.
+
+ARMS #68 gleam: stdlib `list.find`: nil -> `Error(Nil)`; cons -> predicate-true returns it, else recurse | lean `findFirst`: `[] => none`; `x :: xs -> p x = true -> some x`, `else -> findFirst xs p`
+OK #68 the two facts proved (`the hit is in the list`, and `the hit satisfies the predicate`) are exactly what the nil/cons arms of `findFirst` guarantee, so no arm of the mirror returns anything `list.find` would not.
+
+ARMS #69 gleam: `ir.Lambda`; `ir.Apply`; `ir.Let`; `_ -> #(expression, next)` (726-740), then replacement case: `ir.Variable(_), Ok(selection) -> InScope -> ir.Variable(...)` / `Published(ref) -> ir.Reference(ref)`, then `_, _ -> expression` (750-755) | lean `replaceNode`: `Expr.var _ -> some (_, sel) -> inScope -> (Expr.var sel.inst, next)`, `published ref -> (Expr.reference ref, next)`, `none -> (node, next)`; then `_ => (node, next)`
+OK #69 the split is node-first then lookup, with the catch-all last (so nothing is shadowed), the two origin arms in the same order, and the counter simply returned unchanged as the threaded `next` — identical to Gleam's `#(#(expression, meta), next)` after the recursive step.
+
+ARMS #70 gleam: `well_formed(class) -> Error(problem) -> Error(ClassIllFormed)`, `Ok(Nil) -> unify -> Error(reason, _) -> Error(ClassMismatch)`, `Ok(bindings) -> …` | lean `chooseF`: `.inr problem -> classIllFormed`; `.inl _ -> .error -> classMismatch`, `.outOfFuel -> stuck`, `.ok s2 -> …` (proof arms: `inr problem`; `inl ok`; then error/outOfFuel/ok)
+OK #70 the well-formed arm and the unify arms appear in the same order, with row/type/level/store threaded as `unify.unify_with_bindings(row, type_, level, bindings)`, so reaching `.inl (st, sel)` is possible only through the `.ok s2` branch the conclusion asserts.

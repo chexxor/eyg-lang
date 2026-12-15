@@ -1,0 +1,8 @@
+id unify-effect-same-tail
+pins unify.gleam#unify_with_bindings
+arm effect-rewrite-same-tail-re-resolves-the-report
+expect mismatch
+fuel 500
+level 1
+probe (effect io (-> int empty int) empty (v 0)) (effect sleep (-> empty empty empty) empty (v 0))
+binding 0 (unbound 1)

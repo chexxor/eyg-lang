@@ -1,5 +1,7 @@
 import eyg/cli/diagnostics
 import eyg/cli/internal/config
+import eyg/cli/internal/contract
+import eyg/cli/internal/opt_in
 import eyg/cli/report
 import eyg/hub/cache
 import eyg/ir/link as link_failure
@@ -20,11 +22,20 @@ pub fn execute(
   use input <- system.try(source.normalize_input(cwd, input))
   use code <- system.then(source_io.read_input(input))
   use code <- system.try(code)
-  use module <- report.try_parse(
-    source.parse_diagnostic(code, input, cwd),
+  // A syntax error is a diagnostic like every other failure: it names the file
+  // and the bytes, and it goes on the channel.
+  use node <- report.try_parse(
+    source.parse_diagnostic_with(code, input, cwd, opt_in.blocks(config.opt_in)),
     format,
   )
-  run_module(module, config, format, cwd)
+  opt_in.with_classes(node, cwd, config, fn(program) {
+    // Registering is what makes a granted name callable in the reference runtime.
+    // A module the host did not register breaks the same way an undeclared builtin
+    // does, so the declaration is read before the program runs, not on first call.
+    use declared <- system.then(contract.declare(config))
+    use _ok <- system.try(declared)
+    run_module(program, config, format, cwd)
+  })
 }
 
 /// Run `input` with the host answers for its externs. The linked path checks

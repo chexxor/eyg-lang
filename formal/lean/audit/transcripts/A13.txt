@@ -1,0 +1,14 @@
+ARMS #85 gleam: `pub type Step(a) { Done(a), Lookup(reference: ir.Reference, resume: fn(Result(binding.Poly, Nil)) -> Step(a)) }` (303-310) | lean: `inductive InferStep (a : Type)`: `done : a -> InferStep a`, `lookup : Ref -> (Option Poly -> InferStep a) -> InferStep a` (3175-3177)
+OK #85 two constructors in the same order, the reference field mirrored by `Ref` and `Result(Poly, Nil)` by `Option Poly` with the polarity obligation 5 fixes
+
+ARMS #86 gleam: `Done(value) -> f(value)`, `Lookup(reference:, resume:) -> Lookup(reference:, resume: fn(answer) { bind(resume(answer), f) })` (311-317) | lean: `InferStep.done value => f value`, `InferStep.lookup reference resume => InferStep.lookup reference (fun answer => bindStep (resume answer) f)` (3180-3183)
+OK #86 Done first, then Lookup; the reference is carried unchanged and the continuation composes in the same nesting order
+
+ARMS #87 gleam: `ir.Content(cid) | ir.Pinned(ir.Release(module: cid, ..)) -> dict.get(refs, cid)`, `_ -> Error(Nil)` (110-116) | lean: `Ref.content cid => refsGet refs cid`, `Ref.pinned module => refsGet refs module`, `_ => none` (3189-3192)
+OK #87 the two specific arms precede the catch-all, so nothing is shadowed; the merged `|` arm of Gleam is two arms in the mirror computing the same lookup, and the release's module cid is the `Nat` obligation 2 says a `Pinned` stands for
+
+ARMS #88 gleam: `Done(analysis) -> analysis`, `Lookup(reference:, resume:) -> { let result = case reference { ... }; loop_with_references(resume(result), refs) }` (108-121) | lean: `0, _, _ => none`; `k + 1, InferStep.done a, _ => some a`; `k + 1, InferStep.lookup reference resume, refs => loopWithReferencesF k (resume (refType reference refs)) refs` (3198-3201)
+OK #88 Done before Lookup as in Gleam; the fuel-zero arm only fires when the bound is exhausted, which is the mirror-only bound obligation 3 names, and the `some a` wrapper is the mirror's `Option` for the value Gleam returns bare
+
+ARMS #89 gleam: `loop_with_references(check(context, source), refs)` (104-106) | lean: `loopWithReferencesF fuel (InferStep.done (contextCheck fuel ctx inferred)) refs` (3206-3208)
+OK #89 the same nesting - the loop applied to the check's result - with the `Done` wrapper made explicit and the unmirrored `do_infer` handed in as the analysis (obligation 9)

@@ -1,0 +1,20 @@
+{
+  "functions": [
+    {
+      "name": "slug",
+      "export": "slug",
+      "arity": 1,
+      "kind": "pure",
+      "callbacks": "all",
+      "type": { "t": "fun", "arg": { "t": "string" }, "effect": { "t": "empty" }, "ret": { "t": "string" } }
+    },
+    {
+      "name": "shout",
+      "export": "shout",
+      "arity": 1,
+      "kind": "pure",
+      "callbacks": "all",
+      "type": { "t": "fun", "arg": { "t": "string" }, "effect": { "t": "empty" }, "ret": { "t": "string" } }
+    }
+  ]
+}

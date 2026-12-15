@@ -1,0 +1,21 @@
+{
+  "module": "test/fixtures/ffi/ladder.mjs",
+  "functions": [
+    {
+      "name": "zero",
+      "export": "one",
+      "arity": 0,
+      "kind": "pure",
+      "callbacks": "all",
+      "type": { "t": "integer" }
+    },
+    {
+      "name": "negative",
+      "export": "one",
+      "arity": -1,
+      "kind": "pure",
+      "callbacks": "all",
+      "type": { "t": "integer" }
+    }
+  ]
+}

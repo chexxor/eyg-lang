@@ -1,0 +1,7 @@
+id unify-row-missing-on-empty
+pins unify.gleam#rewrite_row
+arm row-rewrite-reports-a-missing-field
+expect missing_row
+fuel 500
+level 1
+probe (field a int empty) empty

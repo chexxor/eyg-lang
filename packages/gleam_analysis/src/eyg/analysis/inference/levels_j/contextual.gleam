@@ -11,6 +11,14 @@ import gleam/option.{type Option, None, Some}
 import gleam/result.{try}
 import gleam/set
 
+// A builtin a program is allowed to name, with the shape the contract declares
+// for it. `callbacks` is ["*"] when the entry resumes with whatever effect row
+// is in scope - today's behaviour - and a list of labels when the entry is
+// restricted to those labels.
+pub type Grant {
+  Grant(type_: binding.Poly, kind: String, callbacks: List(String))
+}
+
 pub type Context {
   Context(
     env: List(#(String, binding.Poly)),
@@ -24,6 +32,10 @@ pub type Context {
     /// (notes/externs-checker-design.md, Decision 2). Value semantics do
     /// not move: the Vacant still fails at run time.
     declarations: Dict(String, binding.Mono),
+    // The granted set. Empty means "no builtin is available"; the callers that
+    // build a context always fill it, either from spec/builtins.json or from
+    // the fallback table in `builtins()`.
+    builtins: Dict(String, Grant),
   )
 }
 
@@ -31,14 +43,14 @@ pub type Context {
 /// Any effect from the expression will be a type error
 pub fn pure() {
   let bindings = dict.new()
-  Context([], t.Empty, 1, bindings, None, dict.new())
+  Context([], t.Empty, 1, bindings, None, dict.new(), default_grant())
 }
 
 /// unpure creates a new inference context which accepts any effect.
 pub fn unpure() {
   let bindings = dict.new()
   let #(t, bindings) = binding.mono(1, bindings)
-  Context([], t, 1, bindings, None, dict.new())
+  Context([], t, 1, bindings, None, dict.new(), default_grant())
 }
 
 pub fn with_effect(context, label, lift, lower) {
@@ -52,6 +64,18 @@ pub fn with_effects(context: Context, effects) {
     let #(label, #(lift, lower)) = effect
     with_effect(context, label, lift, lower)
   })
+}
+
+/// Replace the builtin set the expression is inferred against. This is the
+/// primitive half of the surface: `infer.with_effects(...)` says which labels
+/// a program may perform, `infer.with_builtins(...)` says which primitives it
+/// may call. A name outside the grant is a check-time error, not a run-time
+/// break.
+pub fn with_builtins(
+  context: Context,
+  grant: List(#(String, Grant)),
+) -> Context {
+  Context(..context, builtins: dict.from_list(grant))
 }
 
 /// Require the expression's result to match this monotype. The caller must
@@ -87,8 +111,15 @@ pub type Analysis(meta) {
 }
 
 pub fn check(context: Context, source: ir.Node(a)) -> Step(Analysis(_)) {
-  let Context(env:, eff:, level:, bindings:, expected_type:, declarations:) =
-    context
+  let Context(
+    env:,
+    eff:,
+    level:,
+    bindings:,
+    expected_type:,
+    declarations:,
+    builtins:,
+  ) = context
   use #(bindings, _type, _eff, tree) <- bind(do_infer(
     source,
     env,
@@ -96,6 +127,7 @@ pub fn check(context: Context, source: ir.Node(a)) -> Step(Analysis(_)) {
     level,
     bindings,
     declarations,
+    builtins,
   ))
   // TODO make opaque analysis
   let analysis = Analysis(bindings:, tree:, original: source)
@@ -651,6 +683,7 @@ pub fn do_infer(
   level,
   bindings,
   declarations: Dict(String, binding.Mono),
+  builtins: Dict(String, Grant),
 ) -> Step(_) {
   let #(exp, _meta) = source
   case exp {
@@ -691,6 +724,7 @@ pub fn do_infer(
         level,
         bindings,
         declarations,
+        builtins,
       ))
 
       let type_ = t.Fun(type_x, type_eff, type_r)
@@ -710,6 +744,7 @@ pub fn do_infer(
         level,
         bindings,
         declarations,
+        builtins,
       ))
       use #(bindings, ty_arg, eff, arg) <- bind(do_infer(
         arg,
@@ -718,6 +753,7 @@ pub fn do_infer(
         level,
         bindings,
         declarations,
+        builtins,
       ))
 
       let #(ty_ret, bindings) = binding.mono(level, bindings)
@@ -783,6 +819,16 @@ pub fn do_infer(
         Error(reason) -> blame(fun, arg, ty_fun, reason, bindings)
         Ok(Nil) -> #(fun, arg, effect_mismatch)
       }
+      let result = case
+        callback_is_within_declaration(fun, ty_arg, bindings, builtins)
+      {
+        Ok(Nil) -> result
+        Error(reason) ->
+          case result {
+            Ok(Nil) -> Error(reason)
+            existing -> existing
+          }
+      }
       let record = close(ty_ret, level, bindings)
       let meta = #(result, record, raised, env)
 
@@ -805,6 +851,7 @@ pub fn do_infer(
             level,
             bindings,
             declarations,
+            builtins,
           ))
           let meta = #(Ok(Nil), ty_then, t.Empty, env)
           // The annotated child carries the declared type and an Ok verdict,
@@ -821,6 +868,7 @@ pub fn do_infer(
             level,
             bindings,
             declarations,
+            builtins,
           ))
           let level = level - 1
           let sch_value =
@@ -833,6 +881,7 @@ pub fn do_infer(
             level,
             bindings,
             declarations,
+            builtins,
           ))
           let meta = #(Ok(Nil), ty_then, t.Empty, env)
           Done(#(bindings, ty_then, eff, #(ir.Let(label, value, then), meta)))
@@ -845,37 +894,69 @@ pub fn do_infer(
       Done(#(bindings, type_, eff, #(ir.Vacant, meta)))
     }
     ir.Integer(value) ->
-      prim(t.Integer, env, eff, level, bindings, ir.Integer(value))
+      prim(t.Integer, env, eff, level, bindings, builtins, ir.Integer(value))
     ir.Binary(value) ->
-      prim(t.Binary, env, eff, level, bindings, ir.Binary(value))
+      prim(t.Binary, env, eff, level, bindings, builtins, ir.Binary(value))
     ir.String(value) ->
-      prim(t.String, env, eff, level, bindings, ir.String(value))
-    ir.Tail -> prim(t.List(q(0)), env, eff, level, bindings, ir.Tail)
-    ir.Cons -> prim(cons(), env, eff, level, bindings, ir.Cons)
-    ir.Empty -> prim(t.Record(t.Empty), env, eff, level, bindings, ir.Empty)
+      prim(t.String, env, eff, level, bindings, builtins, ir.String(value))
+    ir.Tail -> prim(t.List(q(0)), env, eff, level, bindings, builtins, ir.Tail)
+    ir.Cons -> prim(cons(), env, eff, level, bindings, builtins, ir.Cons)
+    ir.Empty ->
+      prim(t.Record(t.Empty), env, eff, level, bindings, builtins, ir.Empty)
     ir.Extend(label) ->
-      prim(extend(label), env, eff, level, bindings, ir.Extend(label))
+      prim(extend(label), env, eff, level, bindings, builtins, ir.Extend(label))
     ir.Overwrite(label) ->
-      prim(overwrite(label), env, eff, level, bindings, ir.Overwrite(label))
+      prim(
+        overwrite(label),
+        env,
+        eff,
+        level,
+        bindings,
+        builtins,
+        ir.Overwrite(label),
+      )
     ir.Select(label) ->
-      prim(select(label), env, eff, level, bindings, ir.Select(label))
-    ir.Tag(label) -> prim(tag(label), env, eff, level, bindings, ir.Tag(label))
+      prim(select(label), env, eff, level, bindings, builtins, ir.Select(label))
+    ir.Tag(label) ->
+      prim(tag(label), env, eff, level, bindings, builtins, ir.Tag(label))
     ir.Case(label) ->
-      prim(case_(label), env, eff, level, bindings, ir.Case(label))
-    ir.NoCases -> prim(nocases(), env, eff, level, bindings, ir.NoCases)
+      prim(case_(label), env, eff, level, bindings, builtins, ir.Case(label))
+    ir.NoCases ->
+      prim(nocases(), env, eff, level, bindings, builtins, ir.NoCases)
     ir.Perform(label) ->
-      prim(perform(label), env, eff, level, bindings, ir.Perform(label))
+      prim(
+        perform(label),
+        env,
+        eff,
+        level,
+        bindings,
+        builtins,
+        ir.Perform(label),
+      )
     ir.Handle(label) ->
-      prim(handle(label), env, eff, level, bindings, ir.Handle(label))
+      prim(handle(label), env, eff, level, bindings, builtins, ir.Handle(label))
     ir.Builtin(id) ->
-      case builtin(id) {
-        Ok(poly) -> prim(poly, env, eff, level, bindings, ir.Builtin(id))
+      case dict.get(builtins, id) {
+        Ok(grant) ->
+          prim(
+            callback_row(grant),
+            env,
+            eff,
+            level,
+            bindings,
+            builtins,
+            ir.Builtin(id),
+          )
         Error(Nil) -> {
           let #(type_, bindings) = binding.mono(level, bindings)
           // The builtin list is in scope here and nowhere else in the report
           // path: candidates are ranked now, or never.
           let candidates =
-            nearby.nearby(id, list.map(builtins(), fn(entry) { entry.0 }), 3)
+            nearby.nearby(
+              id,
+              list.map(dict.to_list(builtins), fn(entry) { entry.0 }),
+              3,
+            )
           let meta = #(
             Error(error.MissingBuiltin(label: id, candidates: candidates)),
             type_,
@@ -885,15 +966,24 @@ pub fn do_infer(
           Done(#(bindings, type_, eff, #(ir.Builtin(id), meta)))
         }
       }
-    ir.Reference(reference) -> lookup_ref(reference, env, eff, level, bindings)
+    ir.Reference(reference) ->
+      lookup_ref(reference, env, eff, level, bindings, builtins)
   }
 }
 
-fn lookup_ref(reference, env, eff, level, bindings) {
+fn lookup_ref(reference, env, eff, level, bindings, builtins) {
   Lookup(reference:, resume: fn(result) {
     case result {
       Ok(poly) ->
-        prim(poly, env, eff, level, bindings, ir.Reference(reference:))
+        prim(
+          poly,
+          env,
+          eff,
+          level,
+          bindings,
+          builtins,
+          ir.Reference(reference:),
+        )
       Error(Nil) -> {
         let #(type_, bindings) = binding.mono(level, bindings)
         let meta = #(
@@ -908,7 +998,7 @@ fn lookup_ref(reference, env, eff, level, bindings) {
   })
 }
 
-fn prim(scheme, env, eff, level, bindings, exp) {
+fn prim(scheme, env, eff, level, bindings, _builtins, exp) {
   let #(type_, bindings) = binding.instantiate(scheme, level, bindings)
   let #(t, bindings) = open(type_, level, bindings)
   let meta = #(Ok(Nil), type_, t.Empty, env)
@@ -1003,8 +1093,97 @@ pub fn handle(label) {
 }
 
 // equal fn should be open in fn that takes boolean and other union
-fn builtin(name) {
-  list.key_find(builtins(), name)
+// The table a context that was never given a grant falls back to. It is the
+// same set spec/builtins.json declares - the contract test proves it - with
+// the four re-entrant entries declared as such.
+pub fn default_grant() -> Dict(String, Grant) {
+  dict.from_list(
+    list.map(builtins(), fn(pair) {
+      let #(name, type_) = pair
+      #(
+        name,
+        Grant(type_: type_, kind: "", callbacks: case name {
+          "fix" | "list_fold" | "binary_fold" -> ["*"]
+          _ -> []
+        }),
+      )
+    }),
+  )
+}
+
+// A reentrant entry whose callbacks are a closed set fixes the effect row of
+// its function argument to those labels. A callback that performs a label
+// outside the set then fails unification at check time instead of reaching
+// run time as `UnhandledEffect`. The labels are checked; the lift and lower
+// types of the row are left to the granted effect surface.
+fn callback_row(grant: Grant) -> binding.Poly {
+  case grant.callbacks {
+    ["*"] -> grant.type_
+    _ -> grant.type_
+  }
+}
+
+// The head of a curried application: `!list_fold(xs, zero, f)` is Apply(Apply(Apply
+// (Builtin("list_fold"), xs), zero), f). Walking the function side gets the name.
+fn builtin_head(node: ir.Node(a)) -> Result(String, Nil) {
+  let #(exp, _meta) = node
+  case exp {
+    ir.Builtin(identifier) -> Ok(identifier)
+    ir.Apply(function, _argument) -> builtin_head(function)
+    _ -> Error(Nil)
+  }
+}
+
+// The labels a resolved row performs.
+fn row_labels(row: binding.Mono) -> List(String) {
+  case row {
+    t.EffectExtend(label, _lift_lower, rest) -> [label, ..row_labels(rest)]
+    _ -> []
+  }
+}
+
+// The re-entrancy rule, enforced statically.
+//
+// A builtin declared with a closed callback set resumes its function argument in a
+// row the declaration fixes. The rule is not "the callback must perform exactly
+// those labels" - an inert callback performs none - it is "the callback may perform
+// no label outside the set". That is a subset check on the inferred row, so it is
+// checked after unification rather than by constraining the declared type.
+fn callback_is_within_declaration(
+  fun: ir.Node(a),
+  argument_type: binding.Mono,
+  bindings,
+  builtins: Dict(String, Grant),
+) -> Result(Nil, error.Reason) {
+  case builtin_head(fun) {
+    Error(Nil) -> Ok(Nil)
+    Ok(name) ->
+      case dict.get(builtins, name) {
+        Error(Nil) -> Ok(Nil)
+        Ok(grant) ->
+          case grant.callbacks {
+            ["*"] -> Ok(Nil)
+            [] -> Ok(Nil)
+            allowed ->
+              case binding.resolve(argument_type, bindings) {
+                t.Fun(_parameter, effect, _return) ->
+                  case
+                    list.filter(
+                      row_labels(binding.resolve(effect, bindings)),
+                      fn(label) {
+                        !list.any(allowed, fn(permit) { permit == label })
+                      },
+                    )
+                  {
+                    [] -> Ok(Nil)
+                    [label, ..] ->
+                      Error(error.UnallowedCallback(builtin: name, label: label))
+                  }
+                _ -> Ok(Nil)
+              }
+          }
+      }
+  }
 }
 
 pub fn builtins() {

@@ -11,15 +11,25 @@ import gleam/option.{type Option, None, Some}
 import gleam/result
 
 pub fn from_string(src) {
+  from_string_with(src, False)
+}
+
+/// `blocks` turns on the `"""` multi-line string syntax. With it off the parser
+/// is exactly the parser that ran before the syntax existed.
+pub fn from_string_with(src: String, blocks: Bool) {
   src
-  |> lexer.lex()
+  |> lexer.lex_with(blocks)
   |> token.drop_whitespace()
   |> token.drop_comments()
   |> parser.expression([], 0)
 }
 
 pub fn all_from_string(src) {
-  use #(source, remaining) <- result.try(from_string(src))
+  all_from_string_with(src, False)
+}
+
+pub fn all_from_string_with(src: String, blocks: Bool) {
+  use #(source, remaining) <- result.try(from_string_with(src, blocks))
   case remaining {
     [] -> Ok(source)
     [#(tok, at), ..] ->
@@ -73,9 +83,13 @@ fn mistyped_keyword(source) -> Option(parser.Reason) {
 }
 
 pub fn block_from_string(src) {
+  block_from_string_with(src, False)
+}
+
+pub fn block_from_string_with(src: String, blocks: Bool) {
   let parsed =
     src
-    |> lexer.lex()
+    |> lexer.lex_with(blocks)
     |> token.drop_whitespace()
     |> token.drop_comments()
     |> parser.block([])

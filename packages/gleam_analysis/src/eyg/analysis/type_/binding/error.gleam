@@ -36,10 +36,28 @@ pub type Reason {
   /// stamped - ranked, thresholded, and empty when nothing is close enough to
   /// be worth a guess.
   MissingEffect(label: String, candidates: List(String))
+  // A re-entrant builtin whose declaration fixes the effect row its callback may
+  // resume into. The label is the one the program performed that the declaration
+  // did not list.
+  UnallowedCallback(builtin: String, label: String)
   Recursive
   /// Two row tails that must not be the same. Symmetric, so neither side is the
   /// offending one.
   SameTail(first: binding.Mono, second: binding.Mono)
+  // The reasons below are decided by the class dictionary selection pass in
+  // `eyg/analysis/class_/elaborate`: they are the ordinary `Reason` form of that
+  // pass's own failures, so anything that reports type errors can report them. See
+  // notes/classes-as-records.md for what the pass decides and does not decide.
+  MissingDictionary(class: String, head: String)
+  AmbiguousDictionary(class: String, head: String, ids: List(String))
+  UndeterminedDictionary(class: String)
+  DictionaryMismatch(class: String, reason: Reason)
+  DictionaryNotAMember(class: String, instance: String, reason: Reason)
+  // A class table entry the selection pass cannot use, and the shape invariant of
+  // the pass itself. Both come from `class_/elaborate`'s own failures; see
+  // notes/classes-as-records.md for what the pass decides.
+  IllFormedClass(class: String, problem: String)
+  AnnotatedTreeMismatch
 }
 
 /// Resolves the types embedded in a diagnostic using the retained bindings.
@@ -54,6 +72,14 @@ pub fn resolve(reason: Reason, bindings) -> Reason {
       SameTail(
         first: binding.resolve(first, bindings),
         second: binding.resolve(second, bindings),
+      )
+    DictionaryMismatch(class: class, reason: reason) ->
+      DictionaryMismatch(class: class, reason: resolve(reason, bindings))
+    DictionaryNotAMember(class: class, instance: instance, reason: reason) ->
+      DictionaryNotAMember(
+        class: class,
+        instance: instance,
+        reason: resolve(reason, bindings),
       )
     _ -> reason
   }

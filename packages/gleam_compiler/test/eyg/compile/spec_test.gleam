@@ -1,5 +1,6 @@
 import dag_json
 import eyg/compiler
+import eyg/compiler/js
 import eyg/ir/cid
 import eyg/ir/dag_json as codec
 import eyg/ir/tree as ir
@@ -18,6 +19,9 @@ import multiformats/cid/v1
 import plinth/browser/window
 import simplifile
 
+@external(javascript, "./js_ffi.mjs", "registerHost")
+fn register_host(module: String) -> String
+
 type Value {
   Integer(Int)
   String(String)
@@ -32,8 +36,21 @@ type Fixture {
     name: String,
     source: ir.Node(Nil),
     effects: List(Effect),
-    final: Result(Value, dict.Dict(String, String)),
+    // Host modules this fixture declares, installed in the registry the emitted
+    // FFI helper reads before the compiled program is evaluated.
+    ffi: List(String),
+    final: Result(Value, List(#(String, json.Json))),
+    // What the emitted JavaScript must and must not contain. Only this suite
+    // reads it - the reference interpreter has no emitted form - and it is what
+    // lets a discharged guard be pinned rather than inferred from a result that
+    // looks the same either way.
+    emitted: Shape,
   )
+}
+
+// A shape assertion on the emitted program.
+type Shape {
+  Shape(contains: List(String), excludes: List(String))
 }
 
 type Effect {
@@ -87,18 +104,93 @@ fn effect_decoder() {
   decode.success(Effect(label, lift, reply))
 }
 
+// A break that carries a value is written as an object:
+//   {"break": {"Unrepresentable": {"builtin": "int_multiply", "args": [...]}}}
+// A break that carries only a name stays flat:
+//   {"break": {"UndefinedVariable": "acc"}}
 fn expectation_decoder() {
   decode.one_of(
-    decode.field("value", decode.map(value_decoder(), Ok), decode.success),
+    {
+      use value <- decode.field("value", value_decoder())
+      decode.success(Ok(value))
+    },
     [
-      decode.field(
-        "break",
-        {
-          use reason <- decode.map(decode.dict(decode.string, decode.string))
-          Error(reason)
-        },
-        decode.success,
-      ),
+      {
+        use reason <- decode.field("break", break_decoder())
+        decode.success(Error(reason))
+      },
+    ],
+  )
+}
+
+// A break that carries only a name stays flat; a break whose payload is the
+// assertion is written as an object in the same value grammar as a result.
+fn break_decoder() -> decode.Decoder(List(#(String, json.Json))) {
+  decode.one_of(
+    {
+      use name <- decode.field("UndefinedVariable", decode.string)
+      decode.success([#("UndefinedVariable", json.string(name))])
+    },
+    [
+      {
+        use name <- decode.field("UndefinedBuiltin", decode.string)
+        decode.success([#("UndefinedBuiltin", json.string(name))])
+      },
+      {
+        use _ <- decode.field("NotImplemented", decode.string)
+        decode.success([#("NotImplemented", json.string(""))])
+      },
+      {
+        use payload <- decode.field("Unrepresentable", {
+          use builtin <- decode.field("builtin", decode.string)
+          use args <- decode.field("args", decode.list(value_decoder()))
+          decode.success(#(builtin, args))
+        })
+        let #(builtin, args) = payload
+        decode.success([
+          #(
+            "Unrepresentable",
+            json.object([
+              #("builtin", json.string(builtin)),
+              #("args", json.array(args, value_json)),
+            ]),
+          ),
+        ])
+      },
+      {
+        use payload <- decode.field("IncorrectTerm", {
+          use expected <- decode.field("expected", decode.string)
+          use got <- decode.field("got", value_decoder())
+          decode.success(#(expected, got))
+        })
+        let #(expected, got) = payload
+        decode.success([
+          #(
+            "IncorrectTerm",
+            json.object([
+              #("expected", json.string(expected)),
+              #("got", value_json(got)),
+            ]),
+          ),
+        ])
+      },
+      {
+        use payload <- decode.field("UnhandledEffect", {
+          use label <- decode.field("label", decode.string)
+          use lift <- decode.field("value", value_decoder())
+          decode.success(#(label, lift))
+        })
+        let #(label, lift) = payload
+        decode.success([
+          #(
+            "UnhandledEffect",
+            json.object([
+              #("label", json.string(label)),
+              #("value", value_json(lift)),
+            ]),
+          ),
+        ])
+      },
     ],
   )
 }
@@ -112,8 +204,22 @@ fn suite_decoder() {
       [],
       decode.list(effect_decoder()),
     )
+    use hosts <- decode.optional_field("ffi", [], decode.list(decode.string))
+    use shape <- decode.optional_field("emitted", Shape([], []), {
+      use contains <- decode.optional_field(
+        "contains",
+        [],
+        decode.list(decode.string),
+      )
+      use excludes <- decode.optional_field(
+        "excludes",
+        [],
+        decode.list(decode.string),
+      )
+      decode.success(Shape(contains: contains, excludes: excludes))
+    })
     use expected <- decode.map(expectation_decoder())
-    Fixture(name, source, effects, expected)
+    Fixture(name, source, effects, hosts, expected, shape)
   })
 }
 
@@ -147,21 +253,80 @@ fn as_dynamic(value) {
   value |> json.to_string |> json.parse(decode.dynamic) |> should.be_ok
 }
 
+// The grant a host module carries. The fixture names the module; the arity and
+// the export come from the module's own declaration, so neither side of the
+// parity check is told them by the test.
+fn host_declarations(module: String) -> List(js.Foreign) {
+  let assert Ok(payload) =
+    register_host(module)
+    |> json.parse({
+      use payload <- decode.field("payload", decode.string)
+      decode.success(payload)
+    })
+  payload
+  |> json.parse(
+    decode.list({
+      use name <- decode.field("name", decode.string)
+      use exported <- decode.field("export", decode.string)
+      use arity <- decode.field("arity", decode.int)
+      decode.success(js.Foreign(name:, export: exported, module:, arity:))
+    }),
+  )
+  |> result.unwrap([])
+}
+
+fn check_shape(compiled: String, shape: Shape) -> Result(Nil, String) {
+  let missing =
+    list.filter(shape.contains, fn(s) { !string.contains(compiled, s) })
+  let present =
+    list.filter(shape.excludes, fn(s) { string.contains(compiled, s) })
+  case missing, present {
+    [], [] -> Ok(Nil)
+    _, _ ->
+      Error(
+        "emitted shape wrong: missing "
+        <> string.inspect(missing)
+        <> ", unexpectedly present "
+        <> string.inspect(present),
+      )
+  }
+}
+
 fn check_fixture(fixture) -> Result(Nil, String) {
-  let Fixture(_, source, effects, expected) = fixture
-  let compiled = compiler.to_js(source, dict.new(), "$effect")
+  let Fixture(_, source, effects, hosts, expected, shape) = fixture
+  let foreign = list.map(hosts, host_declarations) |> list.flatten
+  let compiled = compiler.to_js_with(source, dict.new(), "$effect", foreign)
+  use _ <- result.try(check_shape(compiled, shape))
   let replies =
-    json.array(effects, fn(e) { value_json(e.reply) }) |> json.to_string
+    json.array(effects, fn(e) {
+      json.object([
+        #("label", json.string(e.label)),
+        #("reply", value_json(e.reply)),
+      ])
+    })
+    |> json.to_string
   // Keep the host boundary small: record every effect, supply fixture replies,
   // and catch only structured language breaks. Unexpected JS errors fail eval.
+  // The handler is a map of the labels this fixture answers, because the emitted
+  // runtime asks the host whether a label has an entry. A label with no entry is
+  // the UnhandledEffect break - the same one the reference machine raises.
   let script = "(() => {
   const effects = [];
   const replies = JSON.parse(" <> { replies |> json.string |> json.to_string } <> ", (_, v) => v && Object.hasOwn(v, '$binary') ? new Uint8Array(v.$binary) : v);
-  const $effect = (label, value) => {
-    effects.push({label, value});
-    if (effects.length > replies.length) throw new Error('Unexpected effect ' + label);
-    return replies[effects.length - 1];
-  };
+  const queues = {};
+  for (const entry of replies) {
+    if (!queues[entry.label]) queues[entry.label] = [];
+    queues[entry.label].push(entry.reply);
+  }
+  const $effect = {};
+  for (const label of Object.keys(queues)) {
+    const queue = queues[label];
+    $effect[label] = (value) => {
+      effects.push({label, value});
+      if (queue.length === 0) throw {eygBreak: {UnhandledEffect: {label, value}}};
+      return queue.shift();
+    };
+  }
   let outcome;
   try { outcome = {value: eval(" <> {
       compiled |> json.string |> json.to_string
@@ -177,7 +342,7 @@ fn check_fixture(fixture) -> Result(Nil, String) {
     json.object([
       case expected {
         Ok(value) -> #("value", value_json(value))
-        Error(reason) -> #("break", json.dict(reason, fn(k) { k }, json.string))
+        Error(reason) -> #("break", json.object(reason))
       },
       #(
         "effects",

@@ -1,0 +1,20 @@
+ARMS #22 gleam: RowExtend(label, _, rest) -> [label] ++ row_labels(rest); _ -> [] | lean: Ty.rowExtend l _ rest => l :: rowLabels rest; _ => []
+OK #22 both place the RowExtend arm before the catch-all and return the label consed onto the recursive labels, with [] for every other row shape
+
+ARMS #23 gleam: Integer; String; Binary; List(_); Fun(_,_,_); Promise(_); Record(row); Union(row); _ | lean: Ty.integer; Ty.string; Ty.binary; Ty.list _; Ty.arrow _ _ _; Ty.promise _; Ty.record r; Ty.union r; _
+OK #23 nine arms in the same order returning the same head constructor per type, with rowLabels applied to the record/union rows and openHead only as the trailing fallback
+
+ARMS #24 gleam: Content(cid); Package(package); Version(package, version); Pinned(release); Relative(location) | lean: content Nat; pinned Nat; packageRef String; versionRef String Nat; relativeRef String
+OK #24 all five constructors exist with matching arities (identifier-as-Nat as the comment admits) and version keeps package-then-version order; only the declaration order of the constructors differs, which no matching depends on
+
+ARMS #25 gleam: Variable; Lambda; Apply; Let; Binary; Integer; String; Tail; Cons; Vacant; Empty; Extend; Select; Overwrite; Tag; Case; NoCases; Perform; Handle; Builtin; Reference | lean: var; lambda; apply; let_; reference; other
+OK #25 the four structural nodes plus reference keep their field order and arity, and every unmodelled node kind is collapsed into the `other` arm listed after all the specific ones
+
+ARMS #26 gleam: Var(i) -> dict.get(bindings, i); _other -> Error(Nil) | lean: Ty.var _ i, s => dictGet s i; _, _ => none
+OK #26 both bind only on Var and return the store lookup for it, mapping "not a Var" to the same failure value as a missing entry
+
+ARMS #27 gleam: [] -> Ok(bindings); Var(j) where i == j -> Error; Var(j) -> Unbound insert-and-continue / Bound push-type-and-continue; Fun(arg, eff, ret); Integer; Binary; String; List(el); Record(row); Union(row); Empty; RowExtend(_, field, rest); EffectExtend(_, #(lift, reply), rest); Never; Promise(inner) | lean: [] => done; var _ j (i == j fail, else bound push / unbound min-insert / none skip); arrow a e r; list a; record r; union r; rowExtend _ f r; effectExtend _ lift reply r; promise a; _ => cont rest
+OK #27 the only Gleam arms absent from the mirror (Integer, Binary, String, Empty, Never) are exactly the identity-recurse cases the trailing catch-all reproduces, the Var equality guard still precedes the general Var case, each composite pushes its children in the Gleam order, and i/level/types/store are threaded in the same order
+
+ARMS #28 gleam: [] -> Ok(bindings); [type_, ..types] -> case type_ { ... the arms listed in #27 ... } | lean: 0, _, _, _, _ => outOfFuel; k + 1, i, lvl, types, s => occursStep dispatch on .done/.fail/.cont
+OK #28 the fuel parameter admitted by the comment is prepended to the unchanged (i, level, types, bindings) order, and done/fail/cont map onto Ok/bindings-with-error/recurse with the fuel decremented

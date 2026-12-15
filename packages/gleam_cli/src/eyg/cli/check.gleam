@@ -4,6 +4,8 @@ import eyg/analysis/type_/binding/debug
 import eyg/analysis/type_/extern_ascription
 import eyg/cli/diagnostics
 import eyg/cli/internal/config
+import eyg/cli/internal/contract
+import eyg/cli/internal/opt_in
 import eyg/cli/report
 import eyg/hub/cache
 import eyg/ir/tree as ir
@@ -30,40 +32,48 @@ pub fn execute(
   use input <- system.try(source.normalize_input(cwd, input))
   use code <- system.then(source_io.read_input(input))
   use code <- system.try(code)
-  use source <- report.try_parse(
-    source.parse_diagnostic(code, input, cwd),
+  // A syntax error is a diagnostic like every other failure: it names the file
+  // and the bytes, and it goes on the channel.
+  use node <- report.try_parse(
+    source.parse_diagnostic_with(code, input, cwd, opt_in.blocks(config.opt_in)),
     format,
   )
+  opt_in.with_classes(node, cwd, config, fn(program) {
+    // The two halves of the surface, both declared data: which labels the program
+    // may perform, and which primitives it may name. See ADR-003.
+    use grant <- system.then(contract.declare(config))
+    use #(grant, _foreign) <- system.try(grant)
+    let context =
+      infer.pure()
+      |> infer.with_effects(interface.types(computer.effects()))
+      |> infer.with_declarations(extern_declarations(code))
+      |> infer.with_builtins(grant)
+    let state = execute.State(config.client.origin, cache.empty())
 
-  let context =
-    infer.pure()
-    |> infer.with_effects(interface.types(computer.effects()))
-    |> infer.with_declarations(extern_declarations(code))
-  let state = execute.State(config.client.origin, cache.empty())
+    use #(_poly, type_, errors, _) <- system.then(check_from(
+      program,
+      cwd,
+      context,
+      state,
+    ))
 
-  use #(_poly, type_, errors, _) <- system.then(check_from(
-    source,
-    cwd,
-    context,
-    state,
-  ))
-
-  case errors {
-    [] -> {
-      let type_ = debug.render_type(type_)
-      use Nil <- system.then(system.stdout(type_))
-      system.Done(Ok(0))
+    case errors {
+      [] -> {
+        let type_ = debug.render_type(type_)
+        use Nil <- system.then(system.stdout(type_))
+        system.Done(Ok(0))
+      }
+      _ -> {
+        // The whole batch through the one renderer, in one write, on the
+        // diagnostic channel. stdout keeps the type a successful check reports.
+        use Nil <- report.write(
+          report.diagnostics(diagnostics.from_analysis(errors, cwd)),
+          format,
+        )
+        system.Done(Ok(1))
+      }
     }
-    _ -> {
-      // The whole batch through the one renderer, in one write, on the
-      // diagnostic channel. stdout keeps the type a successful check reports.
-      use Nil <- report.write(
-        report.diagnostics(diagnostics.from_analysis(errors, cwd)),
-        format,
-      )
-      system.Done(Ok(1))
-    }
-  }
+  })
 }
 
 /// The module's extern declaration table as checker types: each ascription

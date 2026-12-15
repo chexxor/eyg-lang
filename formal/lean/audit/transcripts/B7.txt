@@ -1,0 +1,7 @@
+OBL #43 covered | source comment | the extra `stuck` arm is a constructor Gleam's `Failure` lacks, declared mirror-only fuel exhaustion (obligation 3)
+OBL #44 NOT COVERED | kind representation | severity low | `Ref.versionRef`'s version is a `Nat` where Gleam has an `Int`, and obligation 7 licenses Nat-for-Int only for indices and levels, not reference versions
+OBL #45 covered | source comment | the sort is written out as an insertion sort on `cmpS` because Lean has no `List.sort`, stated at `sortLabels`
+OBL #46 covered | source comment | Lean's `Head` has exactly canonical.Head's nine constructors, so the match is total with no catch-all
+OBL #47 covered | source comment | no divergence at all — plain concatenation of class and `headName`, whose only abstraction is the nine-case split its comment names
+OBL #48 covered | source comment | the references `Dict(Cid, Poly)` is carried as an association list with `Nat` Cid keys, both named in the comment and obligation 2
+OBL #49 covered | source 3 | `fitsF` threads a `fuel` the Gleam `fits` has no and maps `outOfFuel` to the mirror-only `FitRes.stuck`

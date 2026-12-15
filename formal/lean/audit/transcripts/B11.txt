@@ -1,0 +1,19 @@
+OBL #71 covered | source 4, 7 | `bindings: Dict(Int, binding.Binding)` becomes an association list with distinct keys, and `level: Int` becomes `Nat`
+OBL #72 covered | source 4, 7 | `dict.new()` is the empty `Store` and the context's `Int` level is a `Nat`
+OBL #73 covered | source 4 | the store the fresh monotype is generated into is a `Dict` in Gleam and a list of keyed entries in the mirror
+OBL #74 covered | source 5 | `Some(expected)` is `some expected` - `Result`/`Option` polarity is obligation 5's, not a silent change
+OBL #75 covered | source comment | Gleam's `t.EffectExtend(label, #(lift, lower), eff)` is written as the curried `Ty.effectExtend label lift lower eff`
+OBL #76 covered | source comment | `list.fold_right` over a stdlib list is written as a hand-written match, the fold direction stated in the citation
+OBL #77 covered | source 8, 11 | the `Analysis(meta)` metadata parameter is erased and the annotated node is stored already flattened rather than as a nested `ir.Node`
+OBL #78 covered | source 6, 8 | `let assert Ok(info) = list.strict_zip(meta, info)` panics on a length mismatch where the mirror returns `none`, and the paired metadata is the erased `Expression(m)` payload
+OBL #79 covered | source 1, 3 | the two nested-dictionary arms of `resolve` are outside the mirrored `Reason` set, and the chase through `Bound` bindings carries a fuel the Gleam function does not have
+OBL #80 covered | source 5, 6, 8 | `Ok`/`Error` in the filter_map are `some`/`none` with opposite polarity, and the pairing's first component is the metadata-erased expression
+OBL #81 covered | source 6 | the unconditional root destructure gains a written-out `[] => Ty.empty` default for a tree with no nodes
+OBL #82 covered | source 5, 8 | the node's `Result(Nil, Reason)` is an `Option Reason` with flipped polarity, and the rebuild drops the `Expression(m)` payload
+OBL #83 covered | source 3, 6 | `unify_with_bindings` is threaded with a fuel the original lacks, adding the mirror-only `outOfFuel` arm, and the empty-tree case is a written-out default
+OBL #84 covered | source 9 | the whole `do_infer` step of `check` is absent and the analysis reaches the mirror as input, which is exactly what obligation 9 says is unmirrored
+OBL #85 covered | source 2, 5 | `ir.Reference` is mirrored by `Ref` and `Result(binding.Poly, Nil)` by `Option Poly`
+OBL #86 covered | source 5 | the continuation's `Result(Poly, Nil)` argument is an `Option Poly` in the mirror
+OBL #87 covered | source 2, 5 | the release inside `ir.Pinned` is never read, only its module `cid`, mirrored as a `Nat`; `Error(Nil)` is `none`
+OBL #88 covered | source 3 | the recursion Gleam performs with no bound is bounded by a fuel, so the mirror can return `none` where Gleam cannot return anything at all
+OBL #89 covered | source 9 | the source node Gleam infers from is replaced by the analysis handed in, which obligation 9 names as the unmirrored half

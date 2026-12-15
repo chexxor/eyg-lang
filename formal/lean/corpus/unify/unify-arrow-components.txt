@@ -1,0 +1,10 @@
+id unify-arrow-components
+pins unify.gleam#do_unify
+arm unify-a-function-componentwise
+expect ok
+fuel 500
+level 2
+probe (-> int empty int) (-> (v 0) (v 1) (v 2))
+binding 0 (unbound 2)
+binding 1 (unbound 2)
+binding 2 (unbound 2)

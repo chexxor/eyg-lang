@@ -1,0 +1,85 @@
+// The grant adds no IR node. A declared host function is the same builtin
+// reference a language builtin is, applied to its arguments, so the IR the
+// compiler emits for a program that calls `!word_count` is a document the EYG
+// IR library decodes and re-renders unchanged.
+//
+// The JSON strings are taken from the real output of
+//
+//   eyg --ffi ./word_stats.mjs parse ./demo.eyg
+//
+// in examples/ffi_composition. They pin the wire form of a granted call, which
+// is the part of the boundary an EYG package can see: a grant is a set of
+// names, not a new node kind.
+
+let aok = @aok
+let assert = aok.assert
+let ast = import "../ast.eyg"
+let string = @standard.string
+
+let word_count_call = "{\"0\":\"a\",\"a\":{\"0\":\"v\",\"l\":\"text\"},\"f\":{\"0\":\"b\",\"l\":\"word_count\"}}"
+
+let test_granted_name_is_a_builtin_reference = (_) -> {
+  let _ = assert.equal_string(
+    ast.ast_to_string([Builtin("word_count")]),
+    "{\"0\":\"b\",\"l\":\"word_count\"}"
+  )
+  {}
+}
+
+let test_granted_call_is_an_apply_of_the_reference = (_) -> {
+  let _ = assert.equal_string(
+    ast.ast_to_string([Apply({}), Builtin("word_count"), String("the quick brown fox")]),
+    "{\"0\":\"a\",\"a\":{\"0\":\"s\",\"v\":\"the quick brown fox\"},\"f\":{\"0\":\"b\",\"l\":\"word_count\"}}"
+  )
+  {}
+}
+
+// The emitted document for a granted call decodes back to the same AST, so the
+// grant survives the round trip through the IR.
+let test_granted_call_round_trips_through_the_ir = (_) -> {
+  let nodes = assert.ok(ast.source_json_to_ast(word_count_call))
+  let _ = assert.equal(nodes, [Apply({}), Builtin("word_count"), Variable("text")])
+  let _ = assert.equal_string(ast.ast_to_string(nodes), word_count_call)
+  {}
+}
+
+// The only difference between a granted host name and a language builtin is the
+// label, which is why the grant is data (a set of names) rather than syntax.
+let test_host_node_differs_from_builtin_node_only_by_label = (_) -> {
+  let host = ast.ast_to_string([Builtin("word_count")])
+  let builtin = ast.ast_to_string([Builtin("string_append")])
+  let _ = assert.equal_string(string.replace(host, "word_count", "string_append"), builtin)
+  {}
+}
+
+// The demo program discharges its own effect with the ordinary handle node: the
+// handler is a function value, the effect label is a string, and the granted
+// call sits inside the handled expression. Nothing in the grant needs a node
+// of its own.
+let handle_log_over_report = "{\"0\":\"a\",\"a\":{\"0\":\"v\",\"l\":\"report\"},\"f\":{\"0\":\"h\",\"l\":\"Log\"}}"
+
+let test_handle_of_a_granted_program_is_a_handle_node = (_) -> {
+  let nodes = assert.ok(ast.source_json_to_ast(handle_log_over_report))
+  let _ = assert.equal(nodes, [Apply({}), Handle("Log"), Variable("report")])
+  let _ = assert.equal_string(ast.ast_to_string(nodes), handle_log_over_report)
+  {}
+}
+
+// A performed effect inside the handler is the perform node, unchanged by the
+// grant. `perform StandardOut(line)` in the example is this node.
+let test_performed_effect_is_a_perform_node = (_) -> {
+  let _ = assert.equal_string(
+    ast.ast_to_string([Perform("StandardOut")]),
+    "{\"0\":\"p\",\"l\":\"StandardOut\"}"
+  )
+  {}
+}
+
+[
+  {name: "ffi granted name is a builtin reference", test: test_granted_name_is_a_builtin_reference},
+  {name: "ffi granted call is an apply of the reference", test: test_granted_call_is_an_apply_of_the_reference},
+  {name: "ffi granted call round trips through the ir", test: test_granted_call_round_trips_through_the_ir},
+  {name: "ffi host node differs from builtin node only by label", test: test_host_node_differs_from_builtin_node_only_by_label},
+  {name: "ffi handle of a granted program is a handle node", test: test_handle_of_a_granted_program_is_a_handle_node},
+  {name: "ffi performed effect is a perform node", test: test_performed_effect_is_a_perform_node}
+]

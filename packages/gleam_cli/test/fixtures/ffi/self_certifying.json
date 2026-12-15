@@ -1,0 +1,13 @@
+{
+  "module": "test/fixtures/ffi/host.mjs",
+  "functions": [
+    {
+      "name": "shout",
+      "export": "slug",
+      "arity": 1,
+      "kind": "pure",
+      "callbacks": "all",
+      "type": { "t": "fun", "arg": { "t": "string" }, "effect": { "t": "empty" }, "ret": { "t": "string" } }
+    }
+  ]
+}

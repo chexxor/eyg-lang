@@ -1,0 +1,20 @@
+ARMS #43 gleam: Missing(class,head); Ambiguous(class,head,ids); Undetermined(class); ClassMismatch(class,reason); NotAMember(class,instance,reason); ClassIllFormed(class,problem); Unresolved(errors); Malformed | lean: missing; ambiguous; undetermined; classMismatch; notAMember; classIllFormed; unresolved; malformed; stuck
+OK #43 all eight constructors in the same order with the same arity (IllFormed mirrors IllFormedProblem's three cases); the ninth arm `stuck` is the fuel-exhaustion case the citation itself declares mirror-only
+
+ARMS #44 gleam: InScope; Published(reference) with inner Content(cid); Pinned(release); Package(package); Version(package,version); Relative(location) | lean: Origin.inScope; Origin.published(reference) with inner Ref.content cid; Ref.pinned module; Ref.packageRef package; Ref.versionRef package version; Ref.relativeRef location
+OK #44 same outer two arms and the same five reference arms in the same order, both returning name, or name ++ "@" ++ the reference's rendering
+
+ARMS #45 gleam: []; _ | lean: []; _
+OK #45 empty labels -> kind, otherwise kind <> "_" <> join(sorted labels, "_"), with `sortLabels`/`cmpS` reproducing `list.sort(labels, string.compare)` and `join` taking (list, separator) in the same order
+
+ARMS #46 gleam: IntegerHead; StringHead; BinaryHead; ListHead; FunHead; PromiseHead; OpenHead; RecordHead(labels); UnionHead(labels) | lean: intHead; stringHead; binaryHead; listHead; funHead; promiseHead; openHead; recordHead labels; unionHead labels
+OK #46 nine arms in the same order, same literals (OpenHead -> "any"), record/union delegating to row_suffix/rowSuffix with the same (kind, labels) order
+
+ARMS #47 gleam: none (single expression body) | lean: none (single expression body)
+OK #47 instanceName cls head is cls ++ "_" ++ headName head, identical to class <> "_" <> head_name(head) with the parameters in the same order
+
+ARMS #48 gleam: InScope (find: Error(Nil); Ok(#(_,scheme))) ; Published(reference) (Content -> get: Ok; Error; Pinned -> get: Ok; Error; _) | lean: Origin.inScope (findFirst: none; some); Origin.published (Ref.content -> refsGet: some; none; Ref.pinned -> refsGet: some; none; _)
+OK #48 schemeOf reproduces scheme_of arm by arm in the same order (missing-variable vs missing-reference, catch-all after Content and Pinned), with `Refs` the admitted association-list stand-in for the Dict and `refsGet` the first-match key lookup
+
+ARMS #49 gleam: Error(reason); Ok(scheme) then unify: Ok(_); Error(#(reason,_bindings)) | lean: .inr reason; .inl scheme then unify: .ok _; .error reason _; .outOfFuel
+FINDING #49 | gleam packages/gleam_analysis/src/eyg/analysis/class_/elaborate.gleam:339-357 | lean formal/lean/Theorems.lean:852-862 | kind argument-order | severity low | the mirror's parameter list threads fuel, candidate, row, level, scope, store, refs where Gleam declares candidate, row, scope, level, bindings, references, so the scope and level positional arguments are swapped even though each is still applied to the right place

@@ -1,0 +1,20 @@
+ARMS #1 gleam: none quoted (stdlib `string.compare`, body not in packet) | lean: none (single expression `compare a b`)
+OK #1 cmpS is a one-line lift of Lean's `compare` onto the stdlib string comparison the comment names — no arm structure on either side to reorder or drop
+
+ARMS #2 gleam: no arms for the mirrored `==` itself (the enclosing `candidates` has `True ->`/`False ->` and `Ok`/`Error` case arms) | lean: none (single expression `a == b`)
+OK #2 nameEq reproduces Gleam's structural String equality used in `candidates`/`hole`, with no arm or argument divergence
+
+ARMS #3 gleam: none quoted (stdlib `list.any`, body not in packet) | lean: none (single expression `List.any l (fun y => y == x)`)
+OK #3 elemB takes list then value and applies `y == x`, matching Gleam's `list.any(list, fn(w) { w == name })` argument order
+
+ARMS #4 gleam: none quoted (stdlib `list.filter_map`, body not in packet) | lean: `[] => []`; `x :: xs =>` with inner arms `some b => b :: ...`; `none => ...`
+OK #4 filterSome keeps head-on-some, drops on none, and recurses on the tail in the same order as the filter_map calls in `candidates`
+
+ARMS #5 gleam: none quoted (stdlib `list.find`, body not in packet); use site `hole` has arms `Ok(class) ->`, `Error(Nil) ->` | lean: `[] => none`; `x :: xs => if p x then some x else findFirst xs p`
+OK #5 findFirst returns the first satisfying element and `none` otherwise, the Option mirroring of `list.find`'s Ok/Error in `hole`
+
+ARMS #6 gleam: none quoted (stdlib `strict_zip`, body not in packet); use site `elaborate` has arms `Error(Nil) ->`, `Ok(pairs) ->` | lean: `[], [] => some []`; `x :: xs, y :: ys =>` with inner arms `some p => some ((x, y) :: p)`; `none => none`; `_, _ => none`
+OK #6 strictZip's catch-all sits last after both specific patterns, pairs in the same order, and yields `none` exactly on length mismatch as the comment states
+
+ARMS #7 gleam: `[] -> ""`; `[only] -> only`; `[first, ..rest] -> first <> separator <> join(rest, separator)` | lean: `[] => ""`; `[only] => only`; `first :: rest => first ++ sep ++ join rest sep`
+OK #7 join has the three arms in identical order with identical return values and the same parts-then-separator argument order

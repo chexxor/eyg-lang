@@ -25,6 +25,10 @@ records the move (`notes/porting-modula-world-model.md`) stays local to `error-r
   from its `previous`, and `version` is set equal to `sequence`, so a release can join another
   package's chain and inherit that chain's version number. verify: `grep -q 'NEW.entity := parent_record.entity' packages/hub/priv/migrations/20260404073658-create_package_entries_table.sql && grep -q 'version = sequence' packages/gleam_cli/src/eyg/cli/internal/client.gleam`
 
+- 2026-12-04 — in `spike/eyg2llvm`, a fixture the independent reader cannot decode writes no
+  `out.ll`, so `emit.sh` copies the previous fixture's module into `ll/<name>.ll` and the corpus
+  count looks right while one entry is a duplicate. verify: `grep -q 'rm -f out.ll' spike/eyg2llvm/emit.sh && grep -q 'fn cid() -> d.Decoder(String)' spike/eyg2llvm/src/eyg2llvm/ir.gleam`
+
 - 2026-12-07 — `eyg script entry.eyg` is the repo gate but not a world-model `verify`: 87 EYG tests
   in ~5 s on this branch (149 in ~21 s on `modula` at `2d646cc`), hub fetches, and the gate kills any
   verify at 20 seconds. The invariant checks the wiring; CI runs the suite. verify: `grep -q 'eyg script entry.eyg' .github/workflows/test.yml && ! grep -q 'verify: .eyg script entry.eyg' docs/world/invariants.md`

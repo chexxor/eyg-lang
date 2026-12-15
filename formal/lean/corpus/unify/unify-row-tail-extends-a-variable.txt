@@ -1,0 +1,8 @@
+id unify-row-tail-extends-a-variable
+pins unify.gleam#rewrite_row
+arm row-rewrite-extends-an-unbound-row-tail
+expect missing_row
+fuel 500
+level 1
+probe (field a int (field c string empty)) (field b string (v 0))
+binding 0 (unbound 3)

@@ -1,0 +1,34 @@
+// Composing a declared foreign function with effects and handlers.
+//
+// Run it with the host it declares:
+//
+//   eyg --ffi ./word_stats.mjs run ./demo.eyg
+//
+// `!word_count` and `!most_frequent` are not builtins of the language. They are
+// grantable because word_stats.mjs writes down, in `__eygFfi`, the name, the
+// export, the arity and the type. The checker infers against that declaration,
+// so a wrong argument is a check error before the program runs - not a crash.
+
+let text = "the quick brown fox jumps over the lazy fox"
+
+// Two ordinary expressions. Both are typed from the certificate: word_count
+// returns an Integer, most_frequent returns Just(String) | Nothing({}).
+let words = !word_count(text)
+let fox = !most_frequent(text)
+
+// The program raises its own effect, `Log`, for every line it wants to emit.
+let report = (_) -> {
+  let _ = perform Log(!string_append(!int_to_string(words), " words\n"))
+  match fox {
+    Just(word) -> { perform Log(!string_append("most frequent: ", word)) }
+    Nothing(_) -> { perform Log("no words\n") }
+  }
+}
+
+// `handle Log` discharges that effect: it turns each line into StandardOut,
+// which the runner is the one that performs. The effect row is closed inside
+// the program; nothing leaks out unhandled.
+handle Log((line, resume) -> {
+  let _ = perform StandardOut(line)
+  resume(line)
+}, report)

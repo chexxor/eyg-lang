@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "why": "A performance implementation of a builtin is a build-time table keyed by (contract, name, backend). It lives beside the document, never inside the IR term, so a program's content identifier does not change when a backend gets faster.",
+  "how_to_read": "Each entry is one candidate implementation. The resolver admits an entry only if its key names a builtin in the contract, its backend is the target being built, and its behaviour is pinned by cases in spec/evaluation/. An admitted entry with an undischargeable precondition is refused; an admitted entry is selected, and the guard is emitted per call site unless the call site's literals discharge the precondition.",
+  "contract": "../../spec/builtins.json",
+  "pinned_cases": "../../spec/evaluation/builtins_suite.json",
+  "bound": {
+    "name": "safe integer bound",
+    "value": 9007199254740991,
+    "sqrt_bound": 94906265,
+    "note": "floor(sqrt(2^53-1)). Two operands each within it have a product within it, so at such a call site the guard is provably unnecessary. 94906265^2 = 9007199136250225, 94906266^2 = 9007199326062756."
+  },
+  "entries": [
+    {
+      "key": ["builtins.json", "int_multiply"],
+      "backend": "javascript",
+      "body": "let int_multiply = (x) => (y) => x * y",
+      "precondition": {
+        "kind": "bounded_product",
+        "statement": "abs(x) <= 94906265 and abs(y) <= 94906265",
+        "decidable_from_literals": true,
+        "bound": 94906265
+      },
+      "tier": "attested",
+      "cases": ["integer multiply", "integer multiple with zero"],
+      "spike_cases": ["int_multiply out of range", "int_multiply just past the bound"],
+      "shipped": true
+    },
+    {
+      "key": ["builtins.json", "int_add"],
+      "backend": "javascript",
+      "body": "let int_add = (x) => (y) => x + y",
+      "precondition": {
+        "kind": "bounded_sum",
+        "statement": "abs(x) + abs(y) <= 9007199254740991",
+        "decidable_from_literals": true,
+        "bound": 9007199254740991
+      },
+      "tier": "attested",
+      "cases": ["integer addition", "integer add zero"],
+      "spike_cases": ["int_add out of range"],
+      "shipped": true
+    },
+    {
+      "key": ["builtins.json", "int_divide"],
+      "backend": "javascript",
+      "body": "let int_divide = (x) => (y) => y === 0 ? {$T: \"Error\", $V: {}} : {$T: \"Ok\", $V: Math.trunc(x / y)}",
+      "precondition": {
+        "kind": "nonzero_divisor",
+        "statement": "y != 0",
+        "decidable_from_literals": true,
+        "bound": null,
+        "note": "The quotient of two safe integers is never larger than the dividend, so no range guard is needed; the only obligation is the zero check, which the body already carries."
+      },
+      "tier": "checked",
+      "cases": ["integer division", "integer division rounds down", "integer division with zero"],
+      "spike_cases": ["int_divide exact", "int_divide by zero"],
+      "shipped": true
+    },
+    {
+      "key": ["builtins.json", "int_subtract"],
+      "backend": "erlang",
+      "body": "fun(X, Y) -> X - Y",
+      "precondition": {
+        "kind": "none",
+        "statement": "true",
+        "decidable_from_literals": true,
+        "bound": null,
+        "note": "BigInt arithmetic on the Erlang target has no representable range, so the precondition is vacuous."
+      },
+      "tier": "attested",
+      "cases": ["integer subtract", "integer subtract from zero"],
+      "spike_cases": [],
+      "shipped": false
+    },
+    {
+      "key": ["builtins.json", "base64_encode"],
+      "backend": "javascript",
+      "body": "let base64_encode = (x) => Buffer.from(x).toString(\"base64\")",
+      "precondition": {
+        "kind": "none",
+        "statement": "true",
+        "decidable_from_literals": true,
+        "bound": null
+      },
+      "tier": "attested",
+      "cases": [],
+      "spike_cases": [],
+      "shipped": false
+    },
+    {
+      "key": ["builtins.json", "list_fold"],
+      "backend": "javascript",
+      "body": "let list_fold = (items) => (acc) => (f) => items.reduce(f, acc)",
+      "precondition": {
+        "kind": "reducer_is_pure",
+        "statement": "the reducer performs no effects",
+        "decidable_from_literals": false,
+        "bound": null,
+        "note": "list_fold re-enters the machine with the reducer. A host reduce cannot honour a row the reducer crosses, so the precondition is not decidable at the call site and the entry is refused."
+      },
+      "tier": "attested",
+      "cases": ["fold a list with builtin", "fold over an empty list", "env does not escape a builtin"],
+      "spike_cases": [],
+      "shipped": false
+    }
+  ]
+}

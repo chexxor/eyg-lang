@@ -1,0 +1,7 @@
+id unify-effect-tails-must-line-up
+pins unify.gleam#rewrite_effect
+arm effect-rewrite-aligns-the-two-tails
+expect missing_row
+fuel 500
+level 1
+probe (effect fetch (-> string empty string) empty empty) (effect sleep (-> empty empty empty) empty (effect fetch (-> string empty string) empty empty))

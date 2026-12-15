@@ -29,17 +29,36 @@
       ]
     },
     "strings": {
-      "name": "string.quoted.double.eyg",
-      "begin": "\"",
-      "end": "\"",
       "patterns": [
         {
-          "name": "constant.character.escape.eyg",
-          "match": "\\\\[ntr\"\\\\]"
+          "name": "string.quoted.triple.eyg",
+          "begin": "\"\"\"",
+          "end": "\"\"\"",
+          "patterns": [
+            {
+              "name": "constant.character.escape.eyg",
+              "match": "\\\\[ntr\"\\\\]"
+            },
+            {
+              "name": "invalid.illegal.escape.eyg",
+              "match": "\\\\."
+            }
+          ]
         },
         {
-          "name": "invalid.illegal.escape.eyg",
-          "match": "\\\\."
+          "name": "string.quoted.double.eyg",
+          "begin": "\"",
+          "end": "\"",
+          "patterns": [
+            {
+              "name": "constant.character.escape.eyg",
+              "match": "\\\\[ntr\"\\\\]"
+            },
+            {
+              "name": "invalid.illegal.escape.eyg",
+              "match": "\\\\."
+            }
+          ]
         }
       ]
     },

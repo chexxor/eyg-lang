@@ -1,0 +1,9 @@
+id unify-occurs-clamps-level
+pins unify.gleam#do_occurs_and_levels
+arm occurs-check-clamps-a-younger-level
+expect ok
+fuel 500
+level 1
+probe (v 0) (-> (v 1) empty (v 1))
+binding 0 (unbound 1)
+binding 1 (unbound 5)

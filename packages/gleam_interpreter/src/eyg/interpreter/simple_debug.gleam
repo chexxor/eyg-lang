@@ -286,7 +286,9 @@ fn list_doc(items: List(v.Value(_, _)), depth: Int) -> Document {
 /// `!int_add(1)`, `.name`, `Some`, `match 5 {}` - never as the value that
 /// carries it. A wrong guess is worse than none, so every branch names an
 /// operation in the vocabulary the syntax guide uses; the ones without a
-/// surface form get the short name the IR itself uses.
+/// surface form get the short name the IR itself uses. Every branch is closed
+/// form: no branch prints the state a switch captured (a `Resume` holds the
+/// whole continuation stack, whose frames carry the source text of every node).
 fn partial_doc(func, args: List(v.Value(_, _)), depth: Int) -> Document {
   case func, args {
     v.Builtin(identifier), [] -> doc.from_string("!" <> identifier)

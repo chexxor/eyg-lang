@@ -61,9 +61,21 @@ pub fn parse(
   code: String,
   origin: Origin,
 ) -> Result(ir.Node(Location), String) {
+  parse_with(code, origin, False)
+}
+
+/// The same parse, with the surface dialect chosen by the caller. `blocks` turns
+/// on the `"""` string blocks - the opt-in switch the CLI carries under
+/// `--classes` - and the default (`False`) is the language as it has always
+/// read.
+pub fn parse_with(
+  code: String,
+  origin: Origin,
+  blocks: Bool,
+) -> Result(ir.Node(Location), String) {
   // The effect surface encodes a String, so this is the rendered text. A tool
   // that reports failures reports `parse_diagnostic` instead.
-  parse_checked(code, origin)
+  parse_checked_with(code, origin, blocks)
   |> result.map_error(fn(diagnostic) { diagnostic.render([diagnostic]) })
 }
 
@@ -79,8 +91,20 @@ pub fn parse_diagnostic(
   input: Input,
   cwd: String,
 ) -> Result(ir.Node(Location), diagnostic.Diagnostic) {
+  parse_diagnostic_with(code, input, cwd, False)
+}
+
+/// The same diagnostic parse, with the `"""` string blocks turned on or off by
+/// the caller: the tool channel carries the failure, the dialect is the caller's
+/// to choose.
+pub fn parse_diagnostic_with(
+  code: String,
+  input: Input,
+  cwd: String,
+  blocks: Bool,
+) -> Result(ir.Node(Location), diagnostic.Diagnostic) {
   let origin = input_origin(input)
-  parse_checked(code, origin)
+  parse_checked_with(code, origin, blocks)
   |> result.map_error(fn(failure) {
     diagnostic.with_label(failure, origin_label(origin, cwd))
   })
@@ -95,9 +119,10 @@ pub fn parse_diagnostic(
 /// document, which carries none. A document whose shape is not the shape of the
 /// term it decodes to is still read, and keeps no position - it is not the bytes
 /// of the node, so no byte of it is a fair thing to point at.
-fn parse_checked(
+fn parse_checked_with(
   code: String,
   origin: Origin,
+  blocks: Bool,
 ) -> Result(ir.Node(Location), diagnostic.Diagnostic) {
   let code = strip_shebang(code)
   case
@@ -110,7 +135,7 @@ fn parse_checked(
       case json.parse(code, dag_json.decoder(Location(origin, Json))) {
         Ok(source) -> Ok(source)
         Error(decode_error) ->
-          case parser.all_from_string(code) {
+          case parser.all_from_string_with(code, blocks) {
             Ok(source) -> {
               let source =
                 ir.map_annotation(source, fn(span) {
@@ -178,6 +203,17 @@ fn ir_term_failure(error: decode.DecodeError) -> String {
 pub fn parse_input(code: String, input: Input) {
   let origin = input_origin(input)
   parse(code, origin)
+}
+
+/// The same parse of an input, with the `"""` string blocks turned on or off by
+/// the caller.
+pub fn parse_input_with(
+  code: String,
+  input: Input,
+  blocks: Bool,
+) -> Result(ir.Node(Location), String) {
+  let origin = input_origin(input)
+  parse_with(code, origin, blocks)
 }
 
 /// Input is valid input this doesn't include release or module, the origin type does.

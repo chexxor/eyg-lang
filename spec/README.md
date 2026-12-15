@@ -17,6 +17,8 @@ There is "no syntax" for the EYG language. This differs from most languages wher
 
 Tools that build on EYG do not have to reimplement parsing before they can work with programs as a structural level.
 
+A guided introduction to the representation itself is in [`../guides/ir.md`](../guides/ir.md); the contract a second runtime or compiler must keep is in [`../guides/ir_backends.md`](../guides/ir_backends.md).
+
 - Want your own syntax? Build a parser to target the IR and use the rest of the EYG tooling to run it. 
 - Need a new runtime? Use the EYG editor and build your own interpreter or compiler.
 - Fancy your own type system? Write your own and keep the editor and runtimes.
@@ -100,6 +102,13 @@ References are encoded as Content IDentifiers (CIDs).
 
 Builtins must behave the same way for all implementations.
 There is a test suite available in this repo that for checking the behaviour of all builtins.
+
+The declared set is in [builtins.json](./builtins.json): for every builtin its name, arity,
+totality and declared type. A name that is not in that file is not a builtin; the type checker
+refuses it before anything runs. The tests that compare this file with the interpreter's table,
+the checker's types and the JavaScript backend's definitions are in
+`packages/gleam_interpreter/test/eyg/builtin_contract_test.gleam` and
+`packages/gleam_compiler/test/eyg/compile/builtin_contract_test.gleam`.
 
 The set of builtins is as small as possible so consistency accross implementations is achievable.
 Builtins should not be considered the EYG standard library.

@@ -1,0 +1,7 @@
+OBL #50 covered | source 5 | the two `list.filter_map` arms `Ok(c)`/`Error(Nil)` are mirrored as `Option` `some`/`none` (`filterSome`), and `list.any (== name)` as `elemB`
+OBL #51 covered | source 3 | the unifier call is fuel-bounded, so an `outOfFuel` arm exists that returns the mirror-only `Failure.stuck`, a result the unbounded Gleam `choose` cannot produce
+OBL #52 covered | source 8 | the `_ => []` catch-all is how the mirror reaches the node kinds collapsed into `Expr.other` (and `children` works on bare `Expr`, not the `Node` pair)
+OBL #53 covered | source 11 | `nodes` flattens the annotated `Node(meta)` pair into a bare `Expr` list, root-first in inference's pre-order, with `var`/`reference`/`other` as the explicit leaves
+OBL #54 covered | source 8 | `rewrite` walks bare `Expr` and reaches the un-inspected node kinds only through its `_` branch, with the hole positions threaded as `Nat` instead of `Int` (obligation 7)
+OBL #55 covered | source comment | the node's `Result(Nil, error.Reason)` outcome is mirrored as `Option Reason` (`none` = `Ok(nil)`), Meta's four components flattened into `ANode` fields, and the scope order declared innermost-first
+OBL #56 covered | source 9 | the first pass's results enter as data rather than a live inference call: `tree`/`original` as the two flattened node lists (obligation 11), the `Dict` store as a distinct-key association list (obligation 4), `level` as `Nat` (obligation 7)

@@ -1,0 +1,7 @@
+id unify-row-order-reordered
+pins unify.gleam#rewrite_row
+arm row-rewrite-skips-earlier-fields
+expect ok
+fuel 500
+level 1
+probe (field a int (field b string empty)) (field b string (field a int empty))

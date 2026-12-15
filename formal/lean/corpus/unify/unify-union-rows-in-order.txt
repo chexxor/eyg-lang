@@ -1,0 +1,8 @@
+id unify-union-rows-in-order
+pins unify.gleam#do_unify
+arm unify-two-union-rows-in-order
+expect ok
+fuel 500
+level 1
+probe (uni (field a int (field b string empty))) (uni (field a (v 0) (field b string empty)))
+binding 0 (unbound 1)

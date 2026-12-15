@@ -70,6 +70,21 @@ pub fn report(reason) -> Report {
       "on the JavaScript target integers must be within the safe range (-(2^53-1) to 2^53-1)",
       span,
     )
+    parser.BlockMissingNewline(span:) -> #(
+      "a multi-line string `\"\"\"` must be followed by a newline at position "
+        <> int.to_string(span.0),
+      "write the content on the line after the opening `\"\"\"`",
+      span,
+    )
+    parser.BlockIndentation(line:, span:) -> #(
+      "line `"
+        <> line
+        <> "` of the multi-line string is less indented than the closing `\"\"\"`"
+        <> " at position "
+        <> int.to_string(span.0),
+      "indent every content line to at least the column the closing `\"\"\"` sits at, or move the closing `\"\"\"` to column 1 to keep the indentation as written",
+      span,
+    )
     parser.MissingEquals(span:) -> #(
       "expected `=` after let binding name at position "
         <> int.to_string(span.0),

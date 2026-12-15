@@ -1,0 +1,8 @@
+build/
+node_modules/
+out.wat
+out.wasm
+in.json
+stats.txt
+fixtures/*.wat
+out.json
