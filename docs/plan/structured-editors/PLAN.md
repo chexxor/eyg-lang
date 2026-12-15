@@ -1,0 +1,157 @@
+# Structured editors effort — effort plan
+
+Level 1 of 3. This document owns scope, ordering and decisions. Milestone plans
+(`trunk.md`, `lever.md`, `weave.md`, `lattice.md`, same directory) own work-item
+breakdowns. Work items are tracked in the goal task list; commit messages name
+their item id.
+
+## 1. Purpose
+
+Build three structured editors for EYG as experiments in program editing. Each
+probes a different answer to "where does the edit happen":
+
+| editor | edit happens on | host | bet |
+|---|---|---|---|
+| `lever` | the output / values | web browser (pure core, port-ready) | programmers think in examples |
+| `weave` | the text | host editors via LSP (VS Code first) | programmers won't leave their editor |
+| `lattice` | the tree | web browser (pure core, TUI-port-ready) | programmers accept the tree if it looks right |
+
+Depth contract: each editor reaches **working-prototype depth** — its M0/M1
+milestones from the source plan, with the learn-or-kill signal recorded and the
+editor demonstrated on the benchmark corpus. Deeper milestones (M2–M4, user
+studies) are confirmed after this effort, not assumed here.
+
+## 2. Source of truth
+
+`SOURCE.md` in this directory is a snapshot of the plan conversation
+(`~/Downloads/making a structured code editor extension is VS Codium.md`,
+2026-12-13), copied so the effort is self-contained. The source document is the
+authority on design; where this plan and the source disagree, the source is
+right and this plan is the bug — fix it here, in the same commit.
+
+## 3. Working agreement
+
+- Worktree `/home/chexxor/Git/eyg-structured-editors`, branch
+  `feat/structured-editors`, off local `chexxor` @ `6dad0fcc` (2026-12-15).
+  One branch for the whole effort. **Local commits only** — push, merge and
+  publish are the operator's acts.
+- Toolchain and gates, per `AGENTS.md` definition of done:
+  `bin/agent/gate.sh <pkg>` PASS on every touched Gleam package;
+  `eyg script entry.eyg` from the repository root with 0 failed when
+  `eyg_packages/` changed; `bin/agent/audit.sh` exit 0; snapshot diffs read
+  line by line (the `snapshot-review` skill governs).
+- Editor cores are pure (no I/O); hosts are shells. IR (`.eyg.json`) is the
+  canonical document for lever and lattice; weave keeps `.eyg` text.
+- Escalate, do not guess: new effects, new `gleam.toml` dependencies, changes
+  to `spec/ir_suite.json` or `spec/evaluation/`, policy defaults in
+  `eyg_packages/overlay/policy.eyg`, reading `.env.eyg` → stop and ask.
+- License gate before any reuse of external code (this repo is Apache-2.0).
+
+## 4. Planning process (the rule)
+
+1. **Effort level** — this document. Updated at every milestone boundary and
+   whenever a decision changes.
+2. **Milestone level** — one plan file per work package. It breaks the package
+   into work items, each naming its learn-or-kill signal and the gate that
+   proves it. Written **before** the package's work starts.
+3. **Work item level** — the goal task list plus commits.
+
+**Rule: no work item starts before the milestone plan that contains it exists
+and its Review section is filled in** (date, reviewer, decisions). A milestone
+closes only when its learn-or-kill signal is recorded in the plan and the
+Review section is updated. Scope- or cost-changing revisions go to the
+operator for review; other revisions are self-reviewed and the reasoning is
+recorded in the document.
+
+## 5. Order
+
+Strictly sequential: **trunk → lever → weave → lattice**. Each app is finished
+(M0+M1 demonstrated, findings written, milestone closed) before the next
+starts. See decision D2 for why lever goes first even though the source doc
+argues weave-first.
+
+## 6. Work packages
+
+### 6.1 trunk (source §4, "the shared trunk")
+
+Deliverables: benchmark corpus (20–30 EYG programs: small ~10 nodes, medium
+~200, large 2–5k) with a selection harness; navigation spec (screen order vs
+tree order) with property tests (up-then-down identity, no dead ends, no
+unreachable nodes); command vocabulary (`selectParent`, `wrap`, `split`,
+`abstract`, `gotoHole`) that all three editors share; basic perf harness
+(keystroke→render, edit→typecheck on the corpus). `morph` is extended, not
+forked. The source's evaluation-protocol document is out of scope at prototype
+depth (no user studies).
+
+### 6.2 lever — output-directed editor (first app)
+
+Values rendered from IR become handles; a pointer edit synthesizes the code
+edit that makes it true. Provenance scheme after Sketch-n-Sketch.
+
+- **M0**: render EYG IR values as interactive widgets in the browser; no
+  editing. Signal: can every `gleam_ir` value be rendered generically?
+- **M1**: provenance tracing — drag/field edits patch constants, then record
+  field and list element lenses; preview before apply; one drag = one undo.
+  Signal: is provenance tracing through `apply`/`let` tractable?
+- Pitfalls the milestone plan must honour (source §1): canvas is never the
+  only surface (code pane always visible); no tracing through optimizing
+  evaluation; no effect re-runs on drag; ≤4 lens kinds initially; inferred
+  edits always shown as a diff before apply.
+
+### 6.3 weave — structural editing over text (second app)
+
+`.eyg` text stays the document; structure is an affordance layer served by one
+LSP server. Design target: Deuce (widgets over text, shift-to-reveal, escape
+to plain text).
+
+- **M0 (kill gate)**: lossless CST for `.eyg` + round-trip property tests on
+  the corpus. The current parser drops comments; until round-trip holds, stop
+  and report rather than work around.
+- **M1**: LSP with diagnostics + inlay hints, VS Code adapter, structural
+  selection (expand/shrink). Signal: is IR↔CST mapping fast enough for
+  per-keystroke use?
+- Emacs/Neovim adapters, the transformation menu and dependency analysis are
+  M2+ and out of scope here.
+
+### 6.4 lattice — projectional workbench (third app)
+
+The tree is the only truth; notation per node is a choice, not a fixed
+rendering. Built on `morph` (`Editable`, `Projection`, `Buffer`).
+
+- **M0**: cell framework + editors for the 3 core IR nodes (`lambda`, `apply`,
+  `let`), IR-only storage. Signal: is a cell tree expressible without
+  per-node imperative code?
+- **M1**: sugar editors on `Editable` + zipper navigation with property tests.
+  Signal: do the navigation invariants hold (screen-order, up/down inverse, no
+  dead ends)?
+- Notation registry, layout sidecar, structural diff are M2+ and out of scope
+  here. Keyboard-first plus icons/menus (EYG's own lesson: keys alone are not
+  discoverable).
+
+## 7. Definition of done (per package)
+
+- Gates pass (commands in §3), on every target the package supports.
+- Demonstrated on the benchmark corpus with recorded evidence: commands run
+  plus observed output, or the browser harness driving the demo.
+- One-page findings document in this directory: what was built, what was
+  measured, the learn-or-kill signal and its outcome, what would be done
+  differently.
+- Milestone plan Review section updated; status board below updated.
+
+## 8. Decisions log
+
+| id | decision | trade-off | date |
+|---|---|---|---|
+| D1 | The trio is lever/weave/lattice as planned; weave stays host-editor-based (not browser). | Operator confirmed; the browser preference cannot cover weave by design. | 2026-12-15 |
+| D2 | lever first, against the source doc's weave-first ordering. | Source: weave's LSP+CST work is reused by the others. Chosen anyway: lever is browser-first (operator preference), needs no CST (weave's unproven gating prerequisite), and reuses IR + interpreter + morph. weave's CST risk stays explicit as its M0 kill gate. | 2026-12-15 |
+| D3 | Prototype depth = M0/M1 per editor; full depth confirmed afterwards. | Avoids a ~35-week unconfirmed contract; keeps learn-or-kill value early. | 2026-12-15 |
+| D4 | Pure cores, hosts as shells; lever+lattice web-hosted; weave's first host is VS Code. | Portability to TUI/desktop is an architectural requirement (source §1C), so editor logic never touches I/O. | 2026-12-15 |
+
+## 9. Status board
+
+| package | milestone plan | status | findings |
+|---|---|---|---|
+| trunk | `trunk.md` | not started | — |
+| lever | `lever.md` | not started | — |
+| weave | `weave.md` | not started | — |
+| lattice | `lattice.md` | not started | — |
