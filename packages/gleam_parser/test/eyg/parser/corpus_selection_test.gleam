@@ -89,7 +89,7 @@ pub fn corpus_selection_properties_test() {
   |> list.each(io.println)
 
   failures |> should.equal([])
-  total |> should.equal(30)
+  total |> should.equal(32)
 }
 
 /// One corpus program: #(failure labels, nodes, empty spans, own-start

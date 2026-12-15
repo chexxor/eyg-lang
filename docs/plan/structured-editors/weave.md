@@ -515,3 +515,19 @@ starts (PLAN.md §5).
   (W1.4) sets W2.1's measurement target - the anchored round trip is the
   editor contract, per-node own-start reachability stays quantified, not
   required.
+- 2026-12-15, delegate (corpus-extension re-run, lever-m2 L2.1 / O4 ruled B):
+  the benchmark corpus grew 30 -> 32 programs (small/13_shared_list, 25 IR
+  objects; small/14_numeric_record, 11 objects; the 20-30 deviation is D7).
+  The weave corpus snapshot was regenerated
+  (`packages/gleam_parser/test/eyg/parser/corpus_snapshot.gleam`, 32 entries)
+  and the parser suite re-run over it: **round-trip 32/32**; selection
+  properties 32/32 (`weave W1.4 selection: 32/32 programs hold every
+  property, 50154 nodes, 0 empty-span (unselectable), 34290 of 50154 nodes
+  own-start-reachable, 34296 reachable from some byte, 38644 chain checks over
+  the depth cap`); 215 tests passed, no failures. Node count moved 50058 ->
+  50154 (+96 over the two programs); chain checks unchanged at 38644 (the new
+  programs are shallow). The two `total |> should.equal(30)` assertions
+  (corpus_roundtrip_test, corpus_selection_test) were updated to 32: the
+  invariant "the snapshot is the whole corpus" still holds; the M0 kill-gate
+  record (30/30) above stays historical. M2 (W2.1 selection refinement) now
+  measures over 32 programs.

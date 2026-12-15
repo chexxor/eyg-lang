@@ -33,7 +33,7 @@ pub fn corpus_roundtrip_killgate_test() {
   )
 
   // The kill gate: every program round-trips, and the snapshot is the whole
-  // corpus (30 programs).
+  // corpus (32 programs since the 2026-12-15 corpus extension; M0 passed at 30).
   failures |> should.equal([])
-  total |> should.equal(30)
+  total |> should.equal(32)
 }
