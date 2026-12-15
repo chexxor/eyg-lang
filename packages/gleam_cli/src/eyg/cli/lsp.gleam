@@ -24,6 +24,8 @@
 //// not needed at prototype depth.
 
 import eyg/analysis/inference/levels_j/contextual as infer
+import eyg/analysis/type_/binding.{type Mono}
+import eyg/analysis/type_/binding/debug as type_debug
 import eyg/cli/check
 import eyg/cli/diagnostics
 import eyg/ir/tree as ir
@@ -185,6 +187,7 @@ fn dispatch(state: State, message: Message) -> #(State, List(String), Bool) {
     "textDocument/didOpen" -> open(state, message.params)
     "textDocument/didChange" -> change(state, message.params)
     "textDocument/didClose" -> close(state, message.params)
+    "textDocument/inlayHint" -> inlay_hint(state, message)
     // Weave W1.4: structural selection over the lossless CST. The requests
     // carry byte offsets, not LSP positions - the adapter converts, and on
     // the ASCII corpus the two encodings agree (the recorded boundary).
@@ -218,6 +221,13 @@ fn initialize_result() -> Json {
         // the diagnostics pipeline consumes (parse over text).
         #("textDocumentSync", json.int(1)),
         #("positionEncoding", json.string("utf-16")),
+        // Weave W1.5: expected types at the positions that carry them - let
+        // definitions and call arguments. The hints ride the standard
+        // inlayHint channel; the host renders and toggles them.
+        #(
+          "inlayHintProvider",
+          json.object([#("resolveProvider", json.bool(False))]),
+        ),
       ]),
     ),
   ])
@@ -440,6 +450,149 @@ fn int_list_field(
   key: String,
 ) -> Result(List(Int), List(decode.DecodeError)) {
   decode.run(params, decode.at([key], decode.list(decode.int)))
+}
+
+/// Weave W1.5: `textDocument/inlayHint`. The expected types at the positions
+/// that carry them - every `let` definition and every call argument - from
+/// the same checker the diagnostics run. Rules, recorded:
+///
+/// - A node whose checker status is an error gets no hint: the diagnostic
+///   already blames it, and a best-effort type there would contradict it.
+/// - A node with no position (the synthesized `#(0, 0)` spans of the M0
+///   finding) gets no hint.
+/// - The request's `range` is ignored at prototype depth: the whole document
+///   is hinted, and the host filters what it shows.
+/// - An unparseable document answers with no hints (the diagnostics channel
+///   carries the failure); a document whose imports stop at `Lookup` keeps
+///   the same boundary as type diagnostics - no types, no invented hints.
+fn inlay_hint(state: State, message: Message) -> #(State, List(String), Bool) {
+  case message.params {
+    None -> #(
+      state,
+      [error_message(message.id, -32_602, "the request takes params")],
+      False,
+    )
+    Some(params) ->
+      case uri_of(params) {
+        None -> #(
+          state,
+          [
+            error_message(
+              message.id,
+              -32_602,
+              "params carry no textDocument.uri",
+            ),
+          ],
+          False,
+        )
+        Some(uri) ->
+          case dict.get(state.documents, uri) {
+            Error(Nil) -> #(
+              state,
+              [
+                error_message(
+                  message.id,
+                  -32_602,
+                  "document is not open: " <> uri,
+                ),
+              ],
+              False,
+            )
+            Ok(text) -> #(
+              state,
+              [response_message(message.id, inlay_hints_json(text))],
+              False,
+            )
+          }
+      }
+  }
+}
+
+fn inlay_hints_json(text: String) -> Json {
+  let hints = case source.parse_diagnostic(text, source.Code(text), "") {
+    Error(_) -> []
+    Ok(parsed) -> type_inlay_hints(text, parsed)
+  }
+  json.preprocessed_array(hints)
+}
+
+/// The hints for a parsed document, over one inference run - the same
+/// context the type diagnostics build. `Lookup` (an import the pure context
+/// cannot resolve) stops the analysis: the document keeps its parse
+/// diagnostics and gets no hints, the W1.2 boundary again.
+fn type_inlay_hints(
+  text: String,
+  parsed: ir.Node(source.Location),
+) -> List(Json) {
+  let context =
+    infer.pure()
+    |> infer.with_effects(interface.types(computer.effects()))
+    |> infer.with_declarations(check.extern_declarations(text))
+  case infer.check(context, parsed) {
+    infer.Done(analysis) -> collect_hints(text, analysis, parsed, [])
+    infer.Lookup(reference: _, resume: _) -> []
+  }
+}
+
+/// Pre-order walk: the interesting children of every node (a `let`
+/// definition, an `Apply` argument), then the node's own children. The root
+/// gets no hint: the whole program is not a position that expects a type.
+fn collect_hints(
+  text: String,
+  analysis: infer.Analysis(source.Location),
+  node: ir.Node(source.Location),
+  hints: List(Json),
+) -> List(Json) {
+  let #(exp, _meta) = node
+  let interesting = case exp {
+    ir.Let(label: _, definition:, body: _) -> [definition]
+    ir.Apply(func: _, argument:) -> [argument]
+    _ -> []
+  }
+  let hints =
+    list.fold(interesting, hints, fn(acc, child) {
+      case hint_for(text, analysis, child) {
+        Some(hint) -> [hint, ..acc]
+        None -> acc
+      }
+    })
+  list.fold(ir.children(node), hints, fn(acc, child) {
+    collect_hints(text, analysis, child, acc)
+  })
+}
+
+fn hint_for(
+  text: String,
+  analysis: infer.Analysis(source.Location),
+  child: ir.Node(source.Location),
+) -> Option(Json) {
+  let #(_, meta) = child
+  case meta {
+    source.Location(origin: _, source: source.Text(code: _, span: span)) ->
+      case location.is_empty(span) {
+        True -> None
+        False ->
+          case infer.info_at(analysis, meta) {
+            Ok(info) ->
+              case info.status {
+                Ok(_) -> Some(inlay_hint_json(text, span, info.type_))
+                Error(_) -> None
+              }
+            Error(Nil) -> None
+          }
+      }
+    source.Location(origin: _, source: source.Json) -> None
+  }
+}
+
+fn inlay_hint_json(text: String, span: location.Span, type_: Mono) -> Json {
+  json.object([
+    // The hint trails the expression: `let x = 5: Integer`,
+    // `!int_add(x: Integer, 3: Integer)`.
+    #("position", position_json(lsp_position(text, span.1))),
+    #("label", json.string(": " <> type_debug.mono(type_))),
+    #("paddingLeft", json.bool(False)),
+  ])
 }
 
 fn uri_of(params: Dynamic) -> Option(String) {

@@ -166,10 +166,17 @@ hold at 100%, weave stops and reports (the named kill gate in the goal).
   `eyg/expandSelection` (expand/shrink a selection up/down the CST). Gate:
   property tests on the corpus — select-to-root then shrink back is the
   identity; no dead ends (reuses the trunk navigation invariants).
+  **Done 2026-12-15** (Review entry below): path algebra + four LSP custom
+  requests; corpus property tests 30/30; the anchored round trip is the
+  identity that holds - per-node identity is impossible on this tree and the
+  loss is quantified as a finding.
 - **W1.5** VS Code adapter: extend `packages/vscode-eyg` with the LSP client,
   the structural-selection commands and inlay hints. Gate: demonstrated in VS
   Code/VSCodium on a corpus file (recorded evidence: commands run plus observed
   output, or a headless adapter test).
+  **Done 2026-12-15** (Review entry below): zero-dependency JS adapter +
+  server-side inlay hints; demonstrated headlessly (VS Code/VSCodium not on
+  this host) AND end-to-end over real stdio through the adapter's own modules.
 - M1 gates: `bin/agent/gate.sh <pkg>` PASS (including pure-core property tests
   for the CST mappings and selection algebra); `bin/agent/audit.sh` exit 0.
 
@@ -375,3 +382,72 @@ starts (PLAN.md §5).
   and `dict.get` return Result; `string.join`'s separator and `int.range`'s
   args are labelled; `json.array` needs `from:` + `of:` - `json.preprocessed_array`
   is the one-arg form.
+- 2026-12-15, delegate (weave-m1, W1.5): **VS Code adapter + inlay hints
+  done, gate PASSED.** Two halves, one contract.
+
+  **Server: `textDocument/inlayHint`** in `lsp.gleam` (capability
+  `inlayHintProvider`, resolveProvider false). The hints are the expected
+  types at the positions that carry them - every `let` definition and every
+  `Apply` argument - from one `infer.check` run over the same context the
+  type diagnostics build; the label is `": " <> type_debug.mono(type_)` at
+  the node's end position (`let x = 5: Integer`, `!int_add(x: Integer, 3:
+  Integer)`). Rules, recorded: a node whose checker status is an error gets
+  no hint (the diagnostic already blames it, and a best-effort type there
+  would contradict it); a synthesized `#(0, 0)` span gets no hint (the M0
+  finding again); the request's `range` is ignored at prototype depth (the
+  whole document is hinted, the host filters what it shows); an unparseable
+  document answers with no hints, not an error (the diagnostics channel
+  carries the failure); a `Lookup` import keeps the W1.2 boundary - no types,
+  no invented hints. +4 tests; suite 255 passed.
+
+  **Adapter: `packages/vscode-eyg` from grammar-only to working extension.**
+  `extension.js` spawns the server from config (`eyg.serverPath`/`serverArgs`,
+  default `eyg lsp`), collects diagnostics, registers the inlay-hints
+  provider, and wires four commands (`eyg.selectNode/selectParent/
+  selectChild/expandSelection`, keybindings ctrl+alt+s/up/down/right).
+  `src/framing.js` (Content-Length encode/parse, byte-exact),
+  `src/client.js` (hand-rolled thin client: request correlation by id,
+  notifications, initialize/shutdown), `src/offsets.js` (VS Code UTF-16 code
+  units <-> the server's UTF-8 byte offsets; surrogate-aware; a byte offset
+  inside a multi-byte character snaps to the character's start, never cuts),
+  `src/selection.js` (SelectionController: the current path per document uri,
+  so parent/child grow and shrink what the last request returned; the
+  expandSelection end is sent inclusive - VS Code's range end is exclusive,
+  so end - 1). Pitfall 3 honoured: the controller consumes the server's
+  requests, it does not reimplement selection.
+
+  **Decision - zero npm runtime dependencies.** `vscode-languageclient` was
+  rejected: its dependency tree buys capability negotiation and document-sync
+  machinery the server does not need (full sync, four custom requests), and
+  the protocol is already proven server-side. The hand-rolled client is the
+  place to replace if the protocol grows beyond this subset; framing is
+  already proven headlessly. The logic modules are pure over injected streams,
+  so the whole adapter is testable without vscode - which this host needs,
+  since VS Code/VSCodium is not installed (the headless-adapter-test path the
+  plan-revision entry recorded).
+
+  **Gate evidence.** Headless: `node --test "test/*.test.js"` - 14/14
+  (framing: round trip, partial chunk, two bodies one chunk, multi-byte
+  byte-exactness; offsets: ascii both ways incl. line-end clamping, surrogate
+  pair `a\u{1F331}b` at byte 24, snap-inside-emoji; client: id correlation +
+  notification dispatch, error rejection; selection: all four commands with
+  fake client/editor, no-selection reports, server error reported not thrown).
+  In-process: gleam_cli suite 255 passed, `bin/agent/gate.sh gleam_cli`
+  PASS. End-to-end: `demo/lsp_structured_demo.cjs` - the adapter's OWN modules
+  (client, offsets, selection controller) against the real server over stdio
+  on `01_arith.eyg`: 13/13 PASS - initialize advertises the inlay hint
+  provider, clean document empty diagnostics, **7 inlay hints** (3 lets +
+  4 apply arguments) every one labelled `": <type>"` at a position, selectNode
+  sends the cursor's byte offset and applies the returned span, the span
+  covers the cursor byte, selectParent/selectChild carry the remembered path,
+  expandSelection sends the inclusive byte range and the enclosing node holds
+  it whole, server exits 0 (`weave W1.5 structured demo: PASS`). The W1.1
+  diagnostics demo re-run after the change: 7/7 PASS, no regression.
+
+  **Trap (new):** `node --test test/` fails on Node 24 with MODULE_NOT_FOUND
+  (the directory argument is resolved as a module); the package script uses
+  `node --test "test/*.test.js"`. **Recorded boundary:** the selection
+  params are UTF-8 byte offsets - identical to UTF-16 on the ASCII corpus,
+  the W1.4 boundary again; the adapter's offsets module is where the
+  encodings meet, so a non-ASCII corpus pays the conversion there, not in the
+  server.

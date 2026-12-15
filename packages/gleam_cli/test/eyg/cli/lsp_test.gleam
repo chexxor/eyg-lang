@@ -18,6 +18,8 @@ const broken_program = "let x = "
 
 const type_error_program = "let x = 5\nlet y = !int_add(x, \"2\")\ny"
 
+const hint_program = "let x = 5\nlet y = !int_add(x, 3)\ny"
+
 const imported_program =
   "let {list} = import \"../../../eyg_packages/standard/index.eyg.json\"\nlist"
 
@@ -98,6 +100,7 @@ pub fn initialize_test() {
   assert string.contains(response, "\"id\":1")
   assert string.contains(response, "\"textDocumentSync\":1")
   assert string.contains(response, "\"positionEncoding\":\"utf-16\"")
+  assert string.contains(response, "inlayHintProvider")
 }
 
 pub fn did_open_clean_program_test() {
@@ -311,8 +314,68 @@ fn request(id: Int, method: String, params: String) -> String {
   <> "}"
 }
 
+// Weave W1.5: inlay hints - the expected types at the positions that carry
+// them.
+
+pub fn inlay_hint_lets_and_call_arguments_test() {
+  let uri = "file:///tmp/hints.eyg"
+  let #(state, _, _) =
+    lsp.handle(lsp.initial(), did_open_escaped(uri, hint_program))
+  let message = request(20, "textDocument/inlayHint", doc_params(uri, ""))
+  let #(_, responses, _) = lsp.handle(state, message)
+  let response = result_unwrap_or(list.first(responses), "")
+  // The program's positions all infer Integer: two definitions (x, y) and
+  // two call arguments (x, 3) carry an expected type.
+  assert string.contains(response, "\"label\":\": Integer\"")
+  assert count_occurrences(response, ": Integer") >= 4
+}
+
+pub fn inlay_hint_skips_error_nodes_test() {
+  let uri = "file:///tmp/hint_err.eyg"
+  let #(state, _, _) =
+    lsp.handle(lsp.initial(), did_open_escaped(uri, type_error_program))
+  let message = request(21, "textDocument/inlayHint", doc_params(uri, ""))
+  let #(_, responses, _) = lsp.handle(state, message)
+  let response = result_unwrap_or(list.first(responses), "")
+  // The clean `x` definition still hints; the broken `"2"` argument gets no
+  // hint - its diagnostic already blames it, and a best-effort type there
+  // would contradict it.
+  assert string.contains(response, "\"label\":\": Integer\"")
+  assert string.contains(response, "\": String\"") == False
+}
+
+pub fn inlay_hint_broken_document_is_empty_test() {
+  let uri = "file:///tmp/hint_broken.eyg"
+  let #(state, _, _) =
+    lsp.handle(lsp.initial(), did_open_escaped(uri, broken_program))
+  let message = request(22, "textDocument/inlayHint", doc_params(uri, ""))
+  let #(_, responses, _) = lsp.handle(state, message)
+  let response = result_unwrap_or(list.first(responses), "")
+  // No hints, and no error: the diagnostics channel carries the failure.
+  assert string.contains(response, "\"result\":[]")
+}
+
+pub fn inlay_hint_unknown_document_test() {
+  let message =
+    request(
+      23,
+      "textDocument/inlayHint",
+      doc_params("file:///tmp/nope.eyg", ""),
+    )
+  let #(_, responses, _) = lsp.handle(lsp.initial(), message)
+  let response = result_unwrap_or(list.first(responses), "")
+  assert string.contains(response, "\"code\":-32602")
+}
+
+fn count_occurrences(text: String, needle: String) -> Int {
+  list.length(string.split(text, needle)) - 1
+}
+
 fn doc_params(uri: String, fields: String) -> String {
-  "{\"textDocument\":{\"uri\":\"" <> uri <> "\"}," <> fields <> "}"
+  case fields {
+    "" -> "{\"textDocument\":{\"uri\":\"" <> uri <> "\"}}"
+    _ -> "{\"textDocument\":{\"uri\":\"" <> uri <> "\"}," <> fields <> "}"
+  }
 }
 
 fn path_json(path: List(Int)) -> String {

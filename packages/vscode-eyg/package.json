@@ -1,8 +1,12 @@
 {
   "name": "eyg",
   "displayName": "EYG",
-  "description": "Syntax highlighting for Eat Your Greens",
-  "version": "0.1.0",
+  "description": "EYG: syntax highlighting, diagnostics, inlay hints and structural selection via the eyg lsp server",
+  "version": "0.2.0",
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:eyg"
+  ],
   "publisher": "eyg",
   "license": "Apache-2.0",
   "repository": {
@@ -15,6 +19,34 @@
   },
   "categories": ["Programming Languages"],
   "contributes": {
+    "commands": [
+      { "command": "eyg.selectNode", "title": "Select Node", "category": "EYG" },
+      { "command": "eyg.selectParent", "title": "Select Parent", "category": "EYG" },
+      { "command": "eyg.selectChild", "title": "Select Child", "category": "EYG" },
+      { "command": "eyg.expandSelection", "title": "Expand Selection to Node", "category": "EYG" }
+    ],
+    "keybindings": [
+      { "command": "eyg.selectNode", "key": "ctrl+alt+s", "when": "editorLangId == eyg" },
+      { "command": "eyg.selectParent", "key": "ctrl+alt+up", "when": "editorLangId == eyg" },
+      { "command": "eyg.selectChild", "key": "ctrl+alt+down", "when": "editorLangId == eyg" },
+      { "command": "eyg.expandSelection", "key": "ctrl+alt+right", "when": "editorLangId == eyg" }
+    ],
+    "configuration": {
+      "title": "EYG",
+      "properties": {
+        "eyg.serverPath": {
+          "type": "string",
+          "default": "eyg",
+          "description": "Path to the EYG CLI (the `eyg lsp` server)."
+        },
+        "eyg.serverArgs": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": ["lsp"],
+          "description": "Arguments passed to the EYG CLI."
+        }
+      }
+    },
     "languages": [
       {
         "id": "eyg",
@@ -41,6 +73,7 @@
     ]
   },
   "scripts": {
+    "test": "node --test \"test/*.test.js\"",
     "package": "vsce package --baseContentUrl https://github.com/CrowdHailer/eyg-lang/blob/main/packages/vscode-eyg --baseImagesUrl https://github.com/CrowdHailer/eyg-lang/raw/main/packages/vscode-eyg"
   },
   "devDependencies": {
