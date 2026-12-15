@@ -49,7 +49,6 @@ the command that re-checks each one. Task state and session narrative do not bel
 | invariant.check.mismatch-required-before-supplied | A type-mismatch report names the type the position needs before the type the value at the caret has: ... | human | 2026-12-15 |
 | invariant.check.mismatch-carries-its-requirement-origin | Every side of a mismatch carries what set it, and the report says so. | human | 2026-12-15 |
 | invariant.guides.every-reason-is-explained | The guide `guides/reading_error_messages.md` explains every message family the tools produce. | human | 2026-12-15 |
-| proposal.entry-suite-list | ## Why The invariant says a package published in `eyg_packages/` is a package the root `entry.eyg` runs. | delegate | 2026-12-15 |
 | ADR-000-world-model | ## Context Sessions start in this repository with no memory of the last one. | human | 2026-12-15 |
 | ADR-001-world-model-import | ## Context The world model tool (`pi-simple-world-model`) is authored in `~/Git/social-event-publisher`. | delegate | 2026-12-15 |
 | ADR-007-one-report-two-encodings | **A failing command writes one report, to standard error, in whichever encoding `--format` asks for (text or json).** ... | human | 2026-12-15 |
@@ -60,7 +59,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 
 ## Where to look for a claim
 
-- entities: 14 · invariants: 9 · decisions: 5 · runbooks: 2 · traps: 11
+- entities: 14 · invariants: 8 · decisions: 5 · runbooks: 2 · traps: 11
 - suspect right now: ADR-007-one-report-two-encodings, agent.tooling, overlay.policy-gate
 - re-check everything: `npm run world` · gate: `npm run world:lint` · regenerate this index: `npm run world:map`
 <!-- END GENERATED -->

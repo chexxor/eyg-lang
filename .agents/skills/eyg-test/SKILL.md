@@ -48,8 +48,11 @@ one named test without catching the abort so you can see the stack trace.
 
 ## Know what is not covered
 `bin/agent/gate.sh` prints the packages the root `entry.eyg` does not reference.
-As measured 2026-11-14 that is `catfact` (no entry module) and `spotless`
-(entry exists, not wired). Treat those as untested until wired.
+As measured 2026-12-14 every `eyg_packages/` directory is referenced, but
+`catfact` and `spotless` carry no tests, so the suite runs them empty -
+treat their behaviour as untested until real tests exist. `catfact`'s packed
+`index.eyg.json` is demo-only: it references `@json:1`, which has no available
+release, so it is not importable offline.
 
 ## Preference
 If a behaviour can be pinned by a test, pin it by a test rather than writing a
