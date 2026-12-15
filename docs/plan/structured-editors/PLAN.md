@@ -152,6 +152,6 @@ rendering. Built on `morph` (`Editable`, `Projection`, `Buffer`).
 | package | milestone plan | status | findings |
 |---|---|---|---|
 | trunk | `trunk.md` | complete 2026-12-15 (Review filled in) | `editors/perf/README.md` + trunk.md Review: repeatability answer, morph walk-closure finding |
-| lever | `lever.md` | M0 complete 2026-12-15 (Review filled in); M1 next | `lever.md` Review: all 8 value constructors render; 25/30 corpus; no package resolution in browser scope |
-| weave | `weave.md` | not started | — |
+| lever | `lever.md` | complete 2026-12-15 (M0+M1, Review filled in) | `lever.md` Review: all 8 value constructors render; 25/30 corpus; no package resolution in browser scope; M1 provenance tracing tractable for the pure subset, browser-editable surface is pure record programs |
+| weave | `weave.md` | planned 2026-12-15 (self-reviewed); M0 next (kill gate) | — |
 | lattice | `lattice.md` | not started | — |
