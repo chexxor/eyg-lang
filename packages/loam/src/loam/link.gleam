@@ -6,7 +6,9 @@ import eyg/interpreter/state
 import eyg/ir/link
 import eyg/ir/tree as ir
 import eyg/parser
+import eyg/parser/location
 import eyg/parser/parser as parse
+import gleam/int
 import gleam/list
 import gleam/result
 import loam/execute
@@ -135,9 +137,13 @@ fn ascriptions(
         Ok(answer) ->
           case extern_ascription.parse(declaration.type_) {
             Ok(mono) ->
-              ascribed(#(declaration.name, declaration.type_), answer.0, mono)
+              ascribed(#(declaration.name, declaration.type_), answer, mono)
             Error(_) ->
-              link.shape(#(declaration.name, declaration.type_), answer.0)
+              link.shape(
+                #(declaration.name, declaration.type_),
+                answer.0,
+                position_of(answer),
+              )
           }
         // Coverage has already refused a missing answer.
         Error(Nil) -> Ok(Nil)
@@ -155,25 +161,42 @@ fn ascriptions(
 /// contradict the leaf. Expressions of unknown type - variables,
 /// applications - pass: link-time checking is shallow by design, full
 /// inference stays the checker's job.
+///
+/// The answer travels as a node, not a bare expression: Change C4's refusal
+/// names the answer's position, and the byte span lives on the node's
+/// annotation. The walk descends through lambda bodies, so the position a
+/// refusal carries is the construct that broke - not the lambda's head.
 fn ascribed(
   declaration: #(String, String),
-  answer: ir.Expression(source.Location),
+  answer: ir.Node(source.Location),
   mono: Mono,
 ) -> Result(Nil, link.Failure) {
   let #(name, ascribed_text) = declaration
+  let #(answer_expr, answer_meta) = answer
   case mono {
     t.Fun(_, _, rest) ->
-      case answer {
-        ir.Lambda(_, body) -> ascribed(declaration, body.0, rest)
+      case answer_expr {
+        ir.Lambda(_, body) -> ascribed(declaration, body, rest)
         // A builtin's arity is opaque at link time; the category verdict
         // stands, and the checker sees it through use.
         ir.Builtin(..) -> Ok(Nil)
-        _ -> Error(link.ShapeMismatch(name, ascribed_text, link.describe(answer)))
+        _ ->
+          Error(link.ShapeMismatch(
+            name,
+            ascribed_text,
+            link.describe(answer_expr),
+            position_of_meta(answer_meta),
+          ))
       }
     _ ->
-      case answer {
+      case answer_expr {
         ir.Lambda(..) | ir.Builtin(..) ->
-          Error(link.ShapeMismatch(name, ascribed_text, link.describe(answer)))
+          Error(link.ShapeMismatch(
+            name,
+            ascribed_text,
+            link.describe(answer_expr),
+            position_of_meta(answer_meta),
+          ))
         _ -> leaf(name, ascribed_text, mono, answer)
       }
   }
@@ -186,19 +209,59 @@ fn leaf(
   name: String,
   ascribed_text: String,
   mono: Mono,
-  answer: ir.Expression(source.Location),
+  answer: ir.Node(source.Location),
 ) -> Result(Nil, link.Failure) {
-  case mono, shallow(answer) {
+  let #(answer_expr, answer_meta) = answer
+  case mono, shallow(answer_expr) {
     t.String, Ok(t.String) -> Ok(Nil)
     t.Integer, Ok(t.Integer) -> Ok(Nil)
     t.Binary, Ok(t.Binary) -> Ok(Nil)
     t.String, Ok(_) ->
-      Error(link.ShapeMismatch(name, ascribed_text, link.describe(answer)))
+      Error(link.ShapeMismatch(
+        name,
+        ascribed_text,
+        link.describe(answer_expr),
+        position_of_meta(answer_meta),
+      ))
     t.Integer, Ok(_) ->
-      Error(link.ShapeMismatch(name, ascribed_text, link.describe(answer)))
+      Error(link.ShapeMismatch(
+        name,
+        ascribed_text,
+        link.describe(answer_expr),
+        position_of_meta(answer_meta),
+      ))
     t.Binary, Ok(_) ->
-      Error(link.ShapeMismatch(name, ascribed_text, link.describe(answer)))
+      Error(link.ShapeMismatch(
+        name,
+        ascribed_text,
+        link.describe(answer_expr),
+        position_of_meta(answer_meta),
+      ))
     _, _ -> Ok(Nil)
+  }
+}
+
+/// The answer's position for a refusal: the `line:column` of the node's
+/// byte span, counted in the answer's own source. The node's annotation
+/// carries the source the span was cut from (`Text(code, span)`), so the
+/// walk and the text it counts cannot disagree - the same property the CLI's
+/// carets have (ADR-008).
+fn position_of(answer: ir.Node(source.Location)) -> String {
+  let #(_, meta) = answer
+  position_of_meta(meta)
+}
+
+fn position_of_meta(meta: source.Location) -> String {
+  case meta {
+    source.Location(_, source.Text(code: code, span: span)) ->
+      case location.is_empty(span) {
+        True -> ""
+        False -> {
+          let #(line, column) = location.position_at(code, span.0)
+          int.to_string(line) <> ":" <> int.to_string(column)
+        }
+      }
+    source.Location(_, source.Json) -> ""
   }
 }
 

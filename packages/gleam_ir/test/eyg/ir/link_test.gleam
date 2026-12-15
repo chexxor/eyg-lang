@@ -31,28 +31,46 @@ pub fn the_report_uses_the_loader_wording_test() {
     link.report(link.UndefinedSymbol("clock")),
     "link error: undefined symbol: clock",
   )
+  // Change C4: the shape refusal carries the answer's position - the
+  // rendered line:column of the part that does not fit, in the answer's own
+  // source. A byte offset never reaches the message.
+  should.equal(
+    link.report(link.ShapeMismatch("clock", "(Unit) -> Int", "a string", "1:1")),
+    "link error: the answer for `clock` at 1:1 does not fit its ascription `(Unit) -> Int` (found a string)",
+  )
+  // No position: the wording drops the `at` clause rather than printing it empty.
+  should.equal(
+    link.report(link.ShapeMismatch("clock", "(Unit) -> Int", "a string", "")),
+    "link error: the answer for `clock` does not fit its ascription `(Unit) -> Int` (found a string)",
+  )
 }
 
 pub fn a_function_ascription_needs_a_callable_answer_test() {
   let declaration = #("clock", "(Unit) -> Int")
-  should.equal(link.shape(declaration, ir.Lambda("unit", ir.empty())), Ok(Nil))
-  should.equal(link.shape(declaration, ir.Builtin("string_append")), Ok(Nil))
+  should.equal(
+    link.shape(declaration, ir.Lambda("unit", ir.empty()), "1:1"),
+    Ok(Nil),
+  )
+  should.equal(
+    link.shape(declaration, ir.Builtin("string_append"), "1:1"),
+    Ok(Nil),
+  )
   // The v5 failing-shape case: a String where (Unit) -> Int is ascribed.
   should.equal(
-    link.shape(declaration, ir.String("noon")),
-    Error(link.ShapeMismatch("clock", "(Unit) -> Int", "a string")),
+    link.shape(declaration, ir.String("noon"), "1:1"),
+    Error(link.ShapeMismatch("clock", "(Unit) -> Int", "a string", "1:1")),
   )
 }
 
 pub fn a_non_function_ascription_rejects_a_function_test() {
   should.equal(
-    link.shape(#("clock", "Int"), ir.Lambda("unit", ir.empty())),
-    Error(link.ShapeMismatch("clock", "Int", "a function")),
+    link.shape(#("clock", "Int"), ir.Lambda("unit", ir.empty()), "1:1"),
+    Error(link.ShapeMismatch("clock", "Int", "a function", "1:1")),
   )
-  should.equal(link.shape(#("clock", "Int"), ir.Integer(9000)), Ok(Nil))
+  should.equal(link.shape(#("clock", "Int"), ir.Integer(9000), "1:1"), Ok(Nil))
   // An ascription this pass cannot judge structurally is not a failure;
   // checking it fully is the type checker's job (Change C).
-  should.equal(link.shape(#("clock", "Int"), ir.Variable("x")), Ok(Nil))
+  should.equal(link.shape(#("clock", "Int"), ir.Variable("x"), "1:1"), Ok(Nil))
 }
 
 pub fn fill_replaces_the_named_vacant_binding_test() {

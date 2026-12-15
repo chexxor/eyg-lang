@@ -47,7 +47,10 @@ pub fn a_wrong_shaped_answer_refuses_the_load_test() {
       #("http", http_answer),
       #("clock", "\"noon\""),
     ])
-  assert failure == failure.ShapeMismatch("clock", "(Unit) -> Int", "a string")
+  // The refusal carries the answer's position: `"noon"` fails as a whole,
+  // at its first byte - 1:1 in the answer's own source.
+  assert failure
+    == failure.ShapeMismatch("clock", "(Unit) -> Int", "a string", "1:1")
 }
 
 pub fn a_callable_wrong_body_answer_for_an_unused_extern_is_refused_test() {
@@ -64,8 +67,10 @@ pub fn a_callable_wrong_body_answer_for_an_unused_extern_is_refused_test() {
 42"
   let assert Error(link.Refused(failure)) =
     link.plan(module_src, source.Inline, [#("scale", "(x) -> { \"text\" }")])
+  // The walk descended into the lambda body: the position names the `"text"`
+  // that broke the residual Integer, at 1:10 of the answer's source.
   assert failure
-    == failure.ShapeMismatch("scale", "Integer -> Integer", "a string")
+    == failure.ShapeMismatch("scale", "Integer -> Integer", "a string", "1:10")
 }
 
 pub fn a_wrong_arity_answer_is_refused_naming_the_extern_and_ascription_test() {
@@ -80,7 +85,43 @@ pub fn a_wrong_arity_answer_is_refused_naming_the_extern_and_ascription_test() {
   let assert Error(link.Refused(failure)) =
     link.plan(module_src, source.Inline, [#("join", "(unit) -> { 1 }")])
   assert failure
-    == failure.ShapeMismatch("join", "(Unit) -> String -> String", "an integer")
+    == failure.ShapeMismatch(
+      "join",
+      "(Unit) -> String -> String",
+      "an integer",
+      "1:13",
+    )
+}
+
+pub fn a_wrong_shaped_answer_names_the_answer_position_test() {
+  // C4: the refusal carries the answer's position - the line and character
+  // column, counted in the answer's own source, of the part that does not
+  // fit (ADR-008: byte spans inside the tools, line:column at the print
+  // boundary; no internal offset reaches the message). The answer `"noon"`
+  // fails as a whole, at its first byte.
+  let assert Error(link.Refused(f)) =
+    link.plan(service, source.Inline, [
+      #("http", http_answer),
+      #("clock", "\"noon\""),
+    ])
+  assert failure.report(f)
+    == "link error: the answer for `clock` at 1:1 does not fit its ascription `(Unit) -> Int` (found a string)"
+}
+
+pub fn the_position_points_at_the_part_that_does_not_fit_test() {
+  // The check walks into the answer: `(unit) -> { 1 }` answers
+  // `(Unit) -> String -> String`, and the part that does not fit is the
+  // body's `1` - the position names the construct that broke, not the
+  // lambda's head. Byte 12 of the answer is the `1`; the walk renders it
+  // 1:13.
+  let module_src =
+    "extern join : (Unit) -> String -> String
+
+42"
+  let assert Error(link.Refused(f)) =
+    link.plan(module_src, source.Inline, [#("join", "(unit) -> { 1 }")])
+  assert failure.report(f)
+    == "link error: the answer for `join` at 1:13 does not fit its ascription `(Unit) -> String -> String` (found an integer)"
 }
 
 pub fn an_unreadable_answer_is_named_test() {

@@ -92,8 +92,15 @@ refuses to link never runs its code:
    answer fails the load:
 
    ```text
-   link error: the answer for `clock` does not fit its ascription `(Unit) -> Int` (found a string)
+   link error: the answer for `clock` at 1:1 does not fit its ascription `(Unit) -> Int` (found a string)
    ```
+
+   The position is the line and character column, in the answer's own source,
+   of the part that does not fit — `1:1` here because the whole answer `"noon"`
+   is the mismatch; an answer that is a lambda down to a wrong body points at
+   the body's construct, not the lambda's head. The loader renders byte spans
+   through the same bytes-in-characters-out walk the CLI's carets use, so no
+   internal offset reaches the message.
 
    An ascription naming a type the checker does not know keeps the ordinary
    verdict — the category check (a function ascription answered with
@@ -121,7 +128,8 @@ let answers = [
 case link.plan(service_source, source.Inline, answers) {
   Ok(filled) -> expression.execute(filled, [])
   // The module refused to link: link.report(failure) names the missing
-  // symbol or the answer that does not fit its ascription.
+  // symbol, or the answer that does not fit its ascription and where it
+  // does not fit.
   Error(link.Refused(failure)) -> ...
   // The module source, or one of the answers, could not be read.
   Error(other) -> ...

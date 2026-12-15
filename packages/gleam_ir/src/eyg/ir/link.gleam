@@ -17,21 +17,40 @@ pub type Failure {
   /// Coverage: the module declares an extern that was given no answer.
   UndefinedSymbol(name: String)
   /// Shape: the answer's structure contradicts the extern's ascription.
-  ShapeMismatch(name: String, ascribed: String, found: String)
+  /// `position` is the answer's `line:column`, rendered by the loader from
+  /// the answer's own source through the bytes-in-characters-out walk
+  /// (ADR-008), of the part that does not fit; `""` when the answer carries
+  /// no position. A byte offset never reaches this field - the loader
+  /// renders before it constructs the refusal.
+  ShapeMismatch(name: String, ascribed: String, found: String, position: String)
 }
 
-/// The loader's error wording (§3): "link error: undefined symbol: clock".
+/// The loader's error wording (§3): "link error: undefined symbol: clock",
+/// and with Change C4's position: "link error: the answer for `clock` at
+/// 1:1 does not fit its ascription `(Unit) -> Int` (found a string)".
 pub fn report(failure: Failure) -> String {
   case failure {
     UndefinedSymbol(name) -> "link error: undefined symbol: " <> name
-    ShapeMismatch(name, ascribed, found) ->
+    ShapeMismatch(name, ascribed, found, position) ->
       "link error: the answer for `"
       <> name
-      <> "` does not fit its ascription `"
+      <> "`"
+      <> at_clause(position)
+      <> " does not fit its ascription `"
       <> ascribed
       <> "` (found "
       <> found
       <> ")"
+  }
+}
+
+/// Change C4: ` at <position>` when the refusal carries the answer's
+/// rendered position, nothing when it does not - the clause is absent
+/// rather than printed empty.
+fn at_clause(position: String) -> String {
+  case position {
+    "" -> ""
+    _ -> " at " <> position
   }
 }
 
@@ -58,6 +77,7 @@ pub fn first_undefined(
 pub fn shape(
   declaration: #(String, String),
   answer: ir.Expression(a),
+  position: String,
 ) -> Result(Nil, Failure) {
   let #(name, ascribed) = declaration
   case string.contains(ascribed, "->") {
@@ -65,12 +85,12 @@ pub fn shape(
       case answer {
         ir.Lambda(..) -> Ok(Nil)
         ir.Builtin(..) -> Ok(Nil)
-        _ -> Error(ShapeMismatch(name, ascribed, describe(answer)))
+        _ -> Error(ShapeMismatch(name, ascribed, describe(answer), position))
       }
     False ->
       case answer {
         ir.Lambda(..) | ir.Builtin(..) ->
-          Error(ShapeMismatch(name, ascribed, describe(answer)))
+          Error(ShapeMismatch(name, ascribed, describe(answer), position))
         _ -> Ok(Nil)
       }
   }

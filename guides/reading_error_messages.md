@@ -879,3 +879,20 @@ An abort you write yourself is quoted as written - no `caused by:` row - *unless
 with one of the loader's prefixes (`failed to read module from location: `,
 `failed to parse source from location: `, `module not found for package: @`,
 `failed to load module #`), which is translated the same way as a genuine loader failure.
+
+## Link failures
+
+A module that declares `extern`s links against answers its host supplies, and the linker checks
+coverage and ascriptions before any module code runs. These refusals never appear in an `eyg`
+command's output - the CLI has no answer surface, and linking is a host operation - so they live
+outside the stage table above. A host that links EYG from its own program reads them from
+`link.report`; the full picture, with runnable examples pinned by a guide test, is in
+[Externs and link](/guides/externs-and-link). The two wordings:
+
+- `link error: undefined symbol: <name>` - a declared extern got no answer.
+- `link error: the answer for `<name>` at <line>:<column> does not fit its ascription
+  `<ascription>` (found <found>)` - an answer contradicts its extern's ascription. The position is
+  the line and character column, in the answer's own source, of the part that does not fit: the
+  linker renders byte spans through the same bytes-in-characters-out walk the CLI's carets use, so
+  no internal offset reaches the message. When the answer carries no position - an IR-JSON answer,
+  say - the `at <line>:<column>` clause is absent rather than empty.

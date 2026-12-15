@@ -94,7 +94,9 @@ pub fn a_wrong_shaped_answer_fails_the_load_with_the_guide_wording_test() {
     #("clock", "\"noon\""),
   ]
   let assert Error(link.Refused(f)) = link.plan(service, source.Inline, answers)
-  assert f == failure.ShapeMismatch("clock", "(Unit) -> Int", "a string")
+  // C4: the refusal carries the answer's position - `"noon"` fails as a
+  // whole, at 1:1 of the answer's own source.
+  assert f == failure.ShapeMismatch("clock", "(Unit) -> Int", "a string", "1:1")
   let report = failure.report(f)
   assert string.contains(guide, report)
 }
