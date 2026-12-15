@@ -903,17 +903,17 @@ An answer that contradicts its ascription - `42` where the module ascribes a fun
 at link time, before any module code runs:
 
 ```eyg
--- link/service.eyg
-extern clock : (Unit) -> Int
+-- link/checkout.eyg
+extern charge : (Integer) -> String
 
-perform StandardOut(!int_to_string(clock({})))
+perform StandardOut(charge(2500))
 ```
 
 ```sh
-eyg run --answer clock=42 link/service.eyg
+eyg run --answer charge=42 link/checkout.eyg
 ```
 ```text
-link error: the answer for `clock` at 1:1 does not fit its ascription `(Unit) -> Int` (found an integer)
+link error: the answer for `charge` at 1:1 does not fit its ascription `(Integer) -> String` (found an integer)
 ```
 
 Without `--answer` the command does not link at all: `eyg run` on a module with externs evaluates

@@ -19,50 +19,56 @@ this file and runs them through the real loader.
 
 ## A module that names its dependencies
 
-A greeting service needs two things it does not own: an HTTP fetch for the
-greeting text and a clock for the timestamp. The module declares both, and
-uses them as it would any other value:
+A store's checkout flow needs two things the flow itself does not own: the
+payment processor that authorizes the charge, and the receipt delivery that
+sends the confirmation. Which processor and which delivery are the host's
+business — production links the real gateway, CI links deterministic doubles —
+so the module declares both as externs and uses them as it would any other
+value:
 
 ```eyg
--- service.eyg
-extern http : (Unit) -> String
-extern clock : (Unit) -> Int
+-- checkout.eyg
+extern charge : (Integer) -> String
+extern send_receipt : (String) -> String
 
-let fetch_greeting = (name) -> {
-  !string_append(http({}), name)
+let checkout = (amount_cents, email) -> {
+  let auth = charge(amount_cents)
+  let body = !string_append("Receipt for ", email)
+  let line = !string_append(body, !string_append(" | ", auth))
+  perform StandardOut(send_receipt(line))
 }
 
-let stamp = (message) -> {
-  !string_append(!string_append("[t=", !int_to_string(clock({}))), !string_append("] ", message))
-}
-
-let announce = (name) -> {
-  stamp(fetch_greeting(name))
-}
-
-announce("ada")
+checkout(2500, "ada@example.com")
 ```
 
-The module never says whether `http` is a live request, a recorded fixture, or
-a test double. It says what `http` must look like: something callable with
-`{}` that returns a `String`. That declaration table is machine-readable, and
-it is what the loader checks its answers against.
+The module never says whether `charge` is a live gateway call, a sandbox, or a
+test double. It says what `charge` must look like: callable with an `Integer`
+(the amount in cents), returning a `String` (an authorization code). That
+declaration table is machine-readable, and it is what the loader checks its
+answers against.
+
+Externs fit where imports and effects do not. The implementation varies per
+host, so it cannot be an import: imports are content-addressed and fixed
+inside the module. And a checkout that cannot charge should refuse to run at
+all, not fail halfway through the flow — externs are checked at load time,
+before any module code runs, while effects are a module's runtime negotiation
+with its host (see [What externs are not](#what-externs-are-not) below).
 
 ## Unfilled modules fail loudly
 
 Run the module as it stands:
 
 ```sh
-eyg run service.eyg
+eyg run checkout.eyg
 ```
 
 ```text
 error: tried to run a todo
 hint: replace the todo with an expression before running the program
 
-→ in service.eyg:1
- 1 | extern http : (Unit) -> String
-            ^^^^
+→ in checkout.eyg:1
+ 1 | extern charge : (Integer) -> String
+            ^^^^^^
 ```
 
 An `extern` desugars to a Vacant binding — the same placeholder `todo` uses —
@@ -80,7 +86,7 @@ refuses to link never runs its code:
    fails the load with the linker's wording, before any module code runs:
 
    ```text
-   link error: undefined symbol: clock
+   link error: undefined symbol: send_receipt
    ```
 
 2. **Ascriptions** — each answer is checked against its extern's parsed
@@ -92,15 +98,15 @@ refuses to link never runs its code:
    answer fails the load:
 
    ```text
-   link error: the answer for `clock` at 1:1 does not fit its ascription `(Unit) -> Int` (found a string)
+   link error: the answer for `charge` at 1:1 does not fit its ascription `(Integer) -> String` (found a string)
    ```
 
    The position is the line and character column, in the answer's own source,
-   of the part that does not fit — `1:1` here because the whole answer `"noon"`
-   is the mismatch; an answer that is a lambda down to a wrong body points at
-   the body's construct, not the lambda's head. The loader renders byte spans
-   through the same bytes-in-characters-out walk the CLI's carets use, so no
-   internal offset reaches the message.
+   of the part that does not fit — `1:1` here because the whole answer
+   `"no charge"` is the mismatch; an answer that is a lambda down to a wrong
+   body points at the body's construct, not the lambda's head. The loader
+   renders byte spans through the same bytes-in-characters-out walk the CLI's
+   carets use, so no internal offset reaches the message.
 
    An ascription naming a type the checker does not know keeps the ordinary
    verdict — the category check (a function ascription answered with
@@ -116,17 +122,20 @@ supplies the answers. From a Gleam program that embeds EYG (see
 [Embedding EYG in Gleam programs](/guides/embedding-eyg-in-gleam-programs)):
 
 ```gleam
-import eyg/interpreter/expression
 import loam/link
 import touch_grass/source
 
 let answers = [
-  #("http", "(unit) -> { \"Welcome, \" }"),
-  #("clock", "(unit) -> { 9000 }"),
+  #("charge", "(amount) -> { !string_append(\"AUTH-\", !int_to_string(amount)) }"),
+  #("send_receipt", "(text) -> { !string_append(\"[sent] \", text) }"),
 ]
 
-case link.plan(service_source, source.Inline, answers) {
-  Ok(filled) -> expression.execute(filled, [])
+case link.plan(checkout_source, source.Inline, answers) {
+  // The module linked: `filled` is the module's IR with the answers
+  // substituted. The host evaluates it in its own loop - effects and all -
+  // as the embedding guide describes; this page's pinning test runs it
+  // through loam's tracked path, the same one `eyg run` uses.
+  Ok(filled) -> ...
   // The module refused to link: link.report(failure) names the missing
   // symbol, or the answer that does not fit its ascription and where it
   // does not fit.
@@ -139,38 +148,39 @@ case link.plan(service_source, source.Inline, answers) {
 The production answers above, as blocks:
 
 ```eyg
--- answer.http
-(unit) -> { "Welcome, " }
+-- answer.charge
+(amount) -> { !string_append("AUTH-", !int_to_string(amount)) }
 ```
 
 ```eyg
--- answer.clock
-(unit) -> { 9000 }
+-- answer.send_receipt
+(text) -> { !string_append("[sent] ", text) }
 ```
 
-Linking `service.eyg` with them produces:
+Linking `checkout.eyg` with them prints:
 
 ```text
-[t=9000] Welcome, ada
+[sent] Receipt for ada@example.com | AUTH-2500
 ```
 
 ## The same module, two loaders
 
-This is where externs earn their keep: the service source never changes, but
-two loaders link it differently. The test loader answers with mocks:
+This is where externs earn their keep: the checkout source never changes, but
+two loaders link it differently. The CI loader answers with deterministic
+doubles — CI must never reach a real payment processor:
 
 ```eyg
--- mock.http
-(unit) -> { "MOCK " }
+-- mock.charge
+(amount) -> { !string_append("MOCK-", !int_to_string(amount)) }
 ```
 
 ```eyg
--- mock.clock
-(unit) -> { 0 }
+-- mock.send_receipt
+(text) -> { !string_append("[captured] ", text) }
 ```
 
 ```text
-[t=0] MOCK ada
+[captured] Receipt for ada@example.com | MOCK-2500
 ```
 
 The module's dependency table is machine-readable, so a test can check
@@ -187,11 +197,14 @@ extern. Coverage and ascriptions are checked before any module code runs, and
 a refusal prints the linker's wording on standard error with exit 1:
 
 ```sh
-eyg run --answer 'http=(unit) -> { "Welcome, " }' --answer 'clock=(unit) -> { 9000 }' service.eyg
+eyg run \
+  --answer 'charge=(amount) -> { !string_append("AUTH-", !int_to_string(amount)) }' \
+  --answer 'send_receipt=(text) -> { !string_append("[sent] ", text) }' \
+  checkout.eyg
 ```
 
 ```text
-[t=9000] Welcome, ada
+[sent] Receipt for ada@example.com | AUTH-2500
 ```
 
 Two limits of v1. `--answer` belongs to `run`: `eval` is a pure loop, and
