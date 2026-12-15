@@ -141,6 +141,28 @@ signal, not new lens code:
   M1: preview before/after, apply, one undo (pitfall 5). Evidence: commands
   plus observed output (headless Chromium harness, as M1). **Next: on the
   two programs L2.1 ruled (B).**
+  **Done 2026-12-15**, on the two programs L2.1 ruled (B). Both demos ran
+  against the built app (`gleam build --target javascript`) served on
+  `127.0.0.1:8124` through the `corpus` symlink — the 32-row manifest lists
+  both programs — in headless Chromium, zero console errors in both runs:
+  - **Constant lens** — `NODE_PATH="$(npm root -g)" node demo/edit.cjs
+    http://127.0.0.1:8124/index.html 14_numeric_record 9 3`:
+    `[selected] canvas="x3y4"`, `[clicked-leaf] prefill="3"`,
+    `[preview] before={x: 3, y: 4} after={x: 9, y: 4}`,
+    `[applied] canvas="x9y4"`, `[undo-visible] true`,
+    `[undone] canvas="x3y4"` — **EDIT DISCIPLINE: PASS**.
+  - **Shared-scope list edit** — new `demo/shared_edit.cjs`:
+    `[selected] leaves=6 canvas="first123second123"` (every element of the
+    shared let-bound list renders in BOTH record fields),
+    `[clicked-leaf] prefill="1"` (the `1` in the FIRST list),
+    `[preview] before={first: [1, 2, 3], second: [1, 2, 3]} after={first: [9, 2, 3], second: [9, 2, 3]}`,
+    `[applied] canvas="first923second923"` — **one edit changed both lists**,
+    `[undone] canvas="first123second123"` — **SHARED EDIT DISCIPLINE: PASS**.
+    The M3 "apply to all occurrences" shape, resolved by the trace without a
+    chooser: provenance pins the gesture to the shared traced node (R2 of
+    L2.3), so the naive edit IS the all-occurrences edit.
+  This closes the M1 close-out finding ("unit-tested but
+  browser-undemonstrated") for both lenses.
 - **L2.3** ambiguity rate (source §lever M2 signal): for naive edits on at
   least three corpus programs, count how often more than one minimal edit
   satisfies the gesture (ambiguous provenance), and log the rate. No chooser
@@ -368,3 +390,53 @@ scope expansion and completes first).
   coverage finding) plus the ambiguity-rate signal, with the tracer-vs-corpus
   coverage decision (O4) deferred to L2.1 start. No new dependencies, so no
   escalation. M2 gate per PLAN.md D6.
+- 2026-12-15, delegate (M2 close-out): **M2 learn-or-kill signal — "How
+  often is the naive edit ambiguous? Log a rate" — recorded (L2.3).** R1
+  multi-edit ambiguity 0% over 14 gestures (provenance pins the naive edit;
+  `pinned + multi_edit_ambiguous == gestures` is a test); R2 scope ambiguity
+  0% on the 30-program corpus but the sharing probes' real shape (2/2, 2/3,
+  2/2); R3 value duplication 1 probe each for record/list. L2.2 then showed
+  the R2 phenomenon in the browser: one gesture on `13_shared_list` changed
+  both lists, because the trace pins the edit to the shared node. The rate is
+  the finding; the chooser that would mediate it is M3, out of scope (D3).
+
+  **Source §lever principles, re-read and confirmed honoured:**
+  1. *Every visual affordance reverse-mappable to a node path* — every leaf
+     carries an `At(path)` origin; anything the tracer cannot pin renders
+     Frozen with a reason and is never an affordance (L1.4, tests).
+  2. *Preview before apply; apply must be one undo* — both M2 demos show the
+     preview before apply, and one undo click restores the tree (undo is one
+     entry per gesture, `confirm`/`undo` in `app.gleam`).
+  3. *The canvas is a view of the program, never a parallel model* — the
+     canvas renders the handle tree derived from the IR tree; an edit patches
+     the IR tree itself, then re-traces and re-evaluates; the code pane keeps
+     the source beside it.
+  4. *Synthetic edits respect scope, capture, types* — replacements are
+     typed IR literals synthesized by the lens; bounded to constant/record/
+     list lenses; alpha-rename and parameterization are M3 and the plan says
+     so rather than pretending (see the note under the pitfalls checklist).
+  5. *When inference fails, say exactly why* — Frozen regions name the
+     reason; patch/manifest/evaluation failures render in the failure panel
+     (`describe_patch_error` and friends).
+  6. *Text and pointer edits compose* — lever's pointer edits mutate the
+     canonical IR document; the corpus file and the code pane are the same
+     document, not a second surface. The composition claim is bounded as the
+     plan records: lever is the pointer-editing surface over canonical IR.
+
+  **Source §1 pitfalls, re-read against the checklist above:** all six
+  honoured — code pane beside the canvas (L0.4, M0 close); shadow tracer,
+  not an optimizing interpreter (L1.1); freshness gate, no effect re-runs
+  (L1.5); three lens kinds ≤ 4 (L1.3); diff before apply, re-demonstrated in
+  both M2 demos; pure expressions plus the corpus's one effectful demo tier
+  (L1.5). No pitfall was tripped at M2, and none is newly at risk: the M2
+  work added no lens kinds, no effect surface and no tracing change.
+
+  **M2 gate evidence.** `bin/agent/gate.sh lever` PASS (javascript target,
+  45 tests); the corpus extension re-gated the parser: `bin/agent/gate.sh
+  gleam_parser` PASS (beam + javascript, 215 tests each, round-trip 32/32,
+  selection 32/32); EYG suite 158/0 in both gate runs (the baseline diff
+  touches `eyg_packages/`, so the gate ran it); `bin/agent/audit.sh` exit 0
+  (this session); demo commands plus observed output recorded under L2.2.
+  **lever is complete**: M0/M1/M2 all demonstrated, findings document
+  (ambiguity.gleam + this Review) written, M3 parameterization and the
+  chooser remain named future work, not silent gaps.
