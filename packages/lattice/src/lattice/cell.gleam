@@ -76,7 +76,9 @@ pub fn editor(node: ir.Node(Nil)) -> Cell {
 /// The dispatch, and the only place an IR constructor is matched. The three
 /// core constructors get their own editor; every other node goes to the shared
 /// grammar-cell editor. Pure and total - the M0 signal in one function.
-fn editor_at(path: List(Int), node: ir.Node(Nil)) -> Cell {
+/// Public since L1.1: the sugar layer (lattice/sugar) falls back to it for
+/// every node it does not sugar.
+pub fn editor_at(path: List(Int), node: ir.Node(Nil)) -> Cell {
   let #(exp, _meta) = node
   case exp {
     ir.Lambda(label, body) -> lambda_editor(path, label, body)

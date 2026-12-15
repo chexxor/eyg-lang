@@ -512,3 +512,49 @@ the M0 evidence.
     L1.1 (sugar editors) and L1.3 (buffer) do not depend on this and may
     proceed.
 
+- 2026-12-15, delegate (task `lattice-m1`, L1.1 sugar editors): **six sugar
+  editors over the Editable projection, on the M0 Cell/Lens vocabulary, no
+  message-surface fork.** New `packages/lattice/src/lattice/sugar.gleam`:
+  one editor per sugared `Editable` variant (Function/Block/Call/Record/List/
+  Case). The document stays the IR; `editable.from_annotated` computes the
+  projection; each editor walks the matching IR chain (the Extend/Cons/
+  Apply/Let/Lambda/Case shapes `to_annotated` builds) in lockstep, so every
+  editable leaf carries an ordinary `cell.Lens` with a child-index path into
+  the IR. An edit therefore commits through `document.update` unchanged and
+  through the ONE surgery primitive `document.replace_at` - design-decision
+  point 3, honoured. `cell.editor_at` became public so the sugar layer falls
+  back to M0 for everything it does not sugar (Select, leaves); the bound is
+  3 core + 1 grammar-cell + 6 sugar = 10 editors, inside ~15.
+  - **Refinement of the recorded decision (point 3).** The decision said an
+    edit commits via `to_annotated` + `replace_at`. For a LEAF edit that is
+    the wrong shape: `to_annotated` renames a destructured base to `$`
+    (finding F1), so committing a destructuring construct would rewrite the
+    document's binder. The sugar leaf lenses therefore address the IR leaf
+    directly (the M0 lens path), and `sugar.commit` (to_annotated +
+    replace_at) is kept as the CONSTRUCT-level channel for structural sugar
+    edits. Leaf edits on a destructuring construct are safe (they touch one
+    IR leaf); `commit` must not be used on one at M1 depth. This is recorded
+    in the module header and pinned by `commit_destructuring_renames_base_test`.
+  - **Boundaries (recorded, in the module header).** Binder/field/tag names
+    are Constants (the M0 boundary). A Destructure block assignment maps its
+    value to the base let's definition and consumes the fused chain (the walk
+    mirrors `gather_destructure` on the IR - a field let selects the base
+    variable - so no `non_empty_list` dependency enters this package). A
+    Function with a Destructure parameter, a Record with a spread base and a
+    List with a spread tail fall back to M0.
+  - **Evidence.** 13 new pure tests (`sugar_test.gleam`): one per sugared
+    variant on hand-built IR (rendered text + exact lens paths), the two
+    corpus edit cycles (14_numeric_record field edit; 04_record destructured
+    leaf edit keeps the `person` binder), the F1 commit-boundary pin, and the
+    corpus property `corpus_sugar_lenses_are_noops_test`: re-applying every
+    sugar lens of every one of the 32 programs as a no-op edit leaves the
+    document unchanged (a wrong path or leaf shows as a tree inequality),
+    with a vacuity guard. Lattice suite 53 passed, no failures;
+    `bin/agent/gate.sh lattice` PASS (pass=2 fail=0 unverified=0
+    uncovered=0).
+  - **Trap (new).** `to_annotated` returns `ir.Expression(List(Int))` (the
+    rev path is the meta); the document's meta is Nil, so `commit` erases it
+    with the trunk's own `ir.clear_annotation`. Also: this Gleam rejects a
+    second `import lattice/cell.{...}` alongside `import lattice/cell`
+    (duplicate import) and wants a pattern for EVERY subject in a multi-
+    subject `case`.
