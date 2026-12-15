@@ -57,12 +57,14 @@ one Lustre app over a pure core.
 
 ## M0 work items (task `lattice-m0`, kill gate)
 
-- **L0.1 — morph/IR coverage probe (pure, before any app code).** Run
+- **L0.1 — morph/IR coverage probe (pure, before any app code). DONE
+  2026-12-15 (da76b246); see the coverage note below.** Run
   `editable.from_annotated` over the benchmark corpus IR; record which
   programs parse to `Editable` cleanly and which hit the bare-Cons/Extend/
   Overwrite panic paths. Output: a coverage note in the status board. This
   decides which corpus programs the M0 editors may be demonstrated on.
-- **L0.2 — cell model + 3 core editors (pure).** `Cell = Constant(text) |
+- **L0.2 — cell model + 3 core editors (pure). DONE 2026-12-15; see the
+  note below.** `Cell = Constant(text) |
   Property(lens) | Collection(child editors) | Child(editor)` plus
   `editor(ir.Node) -> Cell tree` for `lambda`, `apply`, `let`. Every editor
   is a pure function; no imperative per-node code (the M0 signal). Simple
@@ -180,6 +182,62 @@ Two findings, recorded not worked around:
   commented-out panic showing it was once meant to panic). The dispatch
   simulation is the accurate predicate; the round-trip/stability tests are
   its alarm. Recorded so the next probe does not redo the wrong walk.
+
+## L0.2 note (2026-12-15)
+
+Cell model + the 3 core editors are done and pure. New module
+`packages/lattice/src/lattice/cell.gleam`:
+
+- `Cell = Constant(text) | Property(lens) | Collection(children) | Child(child)`
+  - the plan's four constructors, one role each.
+- `Lens(path, kind, current)`: `path` is the chain of CHILD indices from the
+  root in `ir.children` order (`Lambda`->[body], `Apply`->[func, argument],
+  `Let`->[definition, body]) - the same convention as the trunk navigation
+  spec and weave's selection algebra, so L0.3's update walks it back down with
+  the same steps. `kind` is the literal shape (IntKind/StrKind/VarKind, capped
+  at the M0 set); `current` is the value as text to prefill the editor.
+- `editor(ir.Node) -> Cell` is the ONLY dispatch. The three core constructors
+  (`lambda`, `apply`, `let`) get structural editors; every other node goes
+  through the shared grammar-cell editor.
+- The 3 core editors decompose structurally - one cell per child, no chain
+  gathering. A right-nested let chain renders as a flat block for free; a
+  curried apply renders as nested `f(a)(b)` calls (`!int_add(x)(3)`). Gathering
+  a chain into `f(a, b)` / a flat block is a NOTATION decision for M2's text
+  notation, not part of the M0 structural default - recorded, not deferred.
+- Simple leaves (Variable/Integer/String) are editable Properties; the rest of
+  the leaf set renders as Constants. ALL leaves go through the one grammar-cell
+  editor.
+
+**Kill-signal datum:** no node needed hand-written per-node code. The three
+core editors are pure structural functions, and all 18 non-core constructors
+are one line each of the shared grammar editor (3 editable, 15 Constant).
+The M0 signal - *is a cell tree expressible without per-node imperative code?*
+- is answered YES by construction; the verdict is recorded at L0.4.
+
+Tests (`test/lattice/cell_test.gleam`, 12 pure tests): the three core editors'
+projections; the grammar cell's editable leaves and kinds; child-index path
+threading (`Let("x", Lambda("y", Apply(Variable("y"), Integer(7))),
+Variable("x"))` puts its leaves at `[0,0,0]`, `[0,0,1]`, `[1]`); and two
+corpus-wide checks - `editor` is total and non-empty on all 32 representable
+programs, and every Property lens path resolves back to the IR (never runs off
+the tree). Evidence: `18 passed, no failures` (6 coverage + 12 cell);`bin/agent/gate.sh lattice`
+PASS (javascript target, `== lattice targets: javascript`, 18 lattice tests +
+EYG suite, pass=2 fail=0 unverified=0 uncovered=0).
+
+Boundaries recorded (not kill signals):
+- Binder/definition NAMES are Constants at M0 depth. The child-index path only
+  reaches children, so renaming a lambda's parameter or a let's binding is a
+  field edit, deferred to M1's sugar editors (which work over morph
+  `Editable`/`Pattern`, where the name is data).
+- The `to_text` projection is the M0 structural notation; M2's text notation
+  will be the source-like rendering, and gathering lives there.
+
+Toolchain trap hit (new): `gleam format` split a leading `not` operator onto
+its own line (`not\nstring.is_empty(...)`), and the parser then read `not` as
+an unknown variable - a format-mangles-an-operator instance of the known
+"format can mangle code" trap. Fix: spell negation with a `case`, never a
+leading `not` at a line break. Recorded in lattice.md so the next editor
+does not re-hit it.
 
 ## Review
 
