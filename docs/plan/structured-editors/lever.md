@@ -127,15 +127,53 @@ signal, not new lens code:
   shadow tracer to builtins, or add pure list/constant demo programs to the
   corpus, so the list and constant lenses get a browser demonstration.
   Decide at start and record here; the choice trades tracer scope against
-  corpus scope.
+  corpus scope. **PENDING 2026-12-15**: asked the operator (options B/C/A
+  with the verified facts: the tracer already traces pure list literals,
+  no corpus program has a builtin-free list literal, the demo harness
+  selects from the manifest, the weave snapshot regenerates via an existing
+  generator). Awaiting the ruling; L2.2 stays blocked on it.
 - **L2.2** browser demonstration of the list-element and constant lenses on
   the corpus (or the demo programs L2.1 chooses), same edit discipline as
   M1: preview before/after, apply, one undo (pitfall 5). Evidence: commands
-  plus observed output (headless Chromium harness, as M1).
+  plus observed output (headless Chromium harness, as M1). **Blocked on
+  L2.1's ruling.**
 - **L2.3** ambiguity rate (source §lever M2 signal): for naive edits on at
   least three corpus programs, count how often more than one minimal edit
   satisfies the gesture (ambiguous provenance), and log the rate. No chooser
   UI (that is M3) — the rate is the finding.
+  **Done 2026-12-15**, ahead of L2.1's ruling on purpose: the measurement is
+  stable under every O4 outcome (the ruling changes L2.2's demo target, not
+  the measurement's method), and the goal asks for concrete steps while a
+  decision waits. `lever/ambiguity.gleam` (pure) + 9 tests; suite 43 passed;
+  `gate.sh lever` PASS. A gesture is a click on an editable leaf with a
+  replacement constant; the candidate edit space is every traced leaf path
+  (single-node `patch.replace_at` — the lens's whole edit space); satisfaction
+  is empirical: apply, re-trace, walk the gesture's structural route to its
+  leaf. Rates over 7 programs (the 3 traceable corpus programs + 5 designed
+  probes; 14 gestures):
+  - **R1 multi-edit ambiguity (the plan's wording): 0 everywhere.** Every
+    gesture is satisfied by exactly one path — its own origin. Provenance
+    pins the naive edit on the whole measured surface (the invariant
+    `pinned + multi_edit_ambiguous == gestures` is a test).
+  - **R2 scope ambiguity: 0 on the corpus; 2/2, 2/3, 2/2 on the sharing
+    probes.** Where a let-bound value feeds two positions (a variable
+    inherits its definition's origin), the naive edit patches the shared
+    node: one edit, every occurrence — the gesture cannot say "only this
+    one". This is the phenomenon this tracer's provenance actually produces,
+    and the M3 chooser's "apply to all occurrences" question.
+  - **R3 value duplication: 1 probe each for record literals and list
+    elements** (`{a: 5, b: 5}`, `[1, 2, 2]`): per-position gestures are
+    pinned, but a value-based reading ("change the 5") multiplies — also M3.
+
+  **Finding for O4: the corpus's editable surface is too thin to measure the
+  rate on alone.** The whole traceable corpus is `04_record` and
+  `10_destructure` — one gesture each (03_identity's lambda application
+  freezes via Computed, L1.4; 09_hole is refused; every other program uses
+  builtins, imports or externs and falls to the freshness gate). The rate is
+  only measurable on programs with shared use or duplicated values, which
+  the corpus does not contain. Whichever way O4 is ruled, the demo programs
+  should exhibit sharing: that is where the naive edit is ambiguous, and a
+  demo that avoids it would demonstrate the uninteresting case.
 - M2 gates: `bin/agent/gate.sh lever` PASS; `bin/agent/audit.sh` exit 0;
   Review entry plus findings updated (PLAN.md D6: no close on assertion).
 
