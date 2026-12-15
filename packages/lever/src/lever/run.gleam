@@ -34,6 +34,15 @@ pub fn evaluate(
   text: String,
 ) -> Result(state.Value(#(Int, Int)), PipelineError) {
   use node <- result.try(source_to_node(text))
+  evaluate_node(node)
+}
+
+/// Evaluate an IR tree directly, in the empty scope. Lever edits patch the
+/// tree (L1.2) rather than the source text, so after a patch the app
+/// re-evaluates the new tree through this entry point.
+pub fn evaluate_node(
+  node: ir.Node(#(Int, Int)),
+) -> Result(state.Value(#(Int, Int)), PipelineError) {
   case expression.execute(node, []) {
     Ok(value) -> Ok(value)
     Error(_) -> Error(EvalFailure("evaluation failed"))
