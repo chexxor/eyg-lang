@@ -27,14 +27,16 @@ import touch_grass/source
 const guide_path = "../../guides/reading_error_messages.md"
 
 /// One documented example: the command line as the guide writes it, the inline
-/// code it carries (`-c`), the file path it names, the format it asks for, and
-/// the first line of its recorded output - the message the reader sees first.
+/// code it carries (`-c`), the file path it names, the `--answer` pairs it
+/// carries, the format it asks for, and the first line of its recorded output
+/// - the message the reader sees first.
 type Example {
   Example(
     line: String,
     command: String,
     code: Option(String),
     path: Option(String),
+    answers: List(#(String, String)),
     format: report.Format,
   )
 }
@@ -185,12 +187,14 @@ fn check_example(
           }
       }
       let sandbox = sandbox.with_files(sandbox.sandbox(), files)
-      let effect = case command.command {
-        "eval" -> eval.execute(input, helpers.config, command.format)
-        "check" -> check.execute(input, helpers.config, command.format)
-        "run" -> run.execute(input, helpers.config, command.format)
-        "compile" -> compile.execute(input, helpers.config, command.format)
-        other -> {
+      let effect = case command.command, command.answers {
+        "eval", _ -> eval.execute(input, helpers.config, command.format)
+        "check", _ -> check.execute(input, helpers.config, command.format)
+        "run", [] -> run.execute(input, helpers.config, command.format)
+        "run", answers ->
+          run.linked_execute(input, helpers.config, command.format, answers)
+        "compile", _ -> compile.execute(input, helpers.config, command.format)
+        other, _ -> {
           let message =
             "the guide documents a command this test does not know: " <> other
           panic as message
@@ -251,8 +255,34 @@ fn first_line(text: String) -> String {
   }
 }
 
+/// Pull every `--answer <name>=<source>` pair off the front, in order. The
+/// pairs the guide documents sit before the source form; a pair the shape does
+/// not allow (no `=`, nothing after the flag) is an example this test cannot
+/// parse, and the suite says so.
+fn take_answers(
+  after: String,
+  answers: List(#(String, String)),
+) -> Result(#(List(#(String, String)), String), Nil) {
+  case string.starts_with(after, "--answer ") {
+    False -> Ok(#(list.reverse(answers), after))
+    True -> {
+      let rest = string.slice(after, 9, string.length(after))
+      case string.split_once(rest, " ") {
+        Ok(#(pair, tail)) ->
+          case string.split_once(pair, "=") {
+            Ok(#(name, source)) ->
+              take_answers(tail, [#(name, source), ..answers])
+            Error(Nil) -> Error(Nil)
+          }
+        Error(Nil) -> Error(Nil)
+      }
+    }
+  }
+}
+
 /// The command line after `eyg `, taken apart: the command word, an optional
-/// `--format json`, and either `-c '<code>'` or a file path.
+/// `--format json`, any `--answer <name>=<source>` pairs, and either
+/// `-c '<code>'` or a file path.
 fn parse(line: String) -> Result(Example, Nil) {
   case string.starts_with(line, "eyg ") {
     False -> Error(Nil)
@@ -268,27 +298,33 @@ fn parse(line: String) -> Result(Example, Nil) {
         True -> #(report.Json, string.slice(after, 14, string.length(after)))
         False -> #(report.Text, after)
       }
-      case string.starts_with(after, "-c '") {
-        True ->
-          case string.ends_with(after, "'") {
+      case take_answers(after, []) {
+        Error(Nil) -> Error(Nil)
+        Ok(#(answers, after)) ->
+          case string.starts_with(after, "-c '") {
             True ->
+              case string.ends_with(after, "'") {
+                True ->
+                  Ok(Example(
+                    line: line,
+                    command: word,
+                    code: Some(string.slice(after, 4, string.length(after) - 5)),
+                    path: None,
+                    answers: answers,
+                    format:,
+                  ))
+                False -> Error(Nil)
+              }
+            False ->
               Ok(Example(
                 line: line,
                 command: word,
-                code: Some(string.slice(after, 4, string.length(after) - 5)),
-                path: None,
+                code: None,
+                path: Some(after),
+                answers: answers,
                 format:,
               ))
-            False -> Error(Nil)
           }
-        False ->
-          Ok(Example(
-            line: line,
-            command: word,
-            code: None,
-            path: Some(after),
-            format:,
-          ))
       }
     }
   }

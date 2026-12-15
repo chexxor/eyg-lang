@@ -77,3 +77,62 @@ fetch(\"world\")
   assert string.contains(error, "tried to run a todo")
   assert string.contains(error, "extern http : (Unit) -> String")
 }
+
+/// With its extern answered, the module links and runs: the answer fills the
+/// Vacant binding before any module code runs, and the program produces.
+pub fn run_with_an_answer_links_and_runs_test() {
+  let module =
+    "extern http : (Unit) -> String
+
+perform StandardOut(http({}))
+"
+  let assert #(sandbox.Returned(output), _) =
+    run.linked_execute(source.Code(module), helpers.config, report.Text, [
+      #("http", "(unit) -> { \"hello\" }"),
+    ])
+    |> sandbox.run(sandbox.sandbox())
+  assert Ok(0) == output
+}
+
+/// A wrong-shaped answer is refused at link time, before any module code
+/// runs: the message names the extern, its ascription, what was found, and
+/// the position in the answer's own source (no byte offsets, ADR-008).
+pub fn run_with_a_wrong_shaped_answer_is_refused_test() {
+  let module =
+    "extern http : (Unit) -> String
+
+perform StandardOut(http({}))
+"
+  let assert #(sandbox.Returned(output), sandbox) =
+    run.linked_execute(source.Code(module), helpers.config, report.Text, [
+      #("http", "42"),
+    ])
+    |> sandbox.run(sandbox.sandbox())
+  assert Ok(1) == output
+  assert [] == sandbox.stdout
+  let assert [error] = sandbox.stderr
+  assert string.contains(
+    error,
+    "link error: the answer for `http` at 1:1 does not fit its ascription `(Unit) -> String` (found an integer)",
+  )
+}
+
+/// An extern with no answer is refused by coverage before any module code
+/// runs, even when the module body never uses it.
+pub fn run_with_a_missing_answer_is_refused_test() {
+  let module =
+    "extern http : (Unit) -> String
+extern clock : (Unit) -> Int
+
+perform StandardOut(http({}))
+"
+  let assert #(sandbox.Returned(output), sandbox) =
+    run.linked_execute(source.Code(module), helpers.config, report.Text, [
+      #("http", "(unit) -> { \"hello\" }"),
+    ])
+    |> sandbox.run(sandbox.sandbox())
+  assert Ok(1) == output
+  assert [] == sandbox.stdout
+  let assert [error] = sandbox.stderr
+  assert string.contains(error, "link error: undefined symbol: clock")
+}

@@ -2,12 +2,17 @@ import eyg/cli/report.{type Format, Json, Text}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/result
+import gleam/string
 import touch_grass/source
 
 pub type Args {
   Shell(Option(source.Input))
   Tui(Option(source.Input))
-  Run(input: source.Input, policy: Option(source.Input))
+  Run(
+    input: source.Input,
+    policy: Option(source.Input),
+    answers: List(#(String, String)),
+  )
   Script(
     input: source.Input,
     arguments: List(String),
@@ -215,6 +220,11 @@ commands:
   run --policy <m> <src>
                          run EYG source with every effect decided by the policy
                          module <m>; <src> is a file, -, --stdin, -c <code> or #<cid>
+  run --answer <name>=<source> <src>
+                         run EYG source with <source> as the host answer for the
+                         extern <name>; repeat --answer for each extern. Coverage
+                         and ascription refusals come before any module code
+                         runs; does not combine with --policy yet
   run #<mod>, @<pkg>     run a module or package
   compile <file>         compile a script to JavaScript
   compile -, --stdin     compile EYG source read from stdin
@@ -253,25 +263,82 @@ environment:
 
 // `--policy <module.eyg>` is a runner side flag: it is read before the source
 // argument so one flag form covers every way of giving the program a source.
+// `--answer <name>=<source>` is a runner side flag too, repeatable: it supplies
+// the host answers `loam/link` checks and fills before any module code runs.
+// The two do not combine yet - the policy path links separately - so the
+// parser refuses the pairing instead of dropping either flag.
 fn run_args(rest) {
+  case take_answers(rest, [], []) {
+    Error(message) -> InvalidArguments(message)
+    Ok(#(answers, remaining)) ->
+      case list.contains(remaining, "--policy"), answers {
+        True, [] -> run_source_args(remaining, answers)
+        True, _ ->
+          InvalidArguments(
+            "eyg run --answer does not combine with --policy yet; drop one of the two",
+          )
+        False, _ -> run_source_args(remaining, answers)
+      }
+  }
+}
+
+/// Pull every `--answer <name>=<source>` out of `words`, wherever it sits among
+/// the tool's own flags; the words that are not answers stay, in order, for the
+/// source-form match. A pair without `=`, an empty name or source, or a
+/// repeated name is refused rather than guessed at.
+fn take_answers(
+  words: List(String),
+  answers: List(#(String, String)),
+  keep: List(String),
+) -> Result(#(List(#(String, String)), List(String)), String) {
+  case words {
+    [] -> Ok(#(list.reverse(answers), list.reverse(keep)))
+    ["--answer"] ->
+      Error("usage: eyg run --answer <name>=<source> [<file> | -c <code> | -]")
+    ["--answer", pair, ..rest] ->
+      case string.split_once(pair, "=") {
+        Error(Nil) ->
+          Error("an answer is `name=source`; `" <> pair <> "` has no `=`")
+        Ok(#(name, code)) ->
+          case name, code {
+            "", _ -> Error("an answer needs a name before its `=`")
+            _, "" -> Error("the answer for `" <> name <> "` is empty")
+            _, _ ->
+              case list.any(answers, fn(answer) { answer.0 == name }) {
+                True ->
+                  Error(
+                    "a second answer for `"
+                    <> name
+                    <> "`; one answer per extern",
+                  )
+                False -> take_answers(rest, [#(name, code), ..answers], keep)
+              }
+          }
+      }
+    [word, ..rest] -> take_answers(rest, answers, [word, ..keep])
+  }
+}
+
+fn run_source_args(rest: List(String), answers: List(#(String, String))) {
   case rest {
     ["--policy", file, "-c", code]
     | ["--policy", file, "--code", code]
     | ["--policy", file, "#" <> _ as code]
     | ["--policy", file, "@" <> _ as code] ->
-      Run(source.Code(code), Some(source.File(file)))
+      Run(source.Code(code), Some(source.File(file)), answers)
     ["--policy", file, "-"] | ["--policy", file, "--stdin"] ->
-      Run(source.Stdin, Some(source.File(file)))
+      Run(source.Stdin, Some(source.File(file)), answers)
     ["--policy", file, program] ->
-      Run(source.File(program), Some(source.File(file)))
+      Run(source.File(program), Some(source.File(file)), answers)
     ["--policy"] ->
       InvalidArguments(
         "usage: eyg run --policy <module.eyg> <file> | -c <code> | -",
       )
-    ["-c", code] | ["--code", code] -> Run(source.Code(code), None)
-    ["-"] | ["--stdin"] -> Run(source.Stdin, None)
-    ["#" <> _ as code] | ["@" <> _ as code] -> Run(source.Code(code), None)
-    [file] -> Run(source.File(file), None)
+    ["-c", code] | ["--code", code] -> Run(source.Code(code), None, answers)
+    ["-"] | ["--stdin"] -> Run(source.Stdin, None, answers)
+    ["#" <> _ as code] | ["@" <> _ as code] ->
+      Run(source.Code(code), None, answers)
+    [file] -> Run(source.File(file), None, answers)
     [] -> InvalidArguments("usage: eyg run <file> | -c <code> | -")
     [_, ..] -> InvalidArguments("usage: eyg run <file> | -c <code> | -")
   }

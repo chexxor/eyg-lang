@@ -2,7 +2,10 @@ import eyg/cli/diagnostics
 import eyg/cli/internal/config
 import eyg/cli/report
 import eyg/hub/cache
+import eyg/ir/link as link_failure
+import eyg/ir/tree as ir
 import loam/execute
+import loam/link
 import loam/source as source_io
 import loam/system
 import touch_grass/source
@@ -17,14 +20,77 @@ pub fn execute(
   use input <- system.try(source.normalize_input(cwd, input))
   use code <- system.then(source_io.read_input(input))
   use code <- system.try(code)
-  use source <- report.try_parse(
+  use module <- report.try_parse(
     source.parse_diagnostic(code, input, cwd),
     format,
   )
+  run_module(module, config, format, cwd)
+}
 
+/// Run `input` with the host answers for its externs. The linked path checks
+/// coverage and ascriptions through `loam/link` before any module code runs,
+/// and evaluates the filled IR through the ordinary run path.
+pub fn linked_execute(
+  input: source.Input,
+  config: config.Config,
+  format: report.Format,
+  answers: List(#(String, String)),
+) -> system.Effect(Result(Int, String)) {
+  use cwd <- system.then(system.cwd())
+  use cwd <- system.try(cwd)
+  use input <- system.try(source.normalize_input(cwd, input))
+  use code <- system.then(source_io.read_input(input))
+  use code <- system.try(code)
+  // A syntax error travels first, as the positioned diagnostic the parser
+  // makes it. The module is parsed a second time inside the plan, for the
+  // declaration table; linking is rare and diagnostic quality wins over the
+  // second parse (notes/cli-answer-surface.md).
+  use _ <- report.try_parse(source.parse_diagnostic(code, input, cwd), format)
+  case link.plan(code, source.input_origin(input), answers) {
+    Ok(filled) ->
+      // The filled IR goes through the ordinary run path: the produced-nothing
+      // rule and the runtime diagnostics are unchanged by the link.
+      run_module(filled, config, format, cwd)
+    Error(outcome) ->
+      case outcome {
+        // The module source, or one of the answers, could not be read. The
+        // module was just parsed with its diagnostic, so this is an answer's
+        // wording: it travels as words on the one channel.
+        link.Unreadable(message) -> {
+          use Nil <- report.write(report.words(message), format)
+          system.Done(Ok(1))
+        }
+        // Coverage or ascription. A refusal's position names a spot in the
+        // answer's own source, not the module file the reader has open, so a
+        // caret site would point at the wrong text; `link.report` is
+        // self-contained (extern, ascription, found, position) and the words
+        // travel on the one channel (ADR-007, ADR-008).
+        link.Refused(failure) -> {
+          use Nil <- report.write(
+            report.words(link_failure.report(failure)),
+            format,
+          )
+          system.Done(Ok(1))
+        }
+        // `plan` is the pure half and never evaluates; an evaluation failure
+        // cannot come back through it. A value here would be a toolchain bug.
+        link.EvaluationFailed(_) ->
+          panic as "link.plan does not evaluate; no evaluation failure can reach the CLI"
+      }
+  }
+}
+
+/// The ordinary run tail, shared by `execute` and `linked_execute`: evaluate
+/// the module and report what happened.
+fn run_module(
+  module: ir.Node(source.Location),
+  config: config.Config,
+  format: report.Format,
+  cwd: String,
+) -> system.Effect(Result(Int, String)) {
   let state = execute.State(config.client.origin, cache.empty())
   use #(result, _, produced) <- system.then(execute.block_tracked(
-    source,
+    module,
     [],
     state,
   ))

@@ -14,35 +14,36 @@ fn command(arguments: List(String)) -> args.Args {
 
 pub fn run_test() {
   let file = "example.eyg.json"
-  assert args.Run(source.File(file), None) == command(["run", file])
+  assert args.Run(source.File(file), None, []) == command(["run", file])
 }
 
 pub fn run_code_test() {
   let code = "!print(\"hello\")"
-  assert args.Run(source.Code(code), None) == command(["run", "-c", code])
+  assert args.Run(source.Code(code), None, []) == command(["run", "-c", code])
 }
 
 pub fn run_code_long_flag_test() {
   let code = "!print(\"hello\")"
-  assert args.Run(source.Code(code), None) == command(["run", "--code", code])
+  assert args.Run(source.Code(code), None, [])
+    == command(["run", "--code", code])
 }
 
 pub fn run_stdin_test() {
-  assert args.Run(source.Stdin, None) == command(["run", "-"])
+  assert args.Run(source.Stdin, None, []) == command(["run", "-"])
 }
 
 pub fn run_stdin_long_flag_test() {
-  assert args.Run(source.Stdin, None) == command(["run", "--stdin"])
+  assert args.Run(source.Stdin, None, []) == command(["run", "--stdin"])
 }
 
 pub fn run_with_policy_test() {
-  assert args.Run(source.File("a.eyg"), Some(source.File("policy.eyg")))
+  assert args.Run(source.File("a.eyg"), Some(source.File("policy.eyg")), [])
     == command(["run", "--policy", "policy.eyg", "a.eyg"])
 }
 
 pub fn run_policy_code_test() {
   let code = "!print(\"hello\")"
-  assert args.Run(source.Code(code), Some(source.File("policy.eyg")))
+  assert args.Run(source.Code(code), Some(source.File("policy.eyg")), [])
     == command(["run", "--policy", "policy.eyg", "-c", code])
 }
 
@@ -220,4 +221,69 @@ pub fn help_documents_the_format_flag_test() {
   assert string.contains(args.help_text, "--format json")
   assert string.contains(args.help_text, "--format text")
   assert string.contains(args.help_text, "standard error")
+}
+
+pub fn run_with_one_answer_test() {
+  assert args.Run(source.File("example.eyg"), None, [#("clock", "\"noon\"")])
+    == command(["run", "--answer", "clock=\"noon\"", "example.eyg"])
+}
+
+pub fn run_with_repeated_answers_test() {
+  let answers = [#("clock", "\"noon\""), #("http", "\"hello\"")]
+  assert args.Run(source.File("example.eyg"), None, answers)
+    == command([
+      "run",
+      "--answer",
+      "clock=\"noon\"",
+      "--answer",
+      "http=\"hello\"",
+      "example.eyg",
+    ])
+}
+
+pub fn run_answer_after_the_source_test() {
+  assert args.Run(source.File("example.eyg"), None, [#("clock", "\"noon\"")])
+    == command(["run", "example.eyg", "--answer", "clock=\"noon\""])
+}
+
+pub fn run_answer_without_an_equals_test() {
+  let assert args.InvalidArguments(message) =
+    command(["run", "--answer", "clock", "example.eyg"])
+  assert string.contains(message, "no `=`")
+}
+
+pub fn run_answer_with_an_empty_source_test() {
+  let assert args.InvalidArguments(message) =
+    command(["run", "--answer", "clock=", "example.eyg"])
+  assert string.contains(message, "empty")
+}
+
+pub fn run_duplicate_answer_test() {
+  let assert args.InvalidArguments(message) =
+    command([
+      "run",
+      "--answer",
+      "clock=1",
+      "--answer",
+      "clock=2",
+      "example.eyg",
+    ])
+  assert string.contains(message, "a second answer")
+}
+
+pub fn run_answer_with_policy_test() {
+  let assert args.InvalidArguments(message) =
+    command([
+      "run",
+      "--answer",
+      "clock=1",
+      "--policy",
+      "policy.eyg",
+      "example.eyg",
+    ])
+  assert string.contains(message, "does not combine")
+}
+
+pub fn help_documents_the_answer_flag_test() {
+  assert string.contains(args.help_text, "--answer <name>=<source>")
 }

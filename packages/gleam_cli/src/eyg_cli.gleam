@@ -80,10 +80,14 @@ fn with_config(
       panic as "handled above"
     args.Shell(input) -> shell.execute(input, config) |> system.run()
     args.Tui(input) -> tui.execute(input, config)
-    args.Run(input:, policy: Some(policy)) ->
+    args.Run(input:, policy: Some(policy), answers: []) ->
       policy_runner.run(input, policy, config) |> system.run()
-    args.Run(input:, policy: None) ->
+    args.Run(input: _, policy: Some(_), answers: _) ->
+      panic as "run_args refuses --answer with --policy"
+    args.Run(input:, policy: None, answers: []) ->
       run.execute(input, config, format) |> system.run()
+    args.Run(input:, policy: None, answers: answers) ->
+      run.linked_execute(input, config, format, answers) |> system.run()
     args.Script(input:, arguments:, policy: Some(policy)) ->
       policy_runner.script(input, arguments, policy, config) |> system.run()
     args.Script(input:, arguments:, policy: None) ->

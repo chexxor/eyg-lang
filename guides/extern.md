@@ -179,6 +179,31 @@ load fails before a single line of the module runs. A module cannot
 accidentally run against a partial or misshapen set of dependencies, and the
 same source serves production and test without an edit.
 
+## From the command line
+
+`eyg run --answer <name>=<source>` is the CLI's answer surface. Each `--answer`
+supplies one host answer — EYG source for a value — and repeats once per
+extern. Coverage and ascriptions are checked before any module code runs, and
+a refusal prints the linker's wording on standard error with exit 1:
+
+```sh
+eyg run --answer 'http=(unit) -> { "Welcome, " }' --answer 'clock=(unit) -> { 9000 }' service.eyg
+```
+
+```text
+[t=9000] Welcome, ada
+```
+
+Two limits of v1. `--answer` belongs to `run`: `eval` is a pure loop, and
+`script` passes its positional arguments to the script, so a runner flag there
+needs a carve-out the source forms do not have yet. And `--answer` does not
+combine with `--policy`: the policy path links separately, so the parser
+refuses the pairing rather than dropping either flag. The refusals travel as
+words, not positioned diagnostics — a refusal's position names a spot in the
+answer's own source, not the module file the reader has open, so a caret would
+point at the wrong text. The wordings are pinned in
+[Reading error messages](/guides/reading-error-messages).
+
 ## What externs are not
 
 - **Not effects.** Effects are a module's runtime negotiation with its host
@@ -194,7 +219,8 @@ checking and fill (Changes B and C) are implemented. Answers are checked
 against their parsed ascriptions at link time — before any module code runs,
 and even for externs the module body never uses. Expressions of unknown type
 (variables, applications) pass the link-time check by design; full inference
-remains the checker's job.
+remains the checker's job. The CLI answer surface (Change D) lands `--answer`
+for `eyg run`; the policy path does not take answers yet.
 
 ## Related guides
 
