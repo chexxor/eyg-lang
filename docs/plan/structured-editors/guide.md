@@ -105,3 +105,19 @@ behaves as described.
   adopted (executed vs documented-not-executed paths are marked). Kill
   signal: if any editor cannot be demonstrated on `04_record` at its
   delivered depth, that is recorded as a guide finding, not papered over.
+- 2026-12-15, delegate (close, G0.2-G0.4): guide delivered as `USING.md`,
+  built around `04_record`. Every instruction executed on this host: the
+  example's build check (exit 0, `{name: String}`); lever `demo/edit.cjs`
+  (EDIT DISCIPLINE: PASS, exit 0); weave `demo/lsp_guide_demo.cjs` (8 PASS,
+  exit 0 - the new demo harness, committed with this entry); lattice
+  `gleam test` (86 passed, no failures; `M1 DEMO small/04_record
+  positions=9 lenses=3 errors=0`). Two findings recorded in the guide rather
+  than papered over: (1) weave `selectNode` selects the innermost node at
+  the cursor (the field key, characters 14-18), not the whole record
+  literal - the walkthrough asserts the delivered behaviour (outward growth,
+  no dead ends); (2) the lattice browser app ships a curated 4-program set
+  that excludes 04_record - its demonstration evidence is headless. Browser
+  and VS Code sessions are documented and marked NOT executed (no browser /
+  no VS Code on this host). PLAN.md status board: the lattice row was stale
+  at "M1 next" and is refreshed to complete (M1+M2 closed 2026-12-15); the
+  guide row is added.
