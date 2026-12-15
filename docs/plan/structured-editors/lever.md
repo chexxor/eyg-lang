@@ -228,3 +228,66 @@ findings document written, plan Review updated) before weave starts
   editable only where a record/list leaf inside it is a literal. The
   learn-or-kill signal (is tracing through apply/let tractable?) is
   answered by what this tracer covers and where it stops.
+
+- 2026-12-15, delegate (M1 close-out): **M1 learn-or-kill signal — *is
+  provenance tracing through `apply`/`let` tractable?* — answered YES for the
+  pure subset, with named boundaries.** `let`, `apply`, variables, literals,
+  record construction (Empty/Extend/Overwrite), list construction (Cons/Tail),
+  select, tag and case all trace to IR paths that `patch.replace_at` walks back
+  down exactly: the divergence-control cross-check (7 pure programs, tracer vs
+  the real interpreter, all agree — including destructuring and lists) and the
+  patch integration tests (parse -> trace -> patch -> re-evaluate) prove the
+  paths and the descent agree. Where tracing stops, and what happens there:
+  - **lambda bodies** are `Computed` (the body's IR path is relative to the
+    definition site, not the application site), so a value produced by applying
+    a closure is read-only — demonstrated on `03_identity` (frozen region with
+    the reason, L1.4);
+  - **builtins, effects, references, holes** are `Unsupported`: the whole trace
+    is refused, `editable` is None, and the canvas shows the real
+    interpreter's value with no editing affordance — the freshness gate
+    (L1.5), demonstrated on `01_arith`.
+
+  **What was built (L1.2-L1.6).** `patch.gleam` (constant lens: `replace_at`
+  walks a provenance path and swaps the literal; `edit` wraps before/after for
+  preview/undo). `handle.gleam` rebuilds the widget tree from a `Traced` value,
+  walking value and `Origin` in lockstep: traced literal leaves become editable
+  handles, record fields / list elements / tag payloads recurse, computed
+  regions freeze with a reason. The app (`model`/`app`/`view`) wires the flow:
+  click a leaf -> controlled editor prefilled with the current literal ->
+  submit synthesizes the patch and **previews the program's value before/after**
+  -> apply patches the tree, re-evaluates, re-traces and pushes **one undo
+  entry** -> undo restores the previous tree. Pitfall 5 honoured: no edit is
+  applied without a preview. Lens kinds stay within the M1 cap (constant,
+  record field, list element) — no general lens library (pitfall 4).
+
+  **Corpus demonstration (L1.6)** — `demo/edit.cjs` and `demo/readonly.cjs`
+  (headless Chromium, host playwright, `gleam.toml` unchanged), run against the
+  served app (`gleam build --target javascript` + `python3 -m http.server
+  8124`), `@measured 2026-12-15`:
+  - `04_record` record-field edit — **EDIT DISCIPLINE: PASS**, zero console
+    errors: clicked the `name` leaf (editor prefilled `Alice`), typed `Bob`,
+    preview showed `before={name: "Alice"}  after={name: "Bob"}`, apply changed
+    the canvas to `name "Bob"`, an undo affordance appeared, undo restored
+    `name "Alice"`.
+  - `01_arith` (builtins) — **READ-ONLY: PASS**: canvas `16`, 0 editable leaves
+    (freshness gate).
+  - `03_identity` (lambda application) — **READ-ONLY: PASS**: canvas `42`, 0
+    editable leaves, 1 frozen region with the reason (degrade).
+
+  **Finding — the browser-editable corpus surface at M1 depth is pure record
+  programs.** The corpus's list and constant programs all use builtins
+  (`!int_add`, `!list_pop`, `!int_divide`), so the tracer refuses them and they
+  render read-only; the only pure programs with editable leaves are record-based
+  (`04_record`, `10_destructure`, `02_record`). The constant and list lenses
+  are implemented and covered by unit tests (`patch_test`, `handle_test`) but
+  are not browser-demonstrated on the corpus. This feeds a later decision:
+  extend the tracer to builtins, or add pure list/constant demo programs to the
+  corpus, if fuller browser coverage is wanted (operator call, not taken here).
+
+  **Gates:** `bin/agent/gate.sh lever` PASS (format --check,
+  build --warnings-as-errors, `gleam test --target javascript --runtime bun`,
+  34 core tests); `bin/agent/audit.sh` exit 0 (pre-existing warnings only).
+  `eyg_packages/` untouched, so `entry.eyg` not re-run for this package.
+
+  M1 complete. lever is done: both milestones demonstrated, findings recorded.
+  Next: weave (PLAN.md §5) — starts only now that lever is closed.
