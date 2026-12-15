@@ -39,10 +39,12 @@ at flags. The subcommands are defined in
   `eyg_packages/overlay/policy.eyg` denies reading them by design; keep that
   invariant intact.
 
-## On this host the CLI is not installed
-`command -v eyg` returns nothing here, so any command in this skill is an event,
-not a loop: install first (`install.sh`, `guides/install_from_source.md`), then
-run. Report results you could not produce as unverified, never as passing.
+## On this host the CLI is installed
+`command -v eyg` resolves to `~/.local/bin/eyg` - a dev build from the `chexxor` branch,
+rebuilt 2026-12-15 (`cd packages/gleam_cli && ./bin/compile`, then copy `dist/eyg` over;
+the lagging prebuilt v0.1.0 is kept as `~/.local/bin/eyg.v0.1.0.bak`). The host binary
+tracks the branch, not tags: after a CLI change lands, re-run `./bin/compile` or the host
+keeps old behaviour - that lag is what trap-10 in `docs/world/traps.md` recorded.
 
 ## Prove it
 ```sh

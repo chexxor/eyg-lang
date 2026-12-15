@@ -41,9 +41,9 @@ records the move (`notes/porting-modula-world-model.md`) stays local to `error-r
 
 - 2026-12-14 — `git checkout chexxor` failed "ambiguous object name": stray nested ref refs/heads/refs/heads/chexxor (doubled prefix; a caller passed a full ref name to `git branch`) pointed at 8eb3db22. Deleted 2026-12-14, then RECURRED 16:44:45 the same day at d091b0a9 — actor found in session transcripts: a pi session ran `git branch -f refs/heads/chexxor d091b0a9` (full ref name to `git branch -f` creates the doubled-prefix ref; the 2026-12-11 original is the same pattern); re-deleted after re-confirming reachability, sweep in .ai-work/externs-c4-stray-ref/. The residual short-name `chexxor` ambiguity is refs/heads/chexxor vs refs/remotes/chexxor/HEAD (the remote is named chexxor) — inherent and harmless; use refs/heads/chexxor or a SHA. verify: `! git show-ref --verify refs/heads/refs/heads/chexxor`
 
-- 2026-12-15 — the host's prebuilt `eyg` (v0.1.0, ~/.local/bin/eyg) predates the current diagnostics:
-  it prints "type mismatch given: X expected: Y" and cannot parse `extern`. Current behaviour lives in
-  `packages/gleam_cli/dist/eyg` (dev build) and `cd packages/gleam_cli && gleam test --target javascript --runtime bun` (230 tests). verify: `eyg check -c '!int_add(1, "2")' 2>&1 | grep -q 'type mismatch given' && packages/gleam_cli/dist/eyg check -c '!int_add(1, "2")' 2>&1 | grep -q 'Integer required, String supplied'`
+- 2026-12-15 — the host's prebuilt `eyg` (v0.1.0) predates the current diagnostics ("type mismatch given", no `extern` parsing); RESOLVED same day:
+  rebuilt from chexxor (`cd packages/gleam_cli && ./bin/compile`), installed over ~/.local/bin/eyg, v0.1.0 kept as `~/.local/bin/eyg.v0.1.0.bak`;
+  the host now prints current diagnostics. verify: `eyg check -c '!int_add(1, "2")' 2>&1 | grep -q 'Integer required, String supplied'`
 
 - 2026-12-15 — a record missing a field reads as a missing effect: under `check`,
   `perform ReadFile({ path: "/x" })` fails "unhandled effect 'offset'" ('limit' when offset is given) -
