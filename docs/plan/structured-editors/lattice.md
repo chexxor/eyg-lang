@@ -71,7 +71,8 @@ one Lustre app over a pure core.
   leaf variants (variables, integers, strings) get one shared grammar-cell
   editor; anything that would need hand-written code per node is a kill-signal
   datum, recorded.
-- **L0.3 — IR-only storage.** Open `.eyg.json` via `eyg_ir` decode, render
+- **L0.3 — IR-only storage. DONE 2026-12-15; see the note below.** Open
+  `.eyg.json` via `eyg_ir` decode, render
   the cell tree, apply edits through one `update` function, re-render. No
   sidecar, no layout file: the document is the IR alone.
 - **L0.4 — Lustre app shell + signal recording.** Minimal app over L0.3
@@ -238,6 +239,49 @@ an unknown variable - a format-mangles-an-operator instance of the known
 "format can mangle code" trap. Fix: spell negation with a `case`, never a
 leading `not` at a line break. Recorded in lattice.md so the next editor
 does not re-hit it.
+
+## L0.3 note (2026-12-15)
+
+IR-only storage is done and pure. New module
+`packages/lattice/src/lattice/document.gleam`:
+
+- The document IS the IR. No sidecar, no layout file. The cycle the plan
+  asks for lives in two modules: `document.open` decodes a `.eyg.json`
+  (the same `dag_json` path `coverage.decode` proved) to an `ir.Node(Nil)`;
+  `cell.editor` renders it; `document.update` edits it; `cell.editor`
+  re-renders.
+- `update(node, lens, new_text)` is the ONE edit channel (source principle
+  6). It parses `new_text` as the lens's literal kind, then replaces the
+  node at the lens's child-index path. An integer must parse; a string is
+  taken as written; a variable name may not be empty.
+- `replace_at(node, path, replacement)` is the surgery primitive: it walks
+  the child-index path down (the `ir.children` order `cell.gleam` builds)
+  and rebuilds each ancestor, so an edit never touches anything the path
+  does not name. Mirrors lever's `patch.replace_at` over child indices
+  rather than typed steps.
+
+Tests (`test/lattice/document_test.gleam`, 11 pure): open decodes; the
+integer/variable/string edits land at their paths; a non-integer and an
+empty variable name are refused with `InvalidValue`; an empty path replaces
+the root; a sibling is untouched by an edit; a concrete 01_arith edit shows
+`let x = 9`.
+
+**The corpus property (the L0.3 evidence): a no-op edit is the identity.**
+For every lens of every representable program, re-applying the lens's own
+current text through `update` succeeds AND leaves the rendered projection
+unchanged - and every lens path still resolves afterwards. If a path pointed
+anywhere but its own node, the projection would move. This is the strongest
+safe check of the path surgery without relying on structural IR equality
+(`Reference`/`Cid` Eq is not assumed). Evidence: `29 passed, no failures`
+(6 coverage + 12 cell + 11 document); `bin/agent/gate.sh lattice` PASS
+(javascript, pass=2 fail=0 unverified=0 uncovered=0).
+
+Boundaries recorded (not kill signals):
+- String/variable edits take the text as written - no quote handling, no
+  identifier validation beyond non-empty. Name hygiene is M1 sugar territory.
+- `update` refuses a path that runs off the tree (`PathMismatch`) rather
+  than guessing; for a lens `cell.editor` built from the same node this
+  should be unreachable, guarded anyway.
 
 ## Review
 
