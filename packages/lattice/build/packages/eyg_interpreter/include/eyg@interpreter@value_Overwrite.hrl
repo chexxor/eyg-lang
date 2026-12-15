@@ -1,3 +1,0 @@
--record(overwrite, {
-    label :: binary()
-}).

@@ -1,3 +1,0 @@
--record(string, {
-    value :: binary()
-}).

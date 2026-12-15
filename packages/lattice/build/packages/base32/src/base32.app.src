@@ -1,7 +1,0 @@
-{application,base32,
-             [{description,"Erlang implementation of base32 encoding and decoding."},
-              {vsn,"1.0.1"},
-              {applications,[kernel,stdlib]},
-              {licenses,["Apache-2.0"]},
-              {links,[{"GitHub",
-                       "https://github.com/dnsimple/base32_erlang"}]}]}.

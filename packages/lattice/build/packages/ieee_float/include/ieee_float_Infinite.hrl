@@ -1,1 +1,0 @@
--record(infinite, {sign :: ieee_float:sign()}).

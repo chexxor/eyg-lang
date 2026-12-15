@@ -1,3 +1,0 @@
--record(var, {
-    key :: any()
-}).

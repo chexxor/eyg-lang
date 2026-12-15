@@ -1,3 +1,0 @@
--record(builtin, {
-    identifier :: binary()
-}).

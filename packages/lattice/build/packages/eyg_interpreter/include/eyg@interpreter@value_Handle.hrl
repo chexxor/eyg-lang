@@ -1,3 +1,0 @@
--record(handle, {
-    label :: binary()
-}).

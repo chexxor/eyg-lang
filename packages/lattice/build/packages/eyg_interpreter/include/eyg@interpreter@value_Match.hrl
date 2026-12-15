@@ -1,3 +1,0 @@
--record(match, {
-    label :: binary()
-}).

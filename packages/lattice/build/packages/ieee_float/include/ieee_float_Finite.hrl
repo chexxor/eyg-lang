@@ -1,1 +1,0 @@
--record(finite, {value :: float()}).

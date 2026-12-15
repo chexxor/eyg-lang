@@ -1,3 +1,0 @@
--record(integer, {
-    value :: integer()
-}).
