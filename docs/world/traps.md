@@ -60,3 +60,7 @@ records the move (`notes/porting-modula-world-model.md`) stays local to `error-r
 - 2026-12-15 — on Gleam 1.19.2 a partial labelled constructor pattern (`Branch(children: x)`) fails with
   "Incorrect arity" and mis-binds the fields it does name — the error points elsewhere. Bind every field
   (`Branch(node: _, children: x)`) or use `..`. verify: `grep -q 'Branch(node: _, children:' packages/gleam_parser/src/eyg/parser/selection.gleam`
+
+- 2026-12-15 — `make_manifest.sh` `cd`s into `editors/corpus` before invoking `$EYG`, so a
+  relative `EYG` path dies with exit 127 (the header's "run from the repository root" is a
+  red herring). Pass an absolute path. verify: `grep -q 'cd "$(dirname "$0")/.."' editors/corpus/generate/make_manifest.sh`
