@@ -1,0 +1,199 @@
+// Large corpus generator — writes editors/corpus/large/*.eyg.
+// Run from the editors/corpus directory:
+//   eyg run generate/generate_large.eyg
+// Each program targets roughly 1.5k-3k IR objects.
+
+let ap = (a, b) -> { !string_append(a, b) }
+
+let num = (i) -> { !int_to_string(i) }
+
+// ---- 01 chain of lets -------------------------------------------------
+
+let chain_line = (i) -> {
+  match !int_compare(i, 0) {
+    Eq(_) -> { "let x0 = 1" }
+    | (_) -> {
+      let prev = num(!int_subtract(i, 1))
+      let cur = num(i)
+      ap(ap(ap(ap("let x", cur), " = !int_add(x"), prev), ", 1)")
+    }
+  }
+}
+
+let chain_body = !fix((self, i) -> {
+  match !int_compare(i, 500) {
+    Gt(_) -> { "" }
+    | (_) -> {
+      let line = chain_line(i)
+      match !int_compare(i, 0) {
+        Eq(_) -> { line }
+        | (_) -> { ap(ap(self(!int_subtract(i, 1)), "\n"), line) }
+      }
+    }
+  }
+})
+
+let program1 = ap(chain_body(500), "\nx500\n")
+
+// ---- 02 big record ----------------------------------------------------
+
+let field = (i) -> {
+  ap(ap("f", num(i)), ap(": ", num(i)))
+}
+
+let fields = !fix((self, i) -> {
+  match !int_compare(i, 399) {
+    Gt(_) -> { "" }
+    | (_) -> {
+      let entry = field(i)
+      match !int_compare(i, 0) {
+        Eq(_) -> { entry }
+        | (_) -> { ap(ap(self(!int_subtract(i, 1)), ", "), entry) }
+      }
+    }
+  }
+})
+
+let accessor = (i) -> {
+  ap(ap(ap("let v", num(i)), " = big.f"), num(i))
+}
+
+let accessors = !fix((self, i) -> {
+  match !int_compare(i, 199) {
+    Gt(_) -> { "" }
+    | (_) -> {
+      let line = accessor(i)
+      match !int_compare(i, 0) {
+        Eq(_) -> { line }
+        | (_) -> { ap(ap(self(!int_subtract(i, 1)), "\n"), line) }
+      }
+    }
+  }
+})
+
+let program2 = ap(
+  ap(ap("let big = {", fields(399)), "}\n"),
+  ap(accessors(199), "\n{first: v0, last: v199}\n")
+)
+
+// ---- 03 match tower ---------------------------------------------------
+
+let tower_body = !fix((self, d) -> {
+  match !int_compare(d, 150) {
+    Gt(_) -> { "0" }
+    | (_) -> {
+      let c = num(!int_subtract(150, d))
+      let inner = self(!int_add(d, 1))
+      let s1 = ap("match !int_compare(n, ", c)
+      let s2 = ap(s1, ") { Lt(_) -> { ")
+      let s3 = ap(s2, c)
+      let s4 = ap(s3, " } Eq(_) -> { 1 } | (_) -> { ")
+      let s5 = ap(s4, inner)
+      ap(s5, " } }")
+    }
+  }
+})
+
+let program3 = ap(ap("let tower = (n) -> { ", tower_body(0)), " }\ntower(5)\n")
+
+// ---- 04 big list + folds ----------------------------------------------
+
+let elements = !fix((self, i) -> {
+  match !int_compare(i, 799) {
+    Gt(_) -> { "" }
+    | (_) -> {
+      let entry = num(i)
+      match !int_compare(i, 0) {
+        Eq(_) -> { entry }
+        | (_) -> { ap(ap(self(!int_subtract(i, 1)), ", "), entry) }
+      }
+    }
+  }
+})
+
+let program4 = ap(
+  ap("let numbers = [", elements(799)),
+  ap(
+    "]\n",
+    ap(
+      "let total = !list_fold(numbers, 0, (x, acc) -> { !int_add(acc, x) })\n",
+      ap(
+        "let biggest = !list_fold(numbers, 0, (x, acc) -> { match !int_compare(x, acc) { Gt(_) -> { x } | (_) -> { acc } } })\n",
+        "{total: total, biggest: biggest}\n"
+      )
+    )
+  )
+)
+
+// ---- 05 function zoo --------------------------------------------------
+
+let zoo_line = (i) -> {
+  let n = num(i)
+  ap(ap(ap(ap("let f", n), " = (x) -> { !int_add(x, "), n), ") }")
+}
+
+let zoo = !fix((self, i) -> {
+  match !int_compare(i, 199) {
+    Gt(_) -> { "" }
+    | (_) -> {
+      let line = zoo_line(i)
+      match !int_compare(i, 0) {
+        Eq(_) -> { line }
+        | (_) -> { ap(ap(self(!int_subtract(i, 1)), "\n"), line) }
+      }
+    }
+  }
+})
+
+let apply_line = (i) -> {
+  let n = num(i)
+  ap(ap(ap(ap(ap("let a", n), " = f"), n), "("), ap(n, ")"))
+}
+
+let applies = !fix((self, i) -> {
+  match !int_compare(i, 199) {
+    Gt(_) -> { "" }
+    | (_) -> {
+      let line = apply_line(i)
+      match !int_compare(i, 0) {
+        Eq(_) -> { line }
+        | (_) -> { ap(ap(self(!int_subtract(i, 1)), "\n"), line) }
+      }
+    }
+  }
+})
+
+let zoo_entry = (i) -> {
+  let n = num(i)
+  ap(ap("a", n), ap(": a", n))
+}
+
+let zoo_record = !fix((self, i) -> {
+  match !int_compare(i, 199) {
+    Gt(_) -> { "" }
+    | (_) -> {
+      let entry = zoo_entry(i)
+      match !int_compare(i, 0) {
+        Eq(_) -> { entry }
+        | (_) -> { ap(ap(self(!int_subtract(i, 1)), ", "), entry) }
+      }
+    }
+  }
+})
+
+let program5 = ap(
+  ap(zoo(199), "\n"),
+  ap(ap(ap(applies(199), "\n{"), zoo_record(199)), "}\n")
+)
+
+// ---- write everything --------------------------------------------------
+
+let _ = perform MakeDirectory("../large")
+
+let w1 = perform WriteFile({path: "../large/01_chain.eyg", contents: !string_to_binary(program1)})
+let w2 = perform WriteFile({path: "../large/02_record.eyg", contents: !string_to_binary(program2)})
+let w3 = perform WriteFile({path: "../large/03_tower.eyg", contents: !string_to_binary(program3)})
+let w4 = perform WriteFile({path: "../large/04_big_list.eyg", contents: !string_to_binary(program4)})
+let w5 = perform WriteFile({path: "../large/05_function_zoo.eyg", contents: !string_to_binary(program5)})
+
+{w1: w1, w2: w2, w3: w3, w4: w4, w5: w5}

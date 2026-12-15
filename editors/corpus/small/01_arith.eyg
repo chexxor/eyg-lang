@@ -1,0 +1,5 @@
+// small 01: integer arithmetic chain.
+let x = 5
+let y = !int_add(x, 3)
+let z = !int_multiply(y, 2)
+z

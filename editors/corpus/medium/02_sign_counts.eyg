@@ -1,0 +1,11 @@
+// medium 02: classify a list of integers into sign counts with a fold and match.
+let items = [3, -1, 0, 7, -8, 0, 2, -3, 5]
+let counts = !list_fold(items, {neg: 0, zero: 0, pos: 0}, (item, acc) -> {
+  match !int_compare(item, 0) {
+    Lt(_) -> { {neg: !int_add(acc.neg, 1), ..acc} }
+    Eq(_) -> { {zero: !int_add(acc.zero, 1), ..acc} }
+    | (_) -> { {pos: !int_add(acc.pos, 1), ..acc} }
+  }
+})
+let total = !int_add(counts.neg, !int_add(counts.zero, counts.pos))
+{counts: counts, total: total}

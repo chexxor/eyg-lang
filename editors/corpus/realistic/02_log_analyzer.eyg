@@ -1,0 +1,34 @@
+// realistic 02: log analyzer — split lines, parse entries, count by level.
+let {list} = import "../../../eyg_packages/standard/index.eyg.json"
+
+let log = "info: started\nwarn: slow query\ninfo: done\nerror: crash\nwarn: retry"
+
+let parts = !string_split(log, "\n")
+let lines = [parts.head, ..parts.tail]
+
+let entry = (line) -> {
+  match !string_split_once(line, ": ") {
+    Ok(split) -> { {level: split.pre, message: split.post} }
+    Error(_) -> { {level: "unknown", message: line} }
+  }
+}
+
+let entries = list.map(lines, entry)
+
+let count_level = (level, items) -> {
+  list.fold(items, 0, (e, acc) -> {
+    match !equal(e.level, level) {
+      True(_) -> { !int_add(acc, 1) }
+      False(_) -> { acc }
+    }
+  })
+}
+
+let summary = {
+  infos: count_level("info", entries),
+  warns: count_level("warn", entries),
+  errors: count_level("error", entries),
+  total: list.length(entries)
+}
+
+summary

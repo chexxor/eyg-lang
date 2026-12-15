@@ -1,0 +1,4 @@
+// small 11: infix operator declarations, left associative.
+let infixl 6 subtract = (x, y) -> { !int_subtract(x, y) }
+let infixl 6 add = (x, y) -> { !int_add(x, y) }
+10 subtract 3 add 2

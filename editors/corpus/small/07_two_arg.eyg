@@ -1,0 +1,4 @@
+// small 07: two-argument (curried) lambda.
+let add = (x, y) -> { !int_add(x, y) }
+let sum = add(3, 4)
+sum

@@ -1,0 +1,9 @@
+// medium 07: binary operations — encode, concat, size, byte fold.
+let greeting = !string_to_binary("hello")
+let target = !string_to_binary(" world")
+let both = !binary_concat(greeting, target)
+let size = !binary_size(both)
+let byte_sum = !binary_fold(both, 0, (byte, acc) -> { !int_add(acc, byte) })
+let compared = !binary_compare(greeting, target)
+let back = !string_from_binary(both)
+{size: size, byte_sum: byte_sum, compared: compared, decoded: back}

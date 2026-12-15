@@ -1,0 +1,9 @@
+// medium 01: word statistics — split, fold counts, record result.
+let sentence = "the quick brown fox jumps over the lazy dog the the"
+let parts = !string_split(sentence, " ")
+let words = [parts.head, ..parts.tail]
+let word_count = !list_fold(words, 0, (word, acc) -> { !int_add(acc, 1) })
+let loud = !string_uppercase(sentence)
+let char_count = !string_length(loud)
+let starts = !string_starts_with(sentence, "the")
+{words: word_count, chars: char_count, starts_the: starts}

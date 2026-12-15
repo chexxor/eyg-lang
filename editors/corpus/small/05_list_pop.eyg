@@ -1,0 +1,6 @@
+// small 05: list head via list_pop tag match.
+let items = [1, 2, 3]
+match !list_pop(items) {
+  Ok(result) -> { result.head }
+  Error(_) -> { 0 }
+}

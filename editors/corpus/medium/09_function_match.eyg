@@ -1,0 +1,13 @@
+// medium 09: function-form match and higher-order use.
+let describe = match {
+  True(_) -> { "yes" }
+  False(_) -> { "no" }
+}
+let flags = [True({}), False({}), True({}), True({}), False({})]
+let labeled = !list_fold(flags, "", (flag, acc) -> {
+  !string_append(acc, describe(flag))
+})
+let first = describe(True({}))
+let second = describe(False({}))
+let combined = !string_append(first, !string_append("-", second))
+{labeled: labeled, combined: combined}

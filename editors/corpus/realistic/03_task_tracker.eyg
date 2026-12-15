@@ -1,0 +1,30 @@
+// realistic 03: task tracker — state transition over a list, then counts.
+let {list} = import "../../../eyg_packages/standard/index.eyg.json"
+
+let tasks = [
+  {id: 1, title: "write parser", status: "done"},
+  {id: 2, title: "write editor", status: "open"},
+  {id: 3, title: "review PR", status: "open"},
+  {id: 4, title: "cut release", status: "blocked"}
+]
+
+// Opening a task moves it to done; every other status is stable.
+let advance = (task) -> {
+  match !equal(task.status, "open") {
+    True(_) -> { {id: task.id, title: task.title, status: "done"} }
+    | (_) -> { task }
+  }
+}
+
+let advanced = list.map(tasks, advance)
+
+let is_done = (task) -> { !equal(task.status, "done") }
+let is_open = (task) -> { !equal(task.status, "open") }
+
+let done_count = list.fold(list.filter(is_done, advanced), 0, (task, acc) -> { !int_add(acc, 1) })
+let open_count = list.fold(list.filter(is_open, advanced), 0, (task, acc) -> { !int_add(acc, 1) })
+let titles = list.map(list.filter(is_open, advanced), (task) -> { task.title })
+
+let board = {done: done_count, open: open_count, open_titles: titles}
+
+board

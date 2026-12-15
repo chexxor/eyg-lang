@@ -1,0 +1,1 @@
+editors/: assets shared by the three structured-editor experiments - the benchmark corpus (programs, manifest, selection harness) and generators; see docs/plan/structured-editors/PLAN.md.

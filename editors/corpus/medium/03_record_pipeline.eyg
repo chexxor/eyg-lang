@@ -1,0 +1,12 @@
+// medium 03: record pipeline — build, overwrite, destructure, rebuild.
+let person = {name: "Alice", age: 30, city: "London", active: True({})}
+let updated = {age: 31, ..person}
+let {name, age} = updated
+let rebuilt = {
+  label: !string_append(name, "!"),
+  years: age,
+  home: updated.city,
+  enabled: updated.active
+}
+let {label} = rebuilt
+{label: label, years: rebuilt.years}

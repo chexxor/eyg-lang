@@ -1,0 +1,6 @@
+// small 12: tag result match (Ok/Error from int_divide).
+let safe_divide = (x, y) -> { !int_divide(x, y) }
+match safe_divide(10, 2) {
+  Ok(n) -> { n }
+  Error(_) -> { -1 }
+}

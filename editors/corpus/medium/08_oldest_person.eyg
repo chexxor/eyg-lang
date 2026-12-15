@@ -1,0 +1,21 @@
+// medium 08: find the oldest person in a list of records.
+let people = [
+  {name: "Alice", age: 30},
+  {name: "Bob", age: 25},
+  {name: "Carol", age: 41},
+  {name: "Dave", age: 19}
+]
+let older = (a, b) -> {
+  match !int_compare(a.age, b.age) {
+    Lt(_) -> { b }
+    | (_) -> { a }
+  }
+}
+let oldest = !list_fold(people, {name: "none", age: 0}, (p, acc) -> { older(p, acc) })
+let young = !list_fold(people, {name: "none", age: 999}, (p, acc) -> {
+  match !int_compare(p.age, acc.age) {
+    Lt(_) -> { p }
+    | (_) -> { acc }
+  }
+})
+{oldest: oldest, youngest: young}

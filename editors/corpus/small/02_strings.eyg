@@ -1,0 +1,5 @@
+// small 02: string building and measuring.
+let greeting = !string_append("hello", " world")
+let loud = !string_uppercase(greeting)
+let n = !string_length(loud)
+{n: n}

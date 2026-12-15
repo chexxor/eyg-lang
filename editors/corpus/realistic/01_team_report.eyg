@@ -1,0 +1,18 @@
+// realistic 01: team report — filter, map, fold over a list of records.
+let {list} = import "../../../eyg_packages/standard/index.eyg.json"
+
+let team = [
+  {name: "Alice", team: "core", hours: 40},
+  {name: "Bob", team: "core", hours: 35},
+  {name: "Carol", team: "ops", hours: 42},
+  {name: "Dave", team: "ops", hours: 38}
+]
+
+let is_core = (person) -> { !equal(person.team, "core") }
+
+let core = list.filter(is_core, team)
+let labels = list.map(core, (person) -> { !string_append(person.name, " (core)") })
+let total_hours = list.fold(team, 0, (person, acc) -> { !int_add(acc, person.hours) })
+let report = {headcount: list.length(core), total_hours: total_hours, labels: labels}
+
+report

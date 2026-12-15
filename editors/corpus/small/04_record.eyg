@@ -1,0 +1,4 @@
+// small 04: record literal and field access.
+let person = {name: "Alice", age: 30}
+let name = person.name
+{name}

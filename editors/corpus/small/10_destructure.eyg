@@ -1,0 +1,4 @@
+// small 10: record destructuring in let.
+let person = {name: "Bob", age: 25, admin: True({})}
+let {name, age} = person
+{name}

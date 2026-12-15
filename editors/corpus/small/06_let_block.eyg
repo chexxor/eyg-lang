@@ -1,0 +1,6 @@
+// small 06: block with let and trailing expression inside a lambda.
+let f = (x) -> {
+  let y = !int_add(x, 1)
+  !int_multiply(y, y)
+}
+f(4)

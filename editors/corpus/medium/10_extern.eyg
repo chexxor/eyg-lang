@@ -1,0 +1,11 @@
+// medium 10: extern declaration with type ascription, used in a pipeline.
+extern fetch_name : (Unit) -> String
+extern log_line : (String) -> Unit
+
+let greet = (name) -> { !string_append("hello, ", name) }
+let shout = (greeting) -> { !string_uppercase(greeting) }
+let name = fetch_name({})
+let greeting = greet(name)
+let shouted = shout(greeting)
+let length = !string_length(shouted)
+{greeting: shouted, length: length}

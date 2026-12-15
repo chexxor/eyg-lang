@@ -1,0 +1,4 @@
+// small 03: identity lambda and application.
+let identity = (x) -> { x }
+let applied = identity(42)
+applied

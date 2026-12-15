@@ -1,0 +1,97 @@
+// Corpus selection harness.
+//
+// Usage, from anywhere:
+//   eyg script editors/corpus/select.eyg <class> [feature]
+// (the manifest path resolves relative to this file's directory)
+//
+// <class> is small, medium, large or realistic ("" selects all classes).
+// [feature] must appear exactly in the program's feature list ("" selects
+// every feature). Prints one <class>/<id> path per matching program, then
+// returns the match count as the exit code.
+
+let fields = (line) -> {
+  let parts = !string_split(line, "\t")
+  match !list_pop(parts.tail) {
+    Ok(rest1) -> {
+      match !list_pop(rest1.tail) {
+        Ok(rest2) -> {
+          match !list_pop(rest2.tail) {
+            Ok(rest3) -> { {id: parts.head, class: rest1.head, features: rest3.head} }
+            Error(_) -> { {id: parts.head, class: rest1.head, features: ""} }
+          }
+        }
+        Error(_) -> { {id: parts.head, class: rest1.head, features: ""} }
+      }
+    }
+    Error(_) -> { {id: parts.head, class: "", features: ""} }
+  }
+}
+
+let has_feature = (features_csv, feature) -> {
+  let pieces = !string_split(features_csv, ",")
+  let all = [pieces.head, ..pieces.tail]
+  !list_fold(all, False({}), (piece, acc) -> {
+    match acc {
+      True(_) -> { True({}) }
+      | (_) -> { !equal(piece, feature) }
+    }
+  })
+}
+
+let select = (args) -> {
+  let arg1 = match !list_pop(args) {
+    Ok(rest) -> { {class: rest.head, rest: rest.tail} }
+    Error(_) -> { {class: "", rest: []} }
+  }
+  let wanted_feature = match !list_pop(arg1.rest) {
+    Ok(rest) -> { rest.head }
+    Error(_) -> { "" }
+  }
+  let wanted_class = arg1.class
+
+  let text = match perform ReadFile({path: "manifest.tsv", offset: 0, limit: 1000000}) {
+    Ok(bytes) -> {
+      match !string_from_binary(bytes) {
+        Ok(t) -> { t }
+        Error(_) -> { "" }
+      }
+    }
+    Error(_) -> { "" }
+  }
+
+  let parts = !string_split(text, "\n")
+  let lines = [parts.head, ..parts.tail]
+
+  !list_fold(lines, 0, (line, acc) -> {
+    let f = fields(line)
+
+    let class_ok = match !int_compare(!string_length(wanted_class), 0) {
+      Eq(_) -> { True({}) }
+      | (_) -> { !equal(f.class, wanted_class) }
+    }
+    let feature_ok = match !int_compare(!string_length(wanted_feature), 0) {
+      Eq(_) -> { True({}) }
+      | (_) -> { has_feature(f.features, wanted_feature) }
+    }
+
+    match !int_compare(!string_length(f.id), 0) {
+      Gt(_) -> {
+        match class_ok {
+          True(_) -> {
+            match feature_ok {
+              True(_) -> {
+                let _ = perform StandardOut(!string_append(!string_append(!string_append(f.class, "/"), f.id), "\n"))
+                !int_add(acc, 1)
+              }
+              False(_) -> { acc }
+            }
+          }
+          False(_) -> { acc }
+        }
+      }
+      | (_) -> { acc }
+    }
+  })
+}
+
+{script: select}

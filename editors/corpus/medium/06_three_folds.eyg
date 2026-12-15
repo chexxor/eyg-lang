@@ -1,0 +1,12 @@
+// medium 06: three folds over one list — sum, product, max.
+let numbers = [4, -2, 9, 0, 7, -5, 3]
+let sum = !list_fold(numbers, 0, (x, acc) -> { !int_add(acc, x) })
+let product = !list_fold(numbers, 1, (x, acc) -> { !int_multiply(acc, x) })
+let max = !list_fold(numbers, 0, (x, acc) -> {
+  match !int_compare(x, acc) {
+    Gt(_) -> { x }
+    | (_) -> { acc }
+  }
+})
+let absolute_sum = !int_absolute(sum)
+{sum: sum, product: product, max: max, absolute_sum: absolute_sum}

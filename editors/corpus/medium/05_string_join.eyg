@@ -1,0 +1,12 @@
+// medium 05: join a list of strings with a separator, then measure.
+let words = ["alpha", "beta", "gamma", "delta", "epsilon"]
+let join = (words, sep) -> {
+  !list_fold(words, "", (w, acc) -> {
+    !string_append(!string_append(acc, sep), w)
+  })
+}
+let joined = join(words, ", ")
+let upper = !string_uppercase(joined)
+let len = !string_length(joined)
+let has_gamma = !string_ends_with(joined, "epsilon")
+{text: joined, upper: upper, length: len, ends_epsilon: has_gamma}

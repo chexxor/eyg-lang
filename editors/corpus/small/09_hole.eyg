@@ -1,0 +1,5 @@
+// small 09: vacant hole through a lambda.
+let unfinished = (x) -> { todo }
+let value = 1
+let result = unfinished(value)
+result

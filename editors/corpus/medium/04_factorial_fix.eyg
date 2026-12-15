@@ -1,0 +1,11 @@
+// medium 04: recursive factorial with !fix, folded over a list.
+let factorial = !fix((self, n) -> {
+  match !int_compare(n, 0) {
+    Eq(_) -> { 1 }
+    | (_) -> { !int_multiply(n, self(!int_subtract(n, 1))) }
+  }
+})
+let numbers = [1, 2, 3, 4, 5, 6]
+let fact_sum = !list_fold(numbers, 0, (n, acc) -> { !int_add(acc, factorial(n)) })
+let biggest = factorial(6)
+{sum: fact_sum, biggest: biggest}
