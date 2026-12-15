@@ -43,7 +43,7 @@ ascend out of structures, and move between pattern pieces.
 | `next` / `previous` | screen-order step | total; fixed point at the ends (I6) |
 | `move_up` / `move_down` | previous / next statement or branch | `Result`; recurses through `step` (I3) |
 | `move_right` / `move_left` | into / out of a structure; within patterns | see finding F1 — two branches panic today |
-| `increase` / `decrease` | one zoom level down / up | partial |
+| `increase` / `decrease` | up toward the parent / down into the first child (counter-intuitive names; `increase` = `step` removes one zoom frame) | partial |
 | `next_vacant` | jump to the next hole | `Error(Nil)` when there is none |
 
 ## 4. Invariants and their tests
