@@ -40,3 +40,11 @@ records the move (`notes/porting-modula-world-model.md`) stays local to `error-r
 - 2026-12-14 — the tracked worktree changes underneath a session: ~70-file staged reverts of externs to pre-Change-A plus cloud edits. Not commit-less: the state is exactly 8eb3db22's tree (stale refs/remotes/chexxor/chexxor tip, pushed 2026-12-11; stash@{0}/{1} carry the same tree 5cf815b0...). Concurrent sessions move the shared main checkout (reflog 2026-12-14 15:07/15:45/15:58; at 16:03 a concurrent process rewrote five guides/ files there mid-session). Prevent: work in the dedicated worktree /home/chexxor/Git/eyg-change-c; rescue with `git stash push -m "rescue: ..."`, never pop. verify: `git rev-parse '8eb3db22^{tree}' | grep -q 5cf815b055d28ad2c106a5b29d3c606ac4dff31e && git stash list | grep -q 'rescue: mystery worktree state'`
 
 - 2026-12-14 — `git checkout chexxor` failed "ambiguous object name": stray nested ref refs/heads/refs/heads/chexxor (doubled prefix; a caller passed a full ref name to `git branch`) pointed at 8eb3db22. RESOLVED 2026-12-14: 8eb3db22 confirmed reachable via refs/remotes/chexxor/chexxor, stray ref deleted, checkout resolves to refs/heads/chexxor again (residual name-collision warning harmless). verify: `! git show-ref --verify refs/heads/refs/heads/chexxor`
+
+- 2026-12-15 — the host's prebuilt `eyg` (v0.1.0, ~/.local/bin/eyg) predates the current diagnostics:
+  it prints "type mismatch given: X expected: Y" and cannot parse `extern`. Current behaviour lives in
+  `packages/gleam_cli/dist/eyg` (dev build) and `cd packages/gleam_cli && gleam test --target javascript --runtime bun` (230 tests). verify: `eyg check -c '!int_add(1, "2")' 2>&1 | grep -q 'type mismatch given' && packages/gleam_cli/dist/eyg check -c '!int_add(1, "2")' 2>&1 | grep -q 'Integer required, String supplied'`
+
+- 2026-12-15 — a record missing a field reads as a missing effect: under `check`,
+  `perform ReadFile({ path: "/x" })` fails "unhandled effect 'offset'" ('limit' when offset is given) -
+  a suspected diagnostic bug, not a language rule; the full shape `{ path: "/x", offset: 0, limit: 10 }` works. verify: `packages/gleam_cli/dist/eyg check -c 'perform ReadFile({ path: "/x" })' 2>&1 | grep -q "unhandled effect 'offset'"`
