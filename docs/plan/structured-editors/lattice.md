@@ -700,6 +700,24 @@ the M0 evidence.
   runs over the whole 32-program corpus; (3) the app wires the notation
   switch in L2.2, once the text notation exists - L2.1 ships registry +
   lookup + default only.
+- 2026-12-15, delegate (task `lattice-m2`, L2.2 design refinement, recorded
+  before the L2.2 code): **the registry shape is refined - `cell_tree` takes
+  a registry-aware child renderer as its first argument**:
+  `cell_tree: fn(fn(List(Int), ir.Node(Nil)) -> Cell, List(Int), ir.Node(Nil)) -> Cell`.
+  Reason (the L1.1 precedent: a recorded decision may be refined with its
+  rationale): the M2 review's shape `(List(Int), ir.Node(Nil)) -> Cell` can
+  only dispatch at the ROOT node - the sugar layer is total and self-
+  recursive, so a record nested inside a let block would always render
+  inline in the table view, and "records/lists as rows" would never fire
+  away from the document root. Notations are VIEWS (per-node dispatch), so
+  the renderer must consult the registry at every node. `notation.render`
+  supplies the child renderer (it closes over the registry); the sugar
+  layer gains `editor_with(render, node, path)` threading that renderer
+  through its six editors (`editor` stays, defined via `editor_with` with
+  the self-recursive renderer - the existing tests pin the equivalence).
+  The canonical-inverse rule (above) binds the row order of the table and
+  text notations: `Record.fields` order, first field outermost in the IR
+  chain; spread bases stay a recorded fallback boundary.
 - 2026-12-15, delegate (task `lattice-m2`, L2.1): **FINDING F6 -
   `to_annotated` exceeds the JavaScript stack on deep chains. Pre-existing on
   HEAD; flagged for the operator with F5, not fixed here (the F1/F5 precedent:
