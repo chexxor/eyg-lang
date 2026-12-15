@@ -14,13 +14,13 @@
 ////    it occupies, and `render` slices the original text by those spans -
 ////    never `token.to_string`.
 ////
-//// Every token gets exactly one home. IR spans can overlap - synthesized
-//// nodes reuse existing spans (`Variable("$")` takes the field's span in a
-//// destructuring let; a desugared record's `Extend` covers the braces) - so
-//// a token is claimed by the first branch whose region contains it, in
-//// source order, deepest first. `render` then sorts the leaves by byte span
-//// and concatenates their slices: `render(parse(text)) == text` is the M0
-//// kill-gate property.
+//// Every token gets exactly one home. The stream is partitioned top-down:
+//// each branch hands the tokens inside each child's span to that child, in
+//// source order, and keeps the rest. A token inside two sibling spans (IR
+//// spans can overlap - synthesized nodes reuse spans) goes to the first
+//// sibling, so no token is ever claimed twice. `render` then sorts the leaves
+//// by byte span and concatenates their slices: `render(parse(text)) == text`
+//// is the M0 kill-gate property.
 
 import eyg/ir/tree as ir
 import eyg/parser/lexer
@@ -29,6 +29,7 @@ import eyg/parser/token as t
 import gleam/bit_array
 import gleam/int
 import gleam/list
+import gleam/option.{type Option, None, Some}
 import gleam/order.{type Order, Eq}
 import gleam/result
 
@@ -64,17 +65,11 @@ pub fn parse(text: String) -> Result(Cst, parser.Reason) {
     [] -> Ok(Nil)
     [#(token, at), ..] -> Error(parser.TrailingTokens(token, at))
   })
-  let #(tree, _, claimed) = build(stream, parsed, [])
-  // Bytes no branch claimed: trivia outside the program's region (leading
-  // or trailing). They are still leaves, still tiled, still rendered.
-  let residuals =
-    stream
-    |> list.filter(fn(item) {
-      let #(_, at) = item
-      !claimed_span(claimed, at)
-    })
-    |> list.map(leaf)
-  Ok(Cst(text:, nodes: order(list.append(residuals, [tree]))))
+  // The whole stream is the root's input. Whatever no branch claims - the
+  // root's own surface tokens and any leading/trailing trivia outside the
+  // program's region - becomes a leaf of the root, so nothing is dropped.
+  let tree = build(stream, parsed)
+  Ok(Cst(text:, nodes: [tree]))
 }
 
 /// Render a CST back to its source text, byte for byte: collect every leaf
@@ -104,6 +99,17 @@ pub fn render(cst: Cst) -> String {
   }
 }
 
+/// The IR this CST was parsed from: the root branch's node, which carries the
+/// whole expression tree (children are nested in it). The `cst -> ir`
+/// direction; the `ir -> cst` direction is the surgical-edit path (it must
+/// preserve the original trivia, which bare IR cannot), so it lands with M1.
+pub fn to_ir(cst: Cst) -> Option(ir.Node(Span)) {
+  case cst.nodes {
+    [Branch(node:, children: _)] -> Some(node)
+    _ -> None
+  }
+}
+
 fn span_order(a: Span, b: Span) -> Order {
   case int.compare(a.0, b.0) {
     Eq -> int.compare(a.1, b.1)
@@ -120,68 +126,31 @@ fn collect_leaves(nodes: List(Node), acc: List(Span)) -> List(Span) {
   }
 }
 
-/// Build the branch for one IR node. `claimed` is the set of token spans
-/// already claimed elsewhere in the tree; children are built in source order
-/// and thread it, so the first branch whose region contains a token claims
-/// it and no other branch ever sees it again. Returns the node, its region,
-/// and the claimed set after its subtree.
-fn build(
-  stream: List(#(t.Token, Span)),
-  node: ir.Node(Span),
-  claimed: List(Span),
-) -> #(Node, Span, List(Span)) {
-  let #(_, ir_span) = node
+/// Build the branch for one IR node from the stream tokens that belong to its
+/// region. Each child takes the tokens inside its span (first sibling wins, so
+/// overlapping spans never double-claim); the tokens no child takes are this
+/// branch's own leaves. At the root those leftovers include any trivia outside
+/// the program's region, which is why nothing is ever dropped.
+fn build(stream: List(#(t.Token, Span)), node: ir.Node(Span)) -> Node {
   let children = ir.children(node)
-  let #(built, claimed) =
-    list.fold(children, #([], claimed), fn(acc, child) {
-      let #(nodes, claimed_so_far) = acc
-      let #(child_node, child_span, claimed_after) =
-        build(stream, child, claimed_so_far)
-      #([#(child_node, child_span), ..nodes], claimed_after)
+  let #(branches, remaining) =
+    list.fold(children, #([], stream), fn(acc, child) {
+      let #(nodes, rest) = acc
+      let #(_, child_span) = child
+      let substream =
+        list.filter(rest, fn(item) {
+          let #(_, at) = item
+          contains(at, child_span)
+        })
+      let rest =
+        list.filter(rest, fn(item) {
+          let #(_, at) = item
+          !contains(at, child_span)
+        })
+      #([build(substream, child), ..nodes], rest)
     })
-  // The region this node actually covers: the union of its IR span with its
-  // children's regions. The parser synthesizes an empty span for a trailing
-  // `let`/`extern` whose body ran out (`do_block`, UnexpectEnd), losing the
-  // region; the union recovers it from the subtree. Empty spans carry no
-  // position, so they are excluded - a synthesized `(0, 0)` must not drag
-  // the region down to byte 0.
-  let span = repair(ir_span, list.map(built, fn(pair) { pair.1 }))
-  // This node's own leaves: stream tokens inside its region that no branch
-  // in its subtree claimed (the `let`/`=`/`,`/`{` residuals of the surface
-  // form, and the trivia in the gaps).
-  let mine_items =
-    stream
-    |> list.filter(fn(item) {
-      let #(_, at) = item
-      contains(at, span) && !claimed_span(claimed, at)
-    })
-  let mine = list.map(mine_items, leaf)
-  let branches = list.map(built, fn(pair) { pair.0 })
-  let mine_spans =
-    list.map(mine_items, fn(item) {
-      let #(_, at) = item
-      at
-    })
-  #(
-    Branch(node:, children: order(list.append(mine, branches))),
-    span,
-    list.append(mine_spans, claimed),
-  )
-}
-
-fn repair(ir_span: Span, child_spans: List(Span)) -> Span {
-  list.fold(
-    list.filter(child_spans, fn(span) { span.0 != span.1 }),
-    ir_span,
-    fn(acc, child) {
-      let #(start, end) = child
-      #(int.min(acc.0, start), int.max(acc.1, end))
-    },
-  )
-}
-
-fn claimed_span(claimed: List(Span), span: Span) -> Bool {
-  list.any(claimed, fn(at) { at == span })
+  let mine = list.map(remaining, leaf)
+  Branch(node:, children: order(list.append(mine, branches)))
 }
 
 fn leaf(item: #(t.Token, Span)) -> Node {
