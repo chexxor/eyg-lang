@@ -5,6 +5,20 @@
     <title>lever — output-directed editor</title>
     <style>
       body { font-family: monospace; margin: 1rem; }
+      .panes { display: flex; gap: 1rem; align-items: flex-start; }
+      .panes > section { flex: 1; border: 1px solid #ccc; padding: 0.5rem; }
+      .canvas { min-height: 4rem; }
+      .programs { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem; }
+      .programs button { font-family: monospace; }
+      .programs button.current { font-weight: bold; outline: 2px solid #333; }
+      .num { font-weight: bold; }
+      .str { color: #a31515; }
+      .tag { background: #eee; border-radius: 3px; padding: 0 0.25rem; margin-right: 0.25rem; }
+      .inert { color: #888; }
+      .row { border-bottom: 1px dotted #ddd; }
+      .form dt { font-weight: bold; }
+      .form dd { margin: 0 0 0.25rem 0; }
+      .source { white-space: pre-wrap; }
     </style>
   </head>
   <body>
