@@ -57,14 +57,18 @@ hold at 100%, weave stops and reports (the named kill gate in the goal).
 
 ## Layout decision (L1, refined at M0 start)
 
-- **weave core**: a new Gleam package (working name `packages/weave`,
-  javascript + erlang targets as needed) building the CST from the existing
-  lexer, with `cst <-> ir` mappings against `gleam_ir`. Preferred over editing
-  `gleam_parser`'s output, because `gleam_parser`'s IR is consumed by many
-  packages and changing it ripples (the gleam-gate cost). The exact package
-  boundary (extend `gleam_parser` with a trivia-preserving entry point vs a
-  sibling package over its lexer) is an M0-start decision, recorded here when
-  made.
+- **weave core — M0 layout decision (made 2026-12-15, M0 start)**: extend
+  `gleam_parser`, do NOT create a new package yet. M0 adds two things inside
+  `gleam_parser`: (a) a trivia-preserving entry point (lex without the
+  `drop_whitespace`/`drop_comments` drops), and (b) a `cst` module (node model
+  + `cst -> text` render + `cst <-> ir` mappings). Adding modules does not
+  touch the existing IR path, so consumers do not ripple, and the
+  gleam-gate still runs on `gleam_parser`. Rationale: a new package means a
+  new `gleam.toml`, which is a named escalation (user constraint), and M0's
+  round-trip kill gate needs no separate package. **Trigger to revisit:** at
+  M1, when the LSP server + selection algebra need a home, split
+  `packages/weave` out then and flag the new `gleam.toml` to the operator
+  first.
 - **LSP server**: served from the weave core package (one server, many hosts —
   source: "Don't write three editors ... The LSP is the product"). Custom
   requests per source §weave: `eyg/selectParent`, `eyg/selectChild`,
