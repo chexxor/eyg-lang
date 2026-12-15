@@ -1,0 +1,10 @@
+{application, ogre, [
+    {vsn, "1.3.0"},
+    {applications, [gleam_http,
+                    gleam_stdlib]},
+    {description, "Types for working with origins and relative paths."},
+    {modules, [ogre@@main,
+               ogre@operation,
+               ogre@origin]},
+    {registered, []}
+]}.

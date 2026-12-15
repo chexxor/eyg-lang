@@ -1,0 +1,3 @@
+-record(always, {
+    kind :: integer()
+}).

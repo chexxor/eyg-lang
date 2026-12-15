@@ -1,0 +1,9 @@
+{application, ieee_float, [
+    {vsn, "1.6.0"},
+    {applications, [gleam_stdlib]},
+    {description, "Gleam library that provides an IEEE 754 compliant float type."},
+    {modules, [ieee_float,
+               ieee_float@@main,
+               ieee_float_ffi]},
+    {registered, []}
+]}.

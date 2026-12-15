@@ -1,0 +1,3 @@
+-record(possible, {
+    kind :: integer()
+}).

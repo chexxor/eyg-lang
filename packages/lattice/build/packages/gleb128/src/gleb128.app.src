@@ -1,0 +1,8 @@
+{application, gleb128, [
+    {vsn, "4.0.0"},
+    {applications, [gleam_stdlib]},
+    {description, "GLEB128 is a small Gleam library that provides functions for encoding and decoding LEB128 (Little Endian Base 128) integers."},
+    {modules, [gleb128,
+               gleb128@@main]},
+    {registered, []}
+]}.

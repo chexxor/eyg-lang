@@ -1,0 +1,16 @@
+name = "lattice"
+version = "0.0.0"
+target = "javascript"
+
+description = "The projectional workbench: EYG IR rendered as cell trees with per-node notations (docs/plan/structured-editors/lattice.md)."
+licences = ["Apache-2.0"]
+
+[dependencies]
+gleam_stdlib = ">= 0.44.0 and < 2.0.0"
+eyg_ir = { path = "../gleam_ir" }
+gleam_json = ">= 3.1.0 and < 4.0.0"
+lustre = ">= 5.6.0 and < 6.0.0"
+morph = { path = "../morph" }
+
+[dev-dependencies]
+gleeunit = ">= 1.0.0 and < 2.0.0"

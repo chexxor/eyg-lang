@@ -1,0 +1,3 @@
+-record(binary, {
+    value :: bitstring()
+}).

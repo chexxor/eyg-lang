@@ -1,0 +1,3 @@
+-record(tag, {
+    label :: binary()
+}).

@@ -1,0 +1,3 @@
+-record(dispatch, {
+    message :: any()
+}).

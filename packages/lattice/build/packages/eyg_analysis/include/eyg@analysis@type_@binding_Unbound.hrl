@@ -1,0 +1,3 @@
+-record(unbound, {
+    level :: integer()
+}).

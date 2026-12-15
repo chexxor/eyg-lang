@@ -1,0 +1,21 @@
+{application, eyg_interpreter, [
+    {vsn, "9.2.0"},
+    {applications, [eyg_ir,
+                    glam,
+                    gleam_javascript,
+                    gleam_json,
+                    gleam_stdlib,
+                    multiformats]},
+    {description, "EYG interpreter for the JavaScript runtime for server and browser."},
+    {modules, [eyg@interpreter@block,
+               eyg@interpreter@break,
+               eyg@interpreter@builtin,
+               eyg@interpreter@capture,
+               eyg@interpreter@cast,
+               eyg@interpreter@evaluation,
+               eyg@interpreter@expression,
+               eyg@interpreter@simple_debug,
+               eyg@interpreter@state,
+               eyg@interpreter@value]},
+    {registered, []}
+]}.
