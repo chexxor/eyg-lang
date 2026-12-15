@@ -451,3 +451,67 @@ starts (PLAN.md §5).
   the W1.4 boundary again; the adapter's offsets module is where the
   encodings meet, so a non-ASCII corpus pays the conversion there, not in the
   server.
+- 2026-12-15, delegate (weave-m1 M1 close-out): **M1 complete.** Source
+  §weave principles and pitfalls re-read at close, each checked against what
+  M1 delivered:
+
+  **Pitfalls (source §weave).** (1) *Don't write three editors* - honoured:
+  one server (`gleam_cli`'s `lsp.gleam`), one adapter; the SelectionController
+  consumes the server's requests, it does not reimplement selection (the
+  adapter's pure logic is ~4 modules, the commands are 4 thin wires). (2)
+  *Don't require structural mode* - honoured: selection is opt-in
+  (commands/keybindings), the document stays a plain text buffer, nothing is
+  modal. (3) *Don't publish to one marketplace only* - N/A at this depth:
+  nothing is published (local commits only; publishing is the operator's
+  act); the extension is vsce-ready but unlisted. (4) *Don't invent a second
+  grammar* - honoured: the CST lives in `gleam_parser` (the M0 layout
+  decision), the parser was extended, never forked. (5) *Don't leak
+  host-specific keybindings into the core* - honoured: the core speaks
+  `eyg/selectNode`-style semantic requests; ctrl+alt+* lives only in the
+  adapter's package.json. (6) *Don't skip the target-positions idea* -
+  deferred: mouse polygons for whitespace insertion are not built at
+  prototype depth; selection is keyboard/command-driven (the source's own
+  M2+ surface). Recorded, not forgotten.
+
+  **Principles (source §weave).** (1) *Text is the document; structure is a
+  lens* - honoured: M1 rewrites no text; `.eyg` files, git, review and grep
+  are untouched. (2) *Every structural command available as a text edit,
+  undoable in one step* - vacuously true for M1 (selection edits nothing);
+  it binds W2.2, where every transformation must render back to text
+  losslessly (the M0 property applies per transformation). (3) *Diagnostics
+  and types always-on, never modal* - honoured: diagnostics publish on every
+  open/change; inlay hints ride the standard channel, host-toggled. (4)
+  *Identical semantics across hosts* - one server, one host at this depth;
+  Emacs/Neovim adapters are M4 in the source and out of scope here (the LSP
+  shape carries no host assumptions: byte offsets + paths, no tree API). (5)
+  *Never reformat code a user didn't touch* - honoured: no M1 component
+  writes to the document. (6) *Structural operations compose with native
+  editing* - honoured at selection depth: the returned span is applied as a
+  native editor selection; the structural clipboard (source's
+  `eyg/structuralCopy|Cut|Paste`) is deferred with M3/M4.
+
+  **Deuce's modality discipline, recorded as a deviation.** The source notes
+  Deuce's shift-to-reveal widgets; M1 ships no widgets and no Shift-held
+  mode - commands and keybindings instead. No widget means no modality to
+  police; if widgets arrive (M2+), shift-to-reveal is the idiom to copy.
+
+  **The M1 learn-or-kill signal (source milestone table): "is IR<->CST
+  mapping fast enough for per-keystroke use?" - LEARN, not kill.** W1.3's
+  measured verdict: BEAM under the 100 ms/iter budget on every large corpus
+  program (max 72.1 ms), JS on two of five (worst 134.6 ms) - per-keystroke
+  viable with debounce >= 150 ms on the large tier, typical (< 3 KB) programs
+  inside budget everywhere. The regression ceiling (250_000 us) is asserted
+  in the perf test, so a build regression fails a test. Unmeasured and
+  recorded as such: the full LSP tick adds inference on top (inlay hints and
+  diagnostics each run `infer.check`); the W1.5 demo exercises one tick
+  per request, not a keystroke stream.
+
+  **M1 gate evidence, aggregated.** Parser suite 215 passed; CLI suite 255
+  passed; `bin/agent/gate.sh gleam_parser` PASS (beam + javascript) and
+  `gate.sh gleam_cli` PASS; corpus round-trip 30/30 and corpus selection
+  properties 30/30 (both targets where run); headless adapter 14/14; stdio
+  demos: W1.1/W1.2 7/7, W1.5 structured 13/13; `bin/agent/audit.sh` exit 0
+  (this session). Findings carried into M2: the span-degradation finding
+  (W1.4) sets W2.1's measurement target - the anchored round trip is the
+  editor contract, per-node own-start reachability stays quantified, not
+  required.
