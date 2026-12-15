@@ -551,3 +551,139 @@ starts (PLAN.md §5).
   invariant "the snapshot is the whole corpus" still holds; the M0 kill-gate
   record (30/30) above stays historical. M2 (W2.1 selection refinement) now
   measures over 32 programs.
+- 2026-12-15, delegate (weave-m2 W2.1): **command-level selection property
+  done, gate PASSED.** The source's M2 signal - "does expand-shrink satisfy
+  'up then down = identity' as a property test?" - is answered **YES at both
+  layers** (design refinement recorded above at W2.1 start). `lsp_test.gleam`'s
+  `up_then_down_identity_through_requests_test`: three hermetic mirror
+  programs (the clean shape, the `13_shared_list` shared-anchor shape, a
+  record+select shape) x every anchor (77 total): `selectNode` lands and is
+  cross-checked against `selection.select_at`; iterated `selectParent` reaches
+  the root in exactly depth steps, no dead end, the root is its own parent;
+  iterated `selectChild` back at the anchor returns the same landing. Every
+  step cross-checked against the pure algebra; a vacuity guard (>= 3 anchors
+  per mirror) keeps it honest. The corpus-wide proof stays the W1.4 suite,
+  re-run 32/32 after the corpus extension (entry above). Gate: `gate.sh
+  gleam_cli` PASS (javascript, 256 tests at that commit).
+- 2026-12-15, delegate (weave-m2 W2.2): **transformation surface done, gate
+  PASSED.** `eyg/parser/transform.gleam`: `wrap` (lambda/list/record) and
+  `abstract` (extract let) - the commands.md subset; `split` stays the
+  recorded gap, not served. Transformations are text surgery driven by CST
+  spans (the node's span is replaced; abstract replaces first, then inserts
+  the `let` at the line start, so the insert offset is unaffected); every
+  result must pass the M0 contract - parse, render losslessly, convert to IR -
+  before it leaves the module, else it is refused with the reason (principle
+  5). Reserved names (`handle`/`perform`/`extern`, navigation-spec F4) are
+  refused explicitly. LSP requests `eyg/wrap` + `eyg/abstract` (response
+  `{"text": ...}`, the whole transformed document; -32602 refusal names why,
+  -32603 unparseable). Tests: gleam_parser 11 + the corpus property over all
+  32 programs - **wrap-lambda succeeded 214 times, abstract 479; every result
+  either refused or holds the M0 contract** (tier caps recorded: small full
+  coverage, medium/realistic 8 paths, large 2 - each transformation re-parses,
+  and a large parse is 50-70 ms, W1.3); gleam_cli 3 wire tests cross-checking
+  each request against the pure module. Gates: `gate.sh gleam_parser` PASS
+  (beam + javascript, 226 each); `gate.sh gleam_cli` PASS (javascript, 259);
+  EYG suite 158/0 in both runs.
+- 2026-12-15, delegate (weave-m2 W2.3 + M2 close-out): **M2 complete.**
+  **Adapter gap found and closed:** `extension.js` had no document sync - it
+  never sent didOpen/didChange/didClose, so the server held no document and
+  every request would answer "document is not open" in real use (the M1 demos
+  sent didOpen by hand, which hid the gap). The extension now syncs all three
+  notifications (full sync - the server advertises `textDocumentSync: 1`),
+  announces documents already open at activation, and `vscode_editor()` gains
+  `replaceDocumentText` (replace the full range via `editor.edit`).
+  `SelectionController` gains `wrap(kind, label)` + `abstract(name)`: the
+  remembered path goes to the request, the returned text becomes the document,
+  and the stale path is cleared - the next grow says "select first" rather
+  than growing a path into text that is no longer there. Four commands
+  (`eyg.wrapLambda/wrapList/wrapRecord/abstract`, label via `showInputBox`,
+  cancelled = no request) contributed in package.json.
+
+  **Gate evidence.** Headless adapter: `node --test "test/*.test.js"` 18/18
+  (was 14: +4 - wrap/abstract carry path+label/name, replace the document,
+  clear the path; without a selection both say so; a refusal is reported, not
+  applied, and leaves the selection usable). End-to-end: `demo/
+  lsp_transform_demo.cjs` - the adapter's own modules against the real server
+  over stdio on `editors/corpus/small/14_numeric_record.eyg`, **15/15 PASS**:
+  select the `3` (position computed from the text, never hardcoded) -> wrap
+  lambda `n` -> `{x: (n) -> { 3 }, y: 4}` exactly -> didChange republishes
+  empty diagnostics (it parses) -> re-select inside the lambda body ->
+  abstract `z` -> `let z = 3` / `let point = {x: (n) -> { z }, y: 4}` exactly
+  -> empty diagnostics again -> the reserved-name refusal (`handle`) says why
+  and changes nothing -> server exits 0 (`weave W2.3 transform demo: PASS`).
+  The W1.5 structured demo re-run after the selection.js change: 13/13 PASS,
+  no regression. Gates at close: `gate.sh gleam_parser` PASS (beam +
+  javascript) and `gate.sh gleam_cli` PASS (EYG suite 158/0 in both runs);
+  `eyg_packages/` untouched, so `entry.eyg` is not the changed-surface gate
+  (it ran green inside both gate runs).
+
+  **Probe finding worth keeping:** during the W2.3 design probe, a select at
+  the wrong character (the comma instead of the `3`) produced a wrap whose
+  result did not parse - and the server refused it with the parser's own
+  words rather than returning malformed text. That is principle 5 working on
+  an unintended input: the refusal channel is exercised by accidents, not
+  just tests.
+
+  **The M2 learn-or-kill signal (source milestone table): "does expand-shrink
+  satisfy 'up then down = identity' as a property test?" - YES, recorded.**
+  Algebra layer: anchored round trip + no dead ends over all 32 programs
+  (W1.4 suite, 50154 nodes). Command layer: the full cycle through the four
+  `eyg/` requests over the hermetic mirrors, 77 anchors, every step
+  cross-checked against the algebra (W2.1). The W1.4 span-degradation finding
+  stands: identity holds anchored, not per-node own-start.
+
+  **Source §weave principles and pitfalls re-read at M2 close, each checked
+  against what M2 delivered.**
+
+  Pitfalls: (1) *Don't write three editors* - honoured again: W2.3 added no
+  new core; the adapter grew wires (four commands, three sync listeners) and
+  the controller grew two methods over the same requests. (2) *Don't require
+  structural mode* - honoured: transformations run only from an explicit
+  selection; the document is always a plain buffer, text editing never
+  blocked. (3) *Don't publish to one marketplace only* - N/A, nothing
+  published (operator's act; local commits only). (4) *Don't invent a second
+  grammar* - honoured: the transformation surgery lives in `gleam_parser`
+  (`transform.gleam`) over the M0 CST; no new parse path. (5) *Don't leak
+  host-specific keybindings into the core* - honoured: the new surface is
+  semantic requests (`eyg/wrap`, `eyg/abstract`) + command ids; no keybindings
+  were even added for them (a label prompt is the gesture). (6) *Don't skip
+  the target-positions idea* - still deferred with M1 (mouse polygons are
+  M2+ source surface; not built, recorded).
+
+  Principles: (1) *Text is the document; structure is a lens* - honoured:
+  every transformation output is text; the file format never changes. (2)
+  *Every structural command available as a text edit and undoable in one
+  step* - M2 binds this and honours it: each transformation returns the whole
+  document text, applied as ONE editor edit (one undo step); losslessness is
+  enforced per result by the M0 contract, so an undo never has to repair
+  reformatted bytes. (3) *Diagnostics and types always-on, never modal* -
+  honoured: every didChange (including the transformation's own) republishes
+  diagnostics; the demo proves the transformed documents stay clean. (4)
+  *Identical semantics across hosts* - one server, one host at this depth; the
+  transformation requests carry no host assumptions (paths + whole text).
+  (5) *Never reformat code a user didn't touch* - honoured at the byte level:
+  the surgery replaces the selected span and inserts the `let`; every other
+  byte is the document's own, and the lossless-render check proves it per
+  result. (6) *Structural operations compose with native editing* - honoured:
+  the transformation answer flows through the native document model, and the
+  didChange listener keeps the server in sync with whatever native editing
+  follows; the structural clipboard remains deferred with M3/M4.
+
+  **M2 gate evidence, aggregated.** Parser suite 226 passed (both targets);
+  CLI suite 259 passed; headless adapter 18/18; stdio demos: W1.1/W1.2 7/7,
+  W1.5 structured 13/13 (re-run post-change), W2.3 transform 15/15; corpus
+  round-trip 32/32 and selection properties 32/32 (re-run after the corpus
+  extension); `gate.sh gleam_parser` + `gate.sh gleam_cli` PASS at close;
+  `bin/agent/audit.sh` exit 0 (this session).
+
+  **Findings carried out of M2.** (1) `split` stays the commands.md gap - an
+  editor needing it composes extend+delete or morph gains a real
+  implementation; (2) document sync is a prerequisite the server cannot
+  self-supply - any future host adapter must wire didOpen/didChange/didClose
+  (the M1 demo masked this; recorded so the Emacs/Neovim adapters do not
+  rediscover it); (3) the transformation refusal channel is the honest
+  degradation at prototype depth - M3's secondary-edit dependency analysis
+  (alpha-rename, relocation) is what turns refusals into edits; (4) the tier
+  caps in the corpus transform property (medium+realistic 8 paths, large 2)
+  are a re-parse cost bound, not a coverage doubt - every result that IS
+  produced holds the M0 contract.
