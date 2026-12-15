@@ -538,7 +538,10 @@ pub fn move_right(zip) {
     #(p.Assign(detail, value, pre, post, then), zoom) -> {
       let same = p.Assign(_, value, pre, post, then)
       case detail {
-        p.AssignStatement(_) -> panic as "too high to move right"
+        p.AssignStatement(_) -> {
+          echo #("too high to move right", zip)
+          zip
+        }
         p.AssignPattern(pattern) -> #(p.Exp(value), [
           p.BlockValue(pattern, pre, post, then),
           ..zoom
@@ -649,8 +652,10 @@ pub fn move_left(zip) {
     #(p.Assign(detail, value, pre, post, then), zoom) -> {
       let same = p.Assign(_, value, pre, post, then)
       case detail {
-        p.AssignStatement(_) | p.AssignPattern(_) ->
-          panic as "too high to move left"
+        p.AssignStatement(_) | p.AssignPattern(_) -> {
+          echo #("too high to move left", zip)
+          zip
+        }
         p.AssignBind(label, var, pre, post) -> #(
           same(p.AssignField(label, var, pre, post)),
           zoom,
@@ -659,7 +664,10 @@ pub fn move_left(zip) {
           same(p.AssignBind(l, v, pre, [#(label, var), ..post])),
           zoom,
         )
-        _ -> panic as "all ready left"
+        _ -> {
+          echo #("all ready left", zip)
+          zip
+        }
       }
     }
     #(p.Exp(a), [p.CallArg(f, [], post), ..rest]) -> {
