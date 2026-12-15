@@ -1,0 +1,12 @@
+name = "perf"
+version = "0.0.0"
+target = "javascript"
+
+description = "Trunk T3 perf harness: parse/editable/check/walk/render timings over the editors corpus."
+licences = ["Apache-2.0"]
+
+[dependencies]
+gleam_stdlib = ">= 0.44.0 and < 2.0.0"
+eyg_analysis = { path = "../../packages/gleam_analysis" }
+eyg_parser = { path = "../../packages/gleam_parser" }
+morph = { path = "../../packages/morph" }

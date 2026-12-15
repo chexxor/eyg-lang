@@ -85,3 +85,34 @@ independent of T1 and may interleave.
   (`editors/` top-level); corpus keeps `.eyg` + `.eyg.json` pairs;
   hand-rolled generators instead of a new test dependency (escalation
   avoided); 30 programs split 12/10/5/3.
+- 2026-12-15, delegate (self-review, T3 close-out): `commands.md` committed
+  (23d24675) — vocabulary mapped onto morph (selectParent = navigation.increase,
+  abstract = transformation.assign, wrap = transformation.function/call/list/
+  record, gotoHole = navigation.next_vacant); `split` recorded as a GAP, no
+  morph equivalent. Perf harness delivered at `editors/perf/` (Gleam package,
+  javascript target, path deps on gleam_parser/gleam_analysis/morph; its own
+  FFI for timing, corpus IO and per-pass process isolation; README.md documents
+  protocol and limitations). T1/T2/T3 all complete; trunk closes.
+
+  **Learn-or-kill (T3): are measurements repeatable (runs within ~10%)?**
+  Answer, recorded before any editor optimises against them:
+  - Suite totals and most phases >= 0.05 ms repeat within ~5-10% across fresh
+    processes on a quiet host; on the loaded host of 2026-12-15 (load avg 3-4)
+    allocation-heavy phases vary 10-70% between passes (worst observed:
+    `01_chain` parse 13-25 ms, `01_chain` editable 70% spread). CPU pinning
+    does not remove it: it is V8 GC/JIT behaviour under repeated ~3000-node
+    tree allocation plus external interference.
+  - Phases faster than 0.05 ms (editable/render on small programs, walk
+    per-step) are under the harness noise floor: excluded from the verdict,
+    reported as numbers. Sub-ms editor budgets need another technique.
+  - **Morph finding flagged to the operator**: screen-order walk closure is
+    O(n^2) in the seen list and projection equality grows superlinearly with
+    walk depth — the walk does not close within 500 steps on
+    `large/04_big_list` (~10-40 ms per step as the seen list fills). Editors
+    must not use seen-list dedup for full-document walks on large documents;
+    this is a morph extension item for the editor phase, like F2.
+  - Baselines worth remembering (pass medians, 2026-12-15, loaded host):
+    parse ~0.1 ms (small) to ~15 ms (3k nodes); check ~0.1-1 ms (small/medium)
+    to 15-50 ms (large) with `02_record` at ~210 ms (record-heavy inference,
+    ~10x the other large programs); render 0.02-20 ms; navigation.next ~0.5-2
+    microseconds per step.
