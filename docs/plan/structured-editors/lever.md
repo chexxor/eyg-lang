@@ -1,0 +1,149 @@
+# lever — milestone plan
+
+Level 2 of 3. Parent: `PLAN.md` §6.2. Work items map to goal tasks
+`lever-plan` (this document), `lever-m0`, `lever-m1`.
+
+## Scope
+
+The output-directed editor: EYG IR values rendered in a browser become
+handles; a pointer/field edit synthesizes the IR edit that makes it true.
+
+- **M0** (task `lever-m0`): render EYG IR values as interactive widgets in
+  the browser; no editing. Learn-or-kill: *can every `gleam_ir` value be
+  rendered generically?*
+- **M1** (task `lever-m1`): provenance tracing — drag/field edits patch
+  constants, then record-field and list-element lenses; preview before
+  apply; one gesture = one undo. Learn-or-kill: *is provenance tracing
+  through `apply`/`let` tractable?*
+
+Out of scope at prototype depth (PLAN.md D3): parameterization and the
+ambiguity chooser (source M3), effect gating beyond a minimal freshness
+gate (source M4), user studies.
+
+## Layout decision (L1)
+
+- `packages/lever`: a Gleam package with `target = javascript`, following
+  the `packages/website` pattern (`gleam dev` serves it). Pure core never
+  touches I/O (decision D4); the app shell and corpus loading are the shell.
+- Core modules: `lever/value.gleam` (Value → widget model, pure),
+  `lever/provenance.gleam` (value ↔ IR node paths), `lever/lens.gleam`
+  (bidirectional lenses, ≤4 kinds), `lever/synth.gleam` (edit synthesis +
+  diff), `lever/app.gleam` (host shell: canvas + code pane).
+- Precedent found 2026-12-15: `packages/website` already evaluates EYG in
+  the browser and renders `eyg_interpreter` Values as HTML
+  (`src/website/components/output.gleam`, editor route). lever M0 extends
+  that pattern to widgets with provenance hooks; the website is reference
+  code to read, not to edit (it is not this effort's package).
+- Dependencies in `packages/lever/gleam.toml` are a subset of what
+  `website`/`morph` already use (eyg_ir, eyg_interpreter, eyg_parser,
+  lustre, gleam_json, morph) — no new external packages, so no escalation
+  on the dependency rule. Test setup follows the `morph` precedent
+  (gleeunit dev-dependency); flagged for operator ratification together
+  with the open `editors/perf` gleeunit question.
+
+## M0 work items (task `lever-m0`)
+
+- **L0.1** package skeleton: `gleam.toml` (javascript target, deps above),
+  entry module, empty test file so `gleam test` has something to run.
+  Gate: `bin/agent/gate.sh lever` (format --check, build
+  --warnings-as-errors, test).
+- **L0.2** value → widget model (pure): `render(v) -> Widget` covering all
+  eight `eyg_interpreter` Value constructors: Integer → numeric field,
+  String → text field, Binary → byte display, LinkedList → stack of rows,
+  Record → form, Tagged → tabbed switcher, Closure → inert lambda chip,
+  Partial → placeholder. The widget model is data (no Lustre), so the core
+  stays testable without a browser.
+  **Learn-or-kill signal M0: can every `gleam_ir` value be rendered
+  generically?** Record a per-constructor verdict. Closure/Partial are
+  expected to render but not be editable handles — that is a finding, not
+  a failure; the signal fails only if a constructor cannot be rendered at
+  all.
+- **L0.3** evaluation wiring: run a corpus program through
+  `eyg_interpreter` in the browser (the website editor route is the model)
+  and expose the result Value to the widget model. No provenance yet.
+- **L0.4** host shell: Lustre app with canvas (widgets) **and code pane**
+  (source/IR view via `morph/lustre`) always both visible — pitfall 1.
+  Corpus selection reads `editors/corpus/` (manifest + program files);
+  investigate how a `gleam dev`-served package reaches files outside its
+  own directory (symlink, copy step, or embedded fixtures) — decision
+  recorded here when made.
+- **L0.5** corpus demonstration + evidence: render all 12 small and 10
+  medium programs; sample the large ones (`04_big_list`, `02_record`) and
+  record render cost against the trunk baselines (trunk.md Review).
+  Evidence: commands run plus observed output, or the browser harness.
+- M0 gates: `bin/agent/gate.sh lever` PASS; `bin/agent/audit.sh` exit 0;
+  `eyg script entry.eyg` only if `eyg_packages/` changes (it should not).
+
+## M1 work items (task `lever-m1`)
+
+- **L1.1** provenance investigation + trace mode. First question: does
+  `eyg_interpreter` expose anything value→node-path? (It is expected not
+  to — the source doc calls provenance "the core research component".)
+  Build a trace mode for pure expressions that records, for each produced
+  value, the IR node path (field index, cons position, match branch,
+  application) that produced it. Pitfall 2: never trace through an
+  optimizing evaluation — confirm which evaluation path the browser
+  interpreter uses; if any optimization exists, keep a shadow trace of the
+  unoptimized pass instead.
+- **L1.2** constant lens: `put(old, new, provenance) -> Edit` patching the
+  literal at the provenance path; re-evaluate; code pane updates. Preview:
+  the diff of the IR node before/after (plus source text where derivable)
+  is shown before apply — pitfall 5, principle 2. One gesture = one undo.
+- **L1.3** record-field and list-element lenses: field-index and
+  cons-position paths, same preview/apply discipline. Lens kinds capped at
+  four (constant, record field, list element, one reserved slot) —
+  pitfall 4, no general lens library.
+- **L1.4** degradation: when no minimal edit exists (hard problem 2), the
+  widget reports "the code that made this" — highlight the provenance path
+  — rather than guessing (principle 5: say exactly why, in terms of the
+  code).
+- **L1.5** minimal effect freshness gate: drags inside a pure subexpression
+  are live; an effectful result is frozen with an explicit re-run
+  affordance (pitfalls 3 and 6: pure expressions plus exactly one effectful
+  demo program, not the full effect system).
+- **L1.6** corpus demonstration + evidence: at least three corpus tasks —
+  change a record field value, edit a list element, change a constant that
+  feeds a computed output — with recorded commands/output; log any observed
+  ambiguity (feeds the later M3 decision).
+- **Learn-or-kill signal M1: is provenance tracing through `apply`/`let`
+  tractable?** Record which constructors trace cleanly, and where the side
+  table becomes ambiguous or incomplete.
+- M1 gates: `bin/agent/gate.sh lever` PASS including pure-core tests for
+  lens/synth/provenance (hand-rolled cases, no new dependency);
+  `bin/agent/audit.sh` exit 0.
+
+## Pitfalls checklist (source §1) — honoured, checked at close
+
+1. Canvas is never the only surface — L0.4; verified at M0 close.
+2. No tracing through an optimizing evaluation — L1.1.
+3. No effect re-runs on drag — L1.5.
+4. ≤4 lens kinds — L1.3.
+5. Inferred edits always shown as a diff before apply — L1.2/L1.3.
+6. Pure expressions plus one effectful demo, not the full effect system —
+   L1.5.
+
+Principles 3–6 (canvas is a view, never a parallel model; synthetic edits
+respect scope/capture/types; failure explains itself; text and pointer
+edits compose) are design constraints on L0–L1; the two that produce
+observable artefacts (diff-before-apply, failure-explains-itself) are
+L1.2 and L1.4. Scope/capture/type-respecting synthesis is bounded to the
+constant/record/list lenses of M1 — alpha-renaming and parameterization
+are M3 and out of scope here; the plan says so rather than pretending.
+
+## Order
+
+L0.1 → L0.2 → L0.3 → L0.4 → L0.5 → M0 review → L1.1 → L1.2 → L1.3 →
+L1.4/L1.5 → L1.6 → M1 review. lever closes (both milestones demonstrated,
+findings document written, plan Review updated) before weave starts
+(PLAN.md §5).
+
+## Review
+
+- 2026-12-15, delegate (self-review per PLAN.md §4): no scope change
+  beyond the confirmed goal, so no operator review needed. Decisions:
+  L1 layout (`packages/lever`, javascript target, website pattern);
+  widget model as pure data with a Lustre shell; dependencies restricted to
+  what website/morph already use; gleeunit dev-dep per morph precedent,
+  flagged for operator ratification with the open perf-harness question;
+  M1 bounded to constant/record/list lenses (parameterization deferred to
+  a future M3, consistent with D3 prototype depth).
