@@ -603,3 +603,60 @@ the M0 evidence.
     all done; the task's contract (editors demonstrated, navigation property
     tests passing, findings recorded) is met by the pinned suite. F5 is the
     one open operator decision.
+- 2026-12-15, delegate (task `lattice-m2`, plan-before-work gate): the M2
+  work items (L2.1-L2.4, written at plan-revision) are reviewed against the
+  tree and M2 may start (the M1 Review entry exists above, and lattice's
+  order L2-after-L1 holds). What the review fixed BEFORE any M2 code:
+  - **Registry shape (L2.1).** `Notation = { id, applies_to, cell_tree,
+    default_for }` - the plan's `appliesTo`/`cellTree`/`defaultFor` in the
+    tree's snake_case label convention (Gleam labels are identifiers; the
+    camelCase in the plan is prose). `applies_to` is a pure predicate over
+    the node; `cell_tree` is a pure `editor_at`-shaped renderer
+    `(List(Int), ir.Node(Nil)) -> Cell`; `default_for` marks the entry that
+    wins when nothing else matches. The registry is a fixed-order list;
+    lookup is first match, and the deterministic default is the M0
+    `cell.editor_at` dispatch (total, proven on all 32 programs at L0.2).
+    "Notation is data, not code paths" (principle 2) is read as: the CHOICE
+    of notation is data (a registry entry selected by node), the view never
+    branches on a notation id, and every entry renders on the SAME
+    Cell/Lens vocabulary - so `document.update`, `document.replace_at` and
+    the IR child-index path convention are notation-independent by
+    construction. That is what makes the L2.4 signal testable.
+  - **Selection (L2.4 signal).** Selection is an IR child-index path (the
+    `EditTarget`/lens path), not a screen position; a notation switch cannot
+    move it because it never leaves the IR. The property test checks every
+    lens path of every notation resolves to the same IR leaf as the M0 lens
+    of the same path, and that the buffer (doc, undo, redo, analysis) is
+    unchanged across a switch. Navigation position (a screen-order
+    Projection) is untouched by a switch too - notations do not change the
+    Editable projection they navigate.
+  - **Canonical-inverse rule (L2.2 precondition).** Owed BEFORE L2.2 starts,
+    after the registry shape exists (the plan's wording, reaffirmed): the
+    rule decides which IR Extend chain a gathered record display corresponds
+    to - "which record literal gets printed?" - with rationale, recorded as
+    its own decision entry below.
+  - **Sidecar (L2.3).** `.eyg.layout.json` is pure data (notation choices +
+    collapse state), encoded/decoded with `gleam_json`, disposable, and
+    NEVER load-bearing (pitfall 5): an absent or stale sidecar opens the
+    document with the registry defaults. No editor code reads the sidecar
+    for anything but display choices.
+  - **Notation change is explicit and undoable, never implicit (pitfall 2).**
+    Read as: a switch is an explicit user action, reversible by switching
+    back; it never happens implicitly, and it does NOT touch the document or
+    the undo history (the document is unchanged - the sidecar records the
+    choice, and a notation is a view of the document, not an edit of it).
+  - **Scope.** Exactly three notations (text, table, diagram); a fourth is a
+    scope change for the operator (the plan's rule, reaffirmed). The
+    ~15-editor bound is untouched: the three renderers are notations over
+    the existing vocabulary, not new editors in the M0/M1 sense.
+  - **F5 interaction.** None at M2 depth: F5 is a navigation invariant
+    (I1/I3 on destructuring programs); notation switching does not run
+    navigation commands and does not depend on them. The L2.4 suite runs
+    over the whole 32-program corpus (the L1.2 rule), destructuring
+    programs included - a notation switch must preserve selection and undo
+    on them exactly as on the rest.
+  Decisions of record: (1) L2.1 lands before the canonical-inverse rule is
+  written (the rule needs the registry shape); (2) the L2.4 property suite
+  runs over the whole 32-program corpus; (3) the app wires the notation
+  switch in L2.2, once the text notation exists - L2.1 ships registry +
+  lookup + default only.
