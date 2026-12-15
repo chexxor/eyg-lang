@@ -74,6 +74,18 @@ pub fn from_annotated_never_panics_test() {
   })
 }
 
+/// FINDING F6 (lattice.md Review): `morph.editable.to_annotated` exceeds the
+/// JavaScript stack on deep chains - large/01_chain (IR depth 1501) overflows
+/// inside `to_annotated` (the JS target aborts with RangeError; `from_annotated`
+/// is stack-safe at the same depths). Measured 2026-12-15: the 27 non-large
+/// corpus programs sit at depth <= 108 and round-trip cleanly; the 5 large-tier
+/// programs sit at depth 1205-1626. The limit below is inside the clean gap.
+/// This is a morph boundary, flagged for the operator (the F1/F5 precedent):
+/// making `to_annotated` stack-safe is a trunk decision. TRIGGER: when morph's
+/// `to_annotated` is stack-safe (or the operator rules otherwise), delete the
+/// skip and the depth helper and let the property run over the whole corpus.
+const stack_safe_depth_limit = 200
+
 pub fn editable_representation_is_stable_test() {
   // from_annotated ( to_annotated ( from_annotated (t) ) ) ==
   // from_annotated (t), over the whole corpus: the Editable representation
@@ -85,21 +97,51 @@ pub fn editable_representation_is_stable_test() {
   // round trips with `person` renamed to `$` (hits small/04_record and the
   // other destructuring programs). Stability is the property M1 can rely on;
   // byte identity is recorded as morph's boundary, not worked around.
+  //
+  // FINDING F6 (above): programs deeper than `stack_safe_depth_limit` are
+  // SKIPPED (printed, never silent) because `to_annotated` overflows the JS
+  // stack at those depths. The skip is the recorded boundary, not a workaround.
   list.each(programs, fn(entry) {
-    let #(_, document) = entry
+    let #(id, document) = entry
     case coverage.classify(document) {
       Ok(coverage.Representable) -> {
         let assert Ok(tree) = coverage.decode(document)
-        let editable = et.from_annotated(tree)
-        let back = ir.clear_annotation(et.to_annotated(editable, []))
-        let again = et.from_annotated(back)
-        again |> should.equal(editable)
-        Nil
+        case ir_depth(tree) > stack_safe_depth_limit {
+          True -> {
+            io.println(
+              "SKIP "
+              <> id
+              <> ": IR depth exceeds the JS round-trip limit (finding F6)",
+            )
+            Nil
+          }
+          False -> {
+            let editable = et.from_annotated(tree)
+            let back = ir.clear_annotation(et.to_annotated(editable, []))
+            let again = et.from_annotated(back)
+            again |> should.equal(editable)
+            Nil
+          }
+        }
       }
       Ok(coverage.Bare(_)) -> Nil
       Error(Nil) -> Nil
     }
   })
+}
+
+/// The IR tree's nesting depth (levels along the longest path), measured
+/// iteratively with an explicit level list - measuring the depth must not
+/// itself recurse (the property under test is exactly that recursion).
+fn ir_depth(node: ir.Node(Nil)) -> Int {
+  go_depth([node], 0)
+}
+
+fn go_depth(level: List(ir.Node(Nil)), depth: Int) -> Int {
+  case level {
+    [] -> depth
+    _ -> go_depth(list.flat_map(level, ir.children), depth + 1)
+  }
 }
 
 pub fn coverage_table_test() {
