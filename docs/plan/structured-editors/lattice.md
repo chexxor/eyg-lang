@@ -98,6 +98,62 @@ one Lustre app over a pure core.
 - **L1.4 — signal + demo.** Run the navigation property suite; record the
   verdict; demo on corpus programs from L0.1's covered set.
 
+## L1.1 design decision (recorded 2026-12-15, before L1.1 work starts)
+
+**How M0's IR-level cell editors coexist with M1's `Editable`-level sugar
+editors.** The decision, with the reasoning that binds it:
+
+1. **The document stays the IR** (`ir.Node(Nil)`, L0.3). Nothing about storage
+   changes. `morph.Editable` is never the document; it is a *projection*
+   computed from the IR by `editable.from_annotated`. This is principle 1 (one
+   tree, many projections, zero exceptions) applied to M1: the IR is the tree,
+   the Editable tree is one projection of it, M0's cell tree is another.
+2. **The sugar editors are structural editors over that projection.** One
+   editor per sugared `Editable` variant the plan names — `Function`/`Block`/
+   `Call`/`Record`/`List`/`Case` (six) — each producing the SAME `Cell`/`Lens`
+   vocabulary `cell.gleam` already defines, so the view and the message surface
+   do not fork. They present the gathered forms the IR does not (a curried
+   apply as `f(a, b)`, a let chain as a flat block, a record as rows).
+3. **An edit commits through `to_annotated`, then through M0's surgery.** The
+   edited `Editable` subtree is converted back to IR with
+   `editable.to_annotated`, and the resulting subtree replaces the construct's
+   IR subtree with `document.replace_at` — the same primitive M0's lens edits
+   use. There is therefore still ONE surgery primitive; the only difference is
+   how the replacement node is produced (a parsed leaf for an M0 lens, a
+   rebuilt `Editable` for a sugar edit). This is the plan's "reusing
+   `to_annotated` for edit->IR".
+4. **M0's IR-level editors remain.** They are the structural/text rendering and
+   the fallback for what the sugar layer does not cover (leaves, and core
+   lambda/apply/let in non-gathered form). The two layers are not competing
+   editing surfaces: the sugar layer is the gathering-aware presentation of the
+   same document, and a node the sugar layer has no editor for falls back to
+   `cell.editor`.
+5. **Recorded limitation, not a workaround.** `to_annotated` renames a
+   destructured base to `$` (L0.1 finding F1; fixing morph is a trunk decision).
+   Sugar editors therefore render destructuring but do NOT edit destructured
+   binder names at M1 depth — the same boundary M0 already drew for binder
+   names. This is stated up front so it is a recorded limit, not a surprise.
+6. **The ~15-editor bound is the acceptance rule and it is met by construction:**
+   3 M0 core editors + 1 shared grammar-cell editor + 6 sugar editors = 10.
+   Hitting 15 would be a signal to stop adding, not to redesign (the plan's
+   wording). The six-variant set is the whole sugar scope for M1.
+
+**Navigation (L1.2) rides the same projection.** Navigation runs over the
+`Editable` tree via morph's `navigation`/`projection` modules (screen order is
+the navigation truth, principle 3 — never over the IR). It shares the
+`from_annotated` substrate with the sugar editors, so L1.1 and L1.2 are one
+projection layer with two consumers, not two layers.
+
+**O2 trigger, stated before building.** O2 (morph walk-closure) fires only if
+lattice's zipper navigation needs the screen-order leaf walk turned into a true
+fixed point (F3's back-edge). Individual navigation commands (`next`,
+`previous`, `move_up`, `move_down`) are already total or `Result`-returning in
+trunk morph, and the editor drives those commands, not the leaf-walk
+enumeration — so the expectation is that O2 does NOT fire. That is a hypothesis
+tested by L1.2's property suite, not an assumption: if a navigation invariant
+lattice needs cannot be met without changing morph, STOP and escalate (O2
+fires) before building it.
+
 ## M2 work items (task `lattice-m2`)
 
 - **L2.1 — notation registry.** `Notation = { id, appliesTo, cellTree,
@@ -400,3 +456,59 @@ the M0 evidence.
   uncovered=0); `bin/agent/audit.sh` exit 0 (run at close). Principles 1-6
   and the pitfalls checklist are re-read and honoured at the M1/M2 close,
   not here (M0 touches the cell framework, not notation or workspace).
+- 2026-12-15, delegate (task `lattice-m1`, L1.2 navigation property suite):
+  **FINDING F5 - destructuring-first navigation breaks I1/I3 (pre-existing
+  morph bug). KILL-GATE-RELEVANT; ESCALATED to the operator.** The L1.2
+  property suite runs the trunk navigation invariants (I1 previous.next=id,
+  I2 path round trip, I3 up/down inverse, I4 unique paths, I5 move_left/right
+  no panic) over the whole 32-program corpus, on the Editable projection
+  (screen order, principle 3). Results:
+  - **I2, I4, I5 hold on every position of every program.** The walk closes
+    on its own on all 32 (large tier 828-2003 leaves) once dedup is by path
+    key, not the trunk's O(n^2) seen-list - the trunk's walk-closure flag
+    (O2) is answered in the editor layer (`lattice/navigate.gleam` dedupes by
+    `projection.path`); morph is NOT changed, so **O2 does NOT fire**.
+  - **I1 and I3 fail on the 7 programs that carry a destructuring pattern**
+    (measured by a collect-don't-panic probe run, 2026-12-15):
+    small/04_record, small/10_destructure, medium/03_record_pipeline,
+    large/02_record, realistic/01_team_report, realistic/02_log_analyzer,
+    realistic/03_task_tracker. **All 7 fail I3** (up/down inverse at Assign
+    focuses: 400 failing positions on large/02_record, 6 on
+    medium/03_record_pipeline, 4 on small/10_destructure, 2 on each of the
+    rest) via `AssignField` <-> `AssignPattern` granularity conflation. **5
+    of the 7 also fail I1** (2 positions each - 04_record, large/02_record,
+    realistic/01-03); small/10_destructure and medium/03_record_pipeline pass
+    I1. An earlier same-day diagnosis ("every failing position is a
+    destructuring-first statement") was DISPROVEN by the probe: failing
+    positions include destructuring as a LATER statement (`pre` non-empty,
+    `AssignField` with `post`) and `Exp` positions in the block tail.
+    The 25 programs without a destructuring pattern pass I1 and I3.
+  - **Pre-existing, not a decode artifact.** Reproduced through the trunk's
+    OWN parser (`parser.all_from_string`, no dag_json). Morph baseline is
+    34 passed, unchanged.
+  - **Root cause.** `editable.gather_assignments` runs every let through
+    `gather_destructure` (editable.gleam:259), which fuses a chain of
+    field-access lets (`let p = {..}; let n = p.field`) into ONE
+    `Destructure` assignment when the base variable is not used elsewhere
+    (`is_free`); so `from_annotated` turns such lets into destructuring even
+    when the source has none (this is where 04_record's destructure comes
+    from). Navigation then breaks in two ways: the reverse direction has no
+    `AssignField(empty-pre) -> AssignPattern` case (I1, first-assignment
+    fallback descends into the tail instead of returning), and the
+    `AssignField`/`AssignPattern` pair conflates statement granularity (I3,
+    all 7 programs).
+  - **Disposition.** The fix is a morph design change (add the
+    `AssignField(empty-pre) -> AssignPattern` reverse, correct the
+    first-assignment fallback, and resolve the AssignField/AssignPattern
+    granularity pair). Per the plan, morph navigation fixes are "flagged for
+    the operator" (the F2 precedent) and kill gates "stop and report rather
+    than work around" (the weave M0 precedent). L1.2 is therefore NOT
+    closed: the property suite carves out the destructuring programs from
+    I1/I3 as a DOCUMENTED, PINNED exception - `destructuring_programs_drift_test`
+    pins the affected set to the 7 ids above, so a corpus change or a morph
+    behaviour change alters the suite's behaviour (if morph is fixed, delete
+    the carve-out and the pin and let I1/I3 run everywhere). The operator
+    decides whether to fix morph or proceed with the finding recorded.
+    L1.1 (sugar editors) and L1.3 (buffer) do not depend on this and may
+    proceed.
+
