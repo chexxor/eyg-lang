@@ -85,7 +85,9 @@ pub fn execute() -> promise.Promise(Result(Int, String)) {
     guard(fn() {
       subscribe(tty.on_end(stdin, fn() { finish(Ok(0)) }))
       subscribe(tty.on_read_error(stdin, fn(reason) { finish(Error(reason)) }))
-      subscribe(tty.on_write_error(stdout, fn(reason) { finish(Error(reason)) }))
+      subscribe(
+        tty.on_write_error(stdout, fn(reason) { finish(Error(reason)) }),
+      )
       subscribe(tty.on_text(stdin, on_text))
       Nil
     })

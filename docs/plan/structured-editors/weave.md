@@ -326,3 +326,52 @@ starts (PLAN.md §5).
   the server. The demo now imports the stable app module through its own
   `demo/lsp_server_entry.mjs` wrapper (fallback: `gleam run`). Recorded for
   `docs/world/traps.md` at clock-out.
+- 2026-12-15, delegate (weave-m1, W1.4): **structural selection done, gate
+  PASSED.** `eyg/parser/selection.gleam` (gleam_parser): a selection is a
+  path - child indices from the root, root-first - because the CST carries no
+  parent pointers. The algebra is total: `expand` is the strict prefix drop
+  with the root as its fixed point, `shrink` is the fixed point at the leaf
+  it lands on, `select_at`/`enclosing` are the position-driven entry points,
+  `all_paths` enumerates for the property tests. Four LSP custom requests on
+  the same core (`eyg/selectNode`, `eyg/selectParent`, `eyg/selectChild`,
+  `eyg/expandSelection`), each returning `{path, span}`; spans are UTF-8 byte
+  offsets - identical to UTF-16 offsets on the ASCII corpus, recorded with
+  the utf-16 boundary. Errors: -32602 for params the request cannot use, -32603
+  when the document does not parse (selection needs a CST; a broken document
+  gets no invented selection).
+
+  **Gate evidence.** `corpus_selection_test.gleam` over the 30-program
+  snapshot: `weave W1.4 selection: 30/30 programs hold every property, 50058
+  nodes, 0 empty-span (unselectable), 34230 of 50058 nodes own-start-
+  reachable, 34236 reachable from some byte, 38644 chain checks over the
+  depth cap`. Parser suite 215 passed; CLI suite 251 passed (5 new wire tests
+  cross-check each request against the pure algebra); `bin/agent/gate.sh
+  gleam_parser` PASS (beam + javascript) and `gate.sh gleam_cli` PASS, EYG
+  suite 158/0 in both runs.
+
+  **Finding - the M0 span degradation, quantified.** The plan's gate wording
+  ("select-to-root then shrink back is the identity") cannot hold per node on
+  this tree: synthesized IR spans let a node's first child start at the
+  parent's own first byte, and sibling spans overlap, so the position is
+  genuinely ambiguous - selecting at a node's own first byte lands on the
+  innermost (or first-overlapping) covering node, not the node itself. Only
+  68% of nodes are own-start-reachable (68.5% from some byte - the loss is
+  shadowing, not anchoring). What holds everywhere, in the trunk's terms:
+  the **anchored round trip** (I2's path round trip, position-defined: every
+  in-document offset lands on a node covering it, and expanding to the root
+  and shrinking back at the same anchor returns the same landing - 30/30
+  programs), and the total commands with fixed points at the ends (I6 shape).
+  The anchor rule is first-sibling-wins, mirroring the CST build's own token
+  claim, so selection never disagrees with the tree. Empty-span nodes: 0 in
+  this snapshot - the M0 trailing-let empty-span synthesis does not manifest
+  here; the degradation shows as same-start and overlap instead. W2.1 refines
+  the reachability measurement; the editor contract is anchored, not per-node.
+
+  **Toolchain traps (new):** a partial labelled constructor pattern
+  (`Branch(children: x)`) fails on this Gleam (1.19.2) with "Incorrect arity"
+  and mis-bound fields - use full field patterns (`Branch(node: _, children: x)`);
+  `assert` is not an expression (a case branch after `_ ->` rejects it) -
+  filter-and-compare or `let assert`; `int.range`'s `to` is exclusive; `list.first`
+  and `dict.get` return Result; `string.join`'s separator and `int.range`'s
+  args are labelled; `json.array` needs `from:` + `of:` - `json.preprocessed_array`
+  is the one-arg form.

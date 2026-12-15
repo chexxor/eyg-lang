@@ -5,8 +5,11 @@
 //// proves the same protocol over real stdio.
 
 import eyg/cli/lsp
+import eyg/parser/cst
+import eyg/parser/selection
 import gleam/int
 import gleam/list
+import gleam/option.{Some}
 import gleam/string
 
 const clean_program = "let x = 5\nx"
@@ -186,6 +189,138 @@ pub fn exit_stops_test() {
   let #(_, responses, stop) = lsp.handle(lsp.initial(), message)
   assert stop == True
   assert responses == []
+}
+
+// Weave W1.4: the structural-selection custom requests. Each response is
+// cross-checked against the pure algebra the server computes over - the wire
+// and the module cannot disagree without a test failing.
+
+pub fn select_node_returns_the_innermost_node_test() {
+  let uri = "file:///tmp/select.eyg"
+  let #(state, _, _) =
+    lsp.handle(lsp.initial(), did_open_escaped(uri, clean_program))
+  let message = request(11, "eyg/selectNode", doc_params(uri, "\"offset\":8"))
+  let #(_, responses, _) = lsp.handle(state, message)
+  let response = result_unwrap_or(list.first(responses), "")
+  let assert Ok(parsed) = cst.parse(clean_program)
+  let assert Some(expected) = selection.select_at(parsed, 8)
+  let assert Some(#(start, end)) = selection.span_at(parsed, expected)
+  assert string.contains(response, "\"path\":" <> path_json(expected))
+  assert string.contains(response, "\"span\":" <> span_json(start, end))
+}
+
+pub fn select_parent_and_child_round_trip_test() {
+  let uri = "file:///tmp/round.eyg"
+  let #(state, _, _) =
+    lsp.handle(lsp.initial(), did_open_escaped(uri, clean_program))
+  let assert Ok(parsed) = cst.parse(clean_program)
+  let assert Some(inner) = selection.select_at(parsed, 8)
+  // Grow: the parent of the landing, same shape over the wire.
+  let parent_message =
+    request(
+      12,
+      "eyg/selectParent",
+      doc_params(uri, "\"path\":" <> path_json(inner)),
+    )
+  let #(state2, responses, _) = lsp.handle(state, parent_message)
+  let parent_response = result_unwrap_or(list.first(responses), "")
+  let parent = selection.expand(inner)
+  let assert Some(#(p_start, p_end)) = selection.span_at(parsed, parent)
+  assert string.contains(parent_response, "\"path\":" <> path_json(parent))
+  assert string.contains(
+    parent_response,
+    "\"span\":" <> span_json(p_start, p_end),
+  )
+  // Shrink back at the same anchor: the anchored round trip, over the wire.
+  let child_message =
+    request(
+      13,
+      "eyg/selectChild",
+      doc_params(uri, "\"path\":" <> path_json(parent) <> ",\"offset\":8"),
+    )
+  let #(_, child_responses, _) = lsp.handle(state2, child_message)
+  let child_response = result_unwrap_or(list.first(child_responses), "")
+  assert string.contains(child_response, "\"path\":" <> path_json(inner))
+}
+
+pub fn expand_selection_encloses_a_range_test() {
+  let uri = "file:///tmp/expand.eyg"
+  let #(state, _, _) =
+    lsp.handle(lsp.initial(), did_open_escaped(uri, clean_program))
+  let assert Ok(parsed) = cst.parse(clean_program)
+  let message =
+    request(14, "eyg/expandSelection", doc_params(uri, "\"start\":0,\"end\":9"))
+  let #(_, responses, _) = lsp.handle(state, message)
+  let response = result_unwrap_or(list.first(responses), "")
+  let assert Some(enclosed) = selection.enclosing(parsed, 0, 9)
+  let assert Some(#(start, end)) = selection.span_at(parsed, enclosed)
+  assert start <= 0
+  assert 9 <= end
+  assert string.contains(response, "\"path\":" <> path_json(enclosed))
+}
+
+pub fn structural_requests_reject_bad_params_test() {
+  // Unknown document.
+  let message =
+    request(
+      15,
+      "eyg/selectNode",
+      doc_params("file:///tmp/nope.eyg", "\"offset\":0"),
+    )
+  let #(_, responses, _) = lsp.handle(lsp.initial(), message)
+  let response = result_unwrap_or(list.first(responses), "")
+  assert string.contains(response, "\"code\":-32602")
+  // Out-of-range offset.
+  let uri = "file:///tmp/oor.eyg"
+  let #(state, _, _) =
+    lsp.handle(lsp.initial(), did_open_escaped(uri, clean_program))
+  let oor_message =
+    request(16, "eyg/selectNode", doc_params(uri, "\"offset\":9999"))
+  let #(_, oor_responses, _) = lsp.handle(state, oor_message)
+  let oor_response = result_unwrap_or(list.first(oor_responses), "")
+  assert string.contains(oor_response, "\"code\":-32602")
+  assert string.contains(oor_response, "outside the document")
+  // A path that does not exist.
+  let parent_message =
+    request(17, "eyg/selectParent", doc_params(uri, "\"path\":[99]"))
+  let #(_, parent_responses, _) = lsp.handle(state, parent_message)
+  let parent_response = result_unwrap_or(list.first(parent_responses), "")
+  assert string.contains(parent_response, "\"code\":-32602")
+  assert string.contains(parent_response, "does not exist")
+}
+
+pub fn structural_requests_need_a_parsable_document_test() {
+  // Selection needs a CST; a broken document has none, and the refusal says
+  // so instead of inventing a selection.
+  let uri = "file:///tmp/broken_select.eyg"
+  let #(state, _, _) =
+    lsp.handle(lsp.initial(), did_open_escaped(uri, broken_program))
+  let message = request(18, "eyg/selectNode", doc_params(uri, "\"offset\":0"))
+  let #(_, responses, _) = lsp.handle(state, message)
+  let response = result_unwrap_or(list.first(responses), "")
+  assert string.contains(response, "\"code\":-32603")
+}
+
+fn request(id: Int, method: String, params: String) -> String {
+  "{\"jsonrpc\":\"2.0\",\"id\":"
+  <> int.to_string(id)
+  <> ",\"method\":\""
+  <> method
+  <> "\",\"params\":"
+  <> params
+  <> "}"
+}
+
+fn doc_params(uri: String, fields: String) -> String {
+  "{\"textDocument\":{\"uri\":\"" <> uri <> "\"}," <> fields <> "}"
+}
+
+fn path_json(path: List(Int)) -> String {
+  "[" <> string.join(list.map(path, int.to_string), with: ",") <> "]"
+}
+
+fn span_json(start: Int, end: Int) -> String {
+  "[" <> int.to_string(start) <> "," <> int.to_string(end) <> "]"
 }
 
 fn result_unwrap_or(value: Result(String, Nil), fallback: String) -> String {

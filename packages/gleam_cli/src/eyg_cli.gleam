@@ -4,8 +4,8 @@ import eyg/cli/check
 import eyg/cli/compile
 import eyg/cli/eval
 import eyg/cli/fetch
-import eyg/cli/lsp_stdio
 import eyg/cli/internal/config
+import eyg/cli/lsp_stdio
 import eyg/cli/overlay
 import eyg/cli/parse
 import eyg/cli/policy_runner

@@ -27,8 +27,10 @@ import eyg/analysis/inference/levels_j/contextual as infer
 import eyg/cli/check
 import eyg/cli/diagnostics
 import eyg/ir/tree as ir
+import eyg/parser/cst.{type Cst}
 import eyg/parser/diagnostic as eyg_diagnostic
 import eyg/parser/location
+import eyg/parser/selection
 import gleam/bit_array
 import gleam/dict.{type Dict}
 import gleam/dynamic.{type Dynamic}
@@ -183,6 +185,16 @@ fn dispatch(state: State, message: Message) -> #(State, List(String), Bool) {
     "textDocument/didOpen" -> open(state, message.params)
     "textDocument/didChange" -> change(state, message.params)
     "textDocument/didClose" -> close(state, message.params)
+    // Weave W1.4: structural selection over the lossless CST. The requests
+    // carry byte offsets, not LSP positions - the adapter converts, and on
+    // the ASCII corpus the two encodings agree (the recorded boundary).
+    "eyg/selectNode" -> structural_request(state, message, select_node_compute)
+    "eyg/selectParent" ->
+      structural_request(state, message, select_parent_compute)
+    "eyg/selectChild" ->
+      structural_request(state, message, select_child_compute)
+    "eyg/expandSelection" ->
+      structural_request(state, message, expand_selection_compute)
     _ -> #(
       state,
       [
@@ -257,6 +269,177 @@ fn close(
         None -> #(state, [], False)
       }
   }
+}
+
+/// The shared shape of the four structural-selection requests (weave W1.4):
+/// open document -> parse the CST -> hand it to the request's compute with
+/// the raw params. The request is pure over the document the server already
+/// holds; nothing here touches a stream. Errors: -32602 for params the
+/// request cannot use (no uri, unknown document, out-of-range offset, missing
+/// path), -32603 when the document does not parse - selection needs a CST,
+/// and a broken document has none.
+fn structural_request(
+  state: State,
+  message: Message,
+  compute: fn(Cst, Dynamic) -> Result(Json, String),
+) -> #(State, List(String), Bool) {
+  case message.params {
+    None -> #(
+      state,
+      [error_message(message.id, -32_602, "the request takes params")],
+      False,
+    )
+    Some(params) ->
+      case uri_of(params) {
+        None -> #(
+          state,
+          [
+            error_message(
+              message.id,
+              -32_602,
+              "params carry no textDocument.uri",
+            ),
+          ],
+          False,
+        )
+        Some(uri) ->
+          case dict.get(state.documents, uri) {
+            Error(Nil) -> #(
+              state,
+              [
+                error_message(
+                  message.id,
+                  -32_602,
+                  "document is not open: " <> uri,
+                ),
+              ],
+              False,
+            )
+            Ok(text) ->
+              case cst.parse(text) {
+                Error(_) -> #(
+                  state,
+                  [
+                    error_message(
+                      message.id,
+                      -32_603,
+                      "document does not parse; structural selection needs a CST",
+                    ),
+                  ],
+                  False,
+                )
+                Ok(parsed) ->
+                  case compute(parsed, params) {
+                    Error(reason) -> #(
+                      state,
+                      [error_message(message.id, -32_602, reason)],
+                      False,
+                    )
+                    Ok(result) -> #(
+                      state,
+                      [response_message(message.id, result)],
+                      False,
+                    )
+                  }
+              }
+          }
+      }
+  }
+}
+
+/// The innermost node under the cursor: the entry point every adapter uses
+/// to turn a position into a selection the server can grow and shrink.
+fn select_node_compute(parsed: Cst, params: Dynamic) -> Result(Json, String) {
+  case int_field(params, "offset") {
+    Error(_) -> Error("selectNode takes an offset")
+    Ok(offset) ->
+      case selection.select_at(parsed, offset) {
+        None ->
+          Error(
+            "offset " <> int.to_string(offset) <> " is outside the document",
+          )
+        Some(path) -> Ok(selection_json(parsed, path))
+      }
+  }
+}
+
+/// Grow the selection one step up: the parent of the given path. The root
+/// is its own parent (the fixed point), so the request never dead-ends.
+fn select_parent_compute(parsed: Cst, params: Dynamic) -> Result(Json, String) {
+  case int_list_field(params, "path") {
+    Error(_) -> Error("selectParent takes a path")
+    Ok(path) ->
+      case selection.span_at(parsed, path) {
+        None -> Error("the path does not exist in the document")
+        Some(_) -> Ok(selection_json(parsed, selection.expand(path)))
+      }
+  }
+}
+
+/// Shrink the selection one step down: the child of the given path under
+/// the anchor offset. At a leaf, or with no child under the anchor, the
+/// selection is unchanged - the fixed point, no dead end.
+fn select_child_compute(parsed: Cst, params: Dynamic) -> Result(Json, String) {
+  case int_list_field(params, "path"), int_field(params, "offset") {
+    Ok(path), Ok(offset) ->
+      case selection.span_at(parsed, path) {
+        None -> Error("the path does not exist in the document")
+        Some(_) ->
+          Ok(selection_json(parsed, selection.shrink(parsed, path, offset)))
+      }
+    _, _ -> Error("selectChild takes a path and an offset")
+  }
+}
+
+/// Grow a text range to the node that encloses it whole: the smallest node
+/// whose span contains start..end. A range no child contains whole stops at
+/// the deepest ancestor that does (the fixed point).
+fn expand_selection_compute(
+  parsed: Cst,
+  params: Dynamic,
+) -> Result(Json, String) {
+  case int_field(params, "start"), int_field(params, "end") {
+    Ok(start), Ok(end) ->
+      case end >= start {
+        False -> Error("the end offset is before the start offset")
+        True ->
+          case selection.enclosing(parsed, start, end) {
+            None -> Error("the range is outside the document")
+            Some(path) -> Ok(selection_json(parsed, path))
+          }
+      }
+    _, _ -> Error("expandSelection takes a start and an end offset")
+  }
+}
+
+/// The shape every structural request returns: the path - which the adapter
+/// holds for the next request - and the byte span the adapter maps onto its
+/// text range. Spans are UTF-8 byte offsets into the document; on the ASCII
+/// corpus they equal UTF-16 offsets, the same recorded boundary the LSP
+/// positions carry.
+fn selection_json(parsed: Cst, path: selection.Path) -> Json {
+  case selection.span_at(parsed, path) {
+    Some(#(start, end)) ->
+      json.object([
+        #("path", json.preprocessed_array(list.map(path, json.int))),
+        #("span", json.preprocessed_array([json.int(start), json.int(end)])),
+      ])
+    None -> json.null()
+  }
+}
+
+fn int_field(
+  params: Dynamic,
+  key: String,
+) -> Result(Int, List(decode.DecodeError)) {
+  decode.run(params, decode.at([key], decode.int))
+}
+
+fn int_list_field(
+  params: Dynamic,
+  key: String,
+) -> Result(List(Int), List(decode.DecodeError)) {
+  decode.run(params, decode.at([key], decode.list(decode.int)))
 }
 
 fn uri_of(params: Dynamic) -> Option(String) {
