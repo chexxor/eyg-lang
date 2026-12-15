@@ -127,16 +127,20 @@ signal, not new lens code:
   shadow tracer to builtins, or add pure list/constant demo programs to the
   corpus, so the list and constant lenses get a browser demonstration.
   Decide at start and record here; the choice trades tracer scope against
-  corpus scope. **PENDING 2026-12-15**: asked the operator (options B/C/A
-  with the verified facts: the tracer already traces pure list literals,
-  no corpus program has a builtin-free list literal, the demo harness
-  selects from the manifest, the weave snapshot regenerates via an existing
-  generator). Awaiting the ruling; L2.2 stays blocked on it.
+  corpus scope. **Ruled 2026-12-15 — B (operator approved the
+  recommendation; PLAN.md D7).** Pure demo programs join the benchmark
+  corpus. Consequences, recorded: two programs — a pure list program with a
+  shared let-bound use (the L2.3 finding: that is where the naive edit is
+  ambiguous) and a numeric-record program for the constant lens; manifest
+  rows for both; the weave corpus snapshot regenerated (30→32 programs)
+  with the parser round-trip and selection suites re-run; the corpus range
+  deviation (32 > 20-30) recorded as D7. The tracer needs zero changes
+  (pure list literals already trace, `provenance_test.gleam:41`).
 - **L2.2** browser demonstration of the list-element and constant lenses on
   the corpus (or the demo programs L2.1 chooses), same edit discipline as
   M1: preview before/after, apply, one undo (pitfall 5). Evidence: commands
-  plus observed output (headless Chromium harness, as M1). **Blocked on
-  L2.1's ruling.**
+  plus observed output (headless Chromium harness, as M1). **Next: on the
+  two programs L2.1 ruled (B).**
 - **L2.3** ambiguity rate (source §lever M2 signal): for naive edits on at
   least three corpus programs, count how often more than one minimal edit
   satisfies the gesture (ambiguous provenance), and log the rate. No chooser
