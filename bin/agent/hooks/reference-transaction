@@ -1,0 +1,58 @@
+#!/bin/sh
+# reference-transaction hook: refuse stray refs nested under refs/heads/.
+#
+# The pattern this prevents: a caller passes a full ref name to `git branch
+# -f refs/heads/NAME`, git prepends its own refs/heads/ to the argument, and
+# the commit lands at refs/heads/refs/heads/NAME instead of moving
+# refs/heads/NAME. Two sightings on this host (2026-12-11 and 2026-12-14,
+# both by agent sessions passing the full ref name); see docs/world/traps.md
+# and .ai-work/externs-c4-stray-ref/actor-sweep.md.
+#
+# What passes: every ref outside refs/heads/refs/, and the deletion of a
+# nested ref (new value all zeroes) - cleaning a stray ref up must keep
+# working. What is refused: creating or updating a ref under
+# refs/heads/refs/, with the two correct forms named on stderr.
+#
+# Contract (git githooks(5), reference-transaction): the hook is invoked per
+# transaction state ("preparing", "prepared", "committed", "aborted"); stdin
+# carries one line per ref update, "<old> SP <new> SP <ref> LF"; the exit
+# status decides only in "preparing" and "prepared", where non-zero aborts
+# the transaction before the refs are written.
+#
+# Install:   bin/agent/ref-hook.sh install   (copied into the common hooks
+#            directory, so every worktree of this repository is covered)
+# Stop:      bin/agent/ref-hook.sh stop
+
+state="$1"
+
+# Only the states that can still abort carry a decision; committed and
+# aborted pass through untouched.
+case "$state" in
+  preparing | prepared) ;;
+  *) exit 0 ;;
+esac
+
+zero="0000000000000000000000000000000000000000"
+refuse=""
+while IFS=' ' read -r old new ref; do
+  case "$ref" in
+    refs/heads/refs/*)
+      # A deletion (the new value all zeroes) is cleanup and passes.
+      if [ "$new" != "$zero" ]; then
+        refuse="$ref"
+      fi
+      ;;
+  esac
+done
+
+if [ -n "$refuse" ]; then
+  echo "ref-hook: refusing $refuse" >&2
+  echo "  a nested ref under refs/heads/ is the shape \`git branch -f" >&2
+  echo "  refs/heads/NAME\` creates: git prepends refs/heads/ to its" >&2
+  echo "  argument. Move the branch by its short name" >&2
+  echo "  (\`git branch -f NAME <sha>\`) or by its full ref name" >&2
+  echo "  (\`git update-ref refs/heads/NAME <sha>\`)." >&2
+  exit 1
+fi
+
+exit 0
