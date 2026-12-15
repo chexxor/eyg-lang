@@ -160,3 +160,20 @@ Review updated) before lattice starts (PLAN.md §5).
   M0/M1 split follows PLAN.md §6.3 and the source's own milestone table
   (M0 lossless CST + round-trip; M1 LSP + inlay hints + VS Code adapter).
   New-dependency escalations are flagged, not assumed.
+- 2026-12-15, delegate (M0 close-out): **kill gate PASSED — 30/30.** The lossless
+  CST (`packages/gleam_parser/src/eyg/parser/cst.gleam`, layout decision above)
+  round-trips every benchmark corpus program byte-for-byte
+  (`render(parse(text)) == text`, recorded as `weave M0 corpus round-trip:
+  30/30`, BEAM + JavaScript, 204 tests, `gate.sh gleam_parser` PASS). W0.1 pinned
+  the lexer invariants first (contiguity; the escape-decode and invalid-escape
+  holes that force span-slicing). W0.4: `cst.to_ir` recovers `parser.block`'s IR
+  (dag_json agreement). Findings/trade-offs: (1) IR spans can overlap (synthesized
+  nodes reuse spans) and a trailing `let` gets a synthesized empty span, so the
+  CST partitions the stream top-down and orphans hoist to the nearest ancestor —
+  losslessness is independent of span quality, but nesting for trailing-let chains
+  is degraded (an M1 selection concern, not a kill-gate one); (2) the `ir -> cst`
+  direction is the surgical-edit path (it must preserve trivia bare IR cannot), so
+  it is deferred to M1; (3) the corpus round-trip runs over an embedded snapshot
+  (`corpus_snapshot.gleam`, generated from `editors/corpus`) so the gate is
+  hermetic on both targets — regenerate after any corpus change. M1 (LSP +
+  diagnostics + inlay hints + VS Code adapter + structural selection) is next.
