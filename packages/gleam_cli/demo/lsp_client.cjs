@@ -11,7 +11,7 @@
 //   bun demo/lsp_client.cjs
 
 import { spawn } from "node:child_process";
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -20,16 +20,22 @@ const pkgRoot = join(here, "..");
 const repoRoot = join(pkgRoot, "..", "..");
 const corpusProgram = join(repoRoot, "editors", "corpus", "small", "01_arith.eyg");
 
-// The built CLI's entry. `gleam run` generates a private_main wrapper that
-// just calls main(); prefer it (no recompile per spawn), fall back to
+// The built CLI's entry. The generated `gleam@@private_main_*.mjs` is NOT
+// trusted: `gleam test` repoints it at the test module. The demo's own
+// wrapper (lsp_server_entry.mjs) imports the stable app module; fall back to
 // `gleam run` when the build directory is absent.
 function serverCommand() {
-  const buildDir = join(pkgRoot, "build", "dev", "javascript", "eyg_cli");
+  const appModule = join(
+    pkgRoot,
+    "build",
+    "dev",
+    "javascript",
+    "eyg_cli",
+    "eyg_cli.mjs",
+  );
   try {
-    const entry = readdirSync(buildDir).find((name) =>
-      name.startsWith("gleam@@private_main_")
-    );
-    if (entry) return [process.execPath, [join(buildDir, entry), "lsp"]];
+    readFileSync(appModule);
+    return [process.execPath, [join(here, "lsp_server_entry.mjs"), "lsp"]];
   } catch {
     // fall through to gleam run
   }
@@ -168,6 +174,30 @@ async function main() {
     JSON.stringify(repaired.params),
   );
 
+  // W1.2: a type error in a builtin program reaches the editor through the
+  // same publishDiagnostics channel, in the checker's own words.
+  const typeErrorProgram = 'let x = 5\nlet y = !int_add(x, "2")\ny';
+  send({
+    jsonrpc: "2.0",
+    method: "textDocument/didChange",
+    params: {
+      textDocument: { uri, version: 4 },
+      contentChanges: [{ text: typeErrorProgram }],
+    },
+  });
+  const typed = await nextMessage(
+    (m) => m.method === "textDocument/publishDiagnostics" && m.params.uri === uri,
+    "type error diagnostics",
+  );
+  const typedFirst = typed.params.diagnostics[0];
+  check(
+    "type error is reported with the checker's words",
+    typed.params.diagnostics.length === 1 &&
+      typedFirst.severity === 1 &&
+      typedFirst.message.includes("type mismatch"),
+    JSON.stringify(typed.params),
+  );
+
   send({ jsonrpc: "2.0", id: 2, method: "shutdown" });
   const shutdown = await nextMessage((m) => m.id === 2, "shutdown response");
   check("shutdown returns null", shutdown.result === null, JSON.stringify(shutdown));
@@ -176,7 +206,7 @@ async function main() {
   const code = await new Promise((resolve) => server.on("close", resolve));
   check("server exits after exit notification", code === 0, `exit code ${code}`);
 
-  console.log(failures === 0 ? "weave W1.1 headless LSP gate: PASS" : `weave W1.1 headless LSP gate: FAIL (${failures})`);
+  console.log(failures === 0 ? "weave M1 headless LSP gate: PASS" : `weave M1 headless LSP gate: FAIL (${failures})`);
   process.exit(failures === 0 ? 0 : 1);
 }
 

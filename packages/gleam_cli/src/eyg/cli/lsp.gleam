@@ -8,11 +8,14 @@
 //// testable without a host (test/eyg/cli/lsp_test.gleam) and keeps the
 //// server's logic host-agnostic - the same core can serve any transport.
 ////
-//// Diagnostics at W1.1 depth are parse diagnostics: the document text goes
-//// through `touch_grass/source`'s own parse entry point, so an LSP editor
-//// sees the same failure the `eyg check` command would report, positioned by
-//// the byte spans the parser blames. Type errors (W1.2) and inlay hints
-//// (W1.3) land on top of this core without changing its shape.
+//// Diagnostics: parse failures, plus - when the program parses - type
+//// failures from the same checker the `eyg check` command runs
+//// (`diagnostics.from_analysis` over `infer.check`'s reports), so an LSP
+//// editor sees what the CLI would say, positioned by the byte spans the
+//// parser and the checker blame. W1.2 depth: the checker here is the pure
+//// state machine - a document whose imports the pure context cannot resolve
+//// stops at `Lookup` and keeps parse diagnostics only (the boundary is
+//// recorded in weave.md). Inlay hints (W1.3) land on top of this core.
 ////
 //// Known boundary, recorded: LSP positions are declared utf-16, but columns
 //// are computed with `location.position_at`, which counts graphemes. For the
@@ -20,6 +23,10 @@
 //// column by the surrogate width. The fix is a utf16-code-unit walk; it is
 //// not needed at prototype depth.
 
+import eyg/analysis/inference/levels_j/contextual as infer
+import eyg/cli/check
+import eyg/cli/diagnostics
+import eyg/ir/tree as ir
 import eyg/parser/diagnostic as eyg_diagnostic
 import eyg/parser/location
 import gleam/bit_array
@@ -31,6 +38,8 @@ import gleam/json.{type Json}
 import gleam/list
 import gleam/option.{type Option, None, Some}
 import gleam/string
+import loam/platform/computer
+import touch_grass/interface
 import touch_grass/source
 
 pub type State {
@@ -43,11 +52,7 @@ pub fn initial() -> State {
 }
 
 pub type Message {
-  Message(
-    method: String,
-    id: Option(Dynamic),
-    params: Option(Dynamic),
-  )
+  Message(method: String, id: Option(Dynamic), params: Option(Dynamic))
 }
 
 /// Pull every complete Content-Length framed message out of the buffer.
@@ -139,41 +144,26 @@ fn find_content_length(lines: List(String)) -> Result(String, Nil) {
 /// Handle one framed message. Returns the new state, the messages to write
 /// back (raw JSON text - the shell adds the framing), and whether the server
 /// should stop (`exit`).
-pub fn handle(
-  state: State,
-  message: String,
-) -> #(State, List(String), Bool) {
+pub fn handle(state: State, message: String) -> #(State, List(String), Bool) {
   case json.parse(message, message_decoder()) {
-    Error(_) ->
-      #(state, [error_message(None, -32700, "invalid JSON")], False)
+    Error(_) -> #(state, [error_message(None, -32_700, "invalid JSON")], False)
     Ok(decoded) -> dispatch(state, decoded)
   }
 }
 
 fn message_decoder() -> decode.Decoder(Message) {
-  decode.then(
-    decode.at(["method"], decode.string),
-    fn(method) {
-      decode.then(
-        optional_dynamic_field("id"),
-        fn(id) {
-          decode.then(
-            optional_dynamic_field("params"),
-            fn(params) {
-              decode.success(Message(method:, id:, params:))
-            },
-          )
-        },
-      )
-    },
-  )
+  decode.then(decode.at(["method"], decode.string), fn(method) {
+    decode.then(optional_dynamic_field("id"), fn(id) {
+      decode.then(optional_dynamic_field("params"), fn(params) {
+        decode.success(Message(method:, id:, params:))
+      })
+    })
+  })
 }
 
 /// An optional JSON-RPC field: notifications carry neither `id` nor `params`,
 /// so a missing field decodes to `None` rather than failing the message.
-fn optional_dynamic_field(
-  key: String,
-) -> decode.Decoder(Option(Dynamic)) {
+fn optional_dynamic_field(key: String) -> decode.Decoder(Option(Dynamic)) {
   decode.one_of(
     decode.map(decode.at([key], decode.dynamic), fn(value) { Some(value) }),
     or: [decode.success(None)],
@@ -182,44 +172,46 @@ fn optional_dynamic_field(
 
 fn dispatch(state: State, message: Message) -> #(State, List(String), Bool) {
   case message.method {
-    "initialize" ->
-      #(state, [response_message(message.id, initialize_result())], False)
+    "initialize" -> #(
+      state,
+      [response_message(message.id, initialize_result())],
+      False,
+    )
     "initialized" -> #(state, [], False)
     "shutdown" -> #(state, [response_message(message.id, json.null())], False)
     "exit" -> #(state, [], True)
     "textDocument/didOpen" -> open(state, message.params)
     "textDocument/didChange" -> change(state, message.params)
     "textDocument/didClose" -> close(state, message.params)
-    _ ->
-      #(
-        state,
-        [
-          error_message(
-            message.id,
-            -32601,
-            "method not found: " <> message.method,
-          ),
-        ],
-        False,
-      )
+    _ -> #(
+      state,
+      [
+        error_message(
+          message.id,
+          -32_601,
+          "method not found: " <> message.method,
+        ),
+      ],
+      False,
+    )
   }
 }
 
 fn initialize_result() -> Json {
   json.object([
-    #("capabilities", json.object([
-      // Full sync: every change carries the whole document, which is what
-      // the diagnostics pipeline consumes (parse over text).
-      #("textDocumentSync", json.int(1)),
-      #("positionEncoding", json.string("utf-16")),
-    ])),
+    #(
+      "capabilities",
+      json.object([
+        // Full sync: every change carries the whole document, which is what
+        // the diagnostics pipeline consumes (parse over text).
+        #("textDocumentSync", json.int(1)),
+        #("positionEncoding", json.string("utf-16")),
+      ]),
+    ),
   ])
 }
 
-fn open(
-  state: State,
-  params: Option(Dynamic),
-) -> #(State, List(String), Bool) {
+fn open(state: State, params: Option(Dynamic)) -> #(State, List(String), Bool) {
   case params {
     None -> #(state, [], False)
     Some(params) ->
@@ -268,11 +260,17 @@ fn close(
 }
 
 fn uri_of(params: Dynamic) -> Option(String) {
-  run_to_option(decode.run(params, decode.at(["textDocument", "uri"], decode.string)))
+  run_to_option(decode.run(
+    params,
+    decode.at(["textDocument", "uri"], decode.string),
+  ))
 }
 
 fn text_of(params: Dynamic) -> Option(String) {
-  run_to_option(decode.run(params, decode.at(["textDocument", "text"], decode.string)))
+  run_to_option(decode.run(
+    params,
+    decode.at(["textDocument", "text"], decode.string),
+  ))
 }
 
 fn change_text_decoder() -> decode.Decoder(String) {
@@ -297,9 +295,7 @@ fn changed_text_of(params: Dynamic) -> Option(String) {
   }
 }
 
-fn run_to_option(
-  value: Result(a, List(decode.DecodeError)),
-) -> Option(a) {
+fn run_to_option(value: Result(a, List(decode.DecodeError))) -> Option(a) {
   case value {
     Ok(inner) -> Some(inner)
     Error(_) -> None
@@ -315,34 +311,64 @@ fn publish(uri: String, diagnostics: List(Json)) -> String {
     json.object([
       #("jsonrpc", json.string("2.0")),
       #("method", json.string("textDocument/publishDiagnostics")),
-      #("params", json.object([
-        #("uri", json.string(uri)),
-        #("diagnostics", json.preprocessed_array(diagnostics)),
-      ])),
+      #(
+        "params",
+        json.object([
+          #("uri", json.string(uri)),
+          #("diagnostics", json.preprocessed_array(diagnostics)),
+        ]),
+      ),
     ]),
   )
 }
 
-/// The document's parse failures, in LSP shape. The text goes through the
-/// same parse entry point the `eyg check` command uses, so what an editor
-/// shows is what the CLI would say.
+/// The document's failures, in LSP shape: parse failures, or - when the
+/// program parses - type failures from the same checker the `eyg check`
+/// command runs. What an editor shows is what the CLI would say.
 fn parse_diagnostics(text: String) -> List(Json) {
   case source.parse_diagnostic(text, source.Code(text), "") {
-    Ok(_) -> []
     Error(failure) -> [to_lsp_diagnostic(failure, text)]
+    Ok(parsed) -> type_diagnostics(parsed, text)
   }
 }
 
-fn to_lsp_diagnostic(
-  failure: eyg_diagnostic.Diagnostic,
+/// Type failures through `infer.check`, which is a pure state machine:
+/// reports exist only when the analysis completes.
+///
+/// Boundary (recorded, weave W1.2): a program that imports something the
+/// pure context cannot resolve stops at `Lookup` - the hub and file
+/// resolution behind it are effects, and this core is pure. Such a document
+/// keeps its parse diagnostics and loses type errors until a shell resolves
+/// imports. The pure subset - most of the small and medium corpus - is fully
+/// covered; the boundary is a feature of the split, not a silent gap.
+fn type_diagnostics(
+  parsed: ir.Node(source.Location),
   text: String,
-) -> Json {
+) -> List(Json) {
+  let context =
+    infer.pure()
+    |> infer.with_effects(interface.types(computer.effects()))
+    |> infer.with_declarations(check.extern_declarations(text))
+  case infer.check(context, parsed) {
+    infer.Done(analysis) ->
+      list.map(
+        diagnostics.from_analysis(infer.all_reports(analysis), ""),
+        fn(failure) { to_lsp_diagnostic(failure, text) },
+      )
+    infer.Lookup(reference: _, resume: _) -> []
+  }
+}
+
+fn to_lsp_diagnostic(failure: eyg_diagnostic.Diagnostic, text: String) -> Json {
   let span = primary_span(failure)
   json.object([
-    #("range", json.object([
-      #("start", position_json(lsp_position(text, span.0))),
-      #("end", position_json(lsp_position(text, span.1))),
-    ])),
+    #(
+      "range",
+      json.object([
+        #("start", position_json(lsp_position(text, span.0))),
+        #("end", position_json(lsp_position(text, span.1))),
+      ]),
+    ),
     #("severity", json.int(severity_code(failure.severity))),
     #("source", json.string("eyg")),
     #("message", json.string(failure.message)),
@@ -351,10 +377,7 @@ fn to_lsp_diagnostic(
 
 fn primary_span(failure: eyg_diagnostic.Diagnostic) -> #(Int, Int) {
   case
-    list.find(
-      failure.sites,
-      fn(site) { site.role == eyg_diagnostic.Primary },
-    )
+    list.find(failure.sites, fn(site) { site.role == eyg_diagnostic.Primary })
   {
     Ok(site) -> site.span
     Error(_) -> #(0, 0)
@@ -398,10 +421,13 @@ fn error_message(id: Option(Dynamic), code: Int, message: String) -> String {
     json.object([
       #("jsonrpc", json.string("2.0")),
       #("id", id_json(id)),
-      #("error", json.object([
-        #("code", json.int(code)),
-        #("message", json.string(message)),
-      ])),
+      #(
+        "error",
+        json.object([
+          #("code", json.int(code)),
+          #("message", json.string(message)),
+        ]),
+      ),
     ]),
   )
 }

@@ -74,7 +74,10 @@ pub fn execute(
 /// one grammar, two readers. (The table rides the top module's context; a
 /// relative-import dependency is checked with the same table, so a name
 /// declared here is a declared hole there too.)
-fn extern_declarations(code: String) -> dict.Dict(String, Mono) {
+///
+/// Public because the LSP server builds the same context for its type
+/// diagnostics (weave W1.2): one table, two consumers.
+pub fn extern_declarations(code: String) -> dict.Dict(String, Mono) {
   case parser.block_with_declarations_from_string(code) {
     Error(_) -> dict.new()
     Ok(#(_, declarations, _)) ->

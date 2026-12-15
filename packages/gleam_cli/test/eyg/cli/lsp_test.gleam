@@ -10,7 +10,13 @@ import gleam/list
 import gleam/string
 
 const clean_program = "let x = 5\nx"
+
 const broken_program = "let x = "
+
+const type_error_program = "let x = 5\nlet y = !int_add(x, \"2\")\ny"
+
+const imported_program =
+  "let {list} = import \"../../../eyg_packages/standard/index.eyg.json\"\nlist"
 
 fn frame(text: String) -> String {
   "Content-Length: "
@@ -152,6 +158,29 @@ pub fn shutdown_returns_null_test() {
   assert string.contains(response, "\"result\":null")
 }
 
+pub fn did_open_type_error_test() {
+  let uri = "file:///tmp/typed.eyg"
+  let message = did_open_escaped(uri, type_error_program)
+  let #(_, responses, _) = lsp.handle(lsp.initial(), message)
+  let response = list.first(responses) |> result_unwrap_or("")
+  // The checker's own words, in the LSP shape: a positioned severity-1
+  // diagnostic whose message is the type mismatch.
+  assert string.contains(response, "\"severity\":1")
+  assert string.contains(response, "type mismatch")
+  assert string.contains(response, "\"source\":\"eyg\"")
+}
+
+pub fn imported_program_keeps_parse_diagnostics_test() {
+  // The recorded Lookup boundary: an import the pure context cannot resolve
+  // stops the checker, and the document keeps parse diagnostics only - no
+  // type errors are invented, and the document is not refused.
+  let uri = "file:///tmp/imported.eyg"
+  let message = did_open_escaped(uri, imported_program)
+  let #(_, responses, _) = lsp.handle(lsp.initial(), message)
+  let response = list.first(responses) |> result_unwrap_or("")
+  assert string.contains(response, "\"diagnostics\":[]")
+}
+
 pub fn exit_stops_test() {
   let message = "{\"jsonrpc\":\"2.0\",\"method\":\"exit\"}"
   let #(_, responses, stop) = lsp.handle(lsp.initial(), message)
@@ -159,10 +188,7 @@ pub fn exit_stops_test() {
   assert responses == []
 }
 
-fn result_unwrap_or(
-  value: Result(String, Nil),
-  fallback: String,
-) -> String {
+fn result_unwrap_or(value: Result(String, Nil), fallback: String) -> String {
   case value {
     Ok(inner) -> inner
     Error(_) -> fallback

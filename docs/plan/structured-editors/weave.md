@@ -124,7 +124,9 @@ hold at 100%, weave stops and reports (the named kill gate in the goal).
   `gleam_cli`, headless gate passed both in-process and over real stdio.
 - **W1.2** diagnostics: parse/type errors surfaced as LSP diagnostics (reuse
   `gleam_analysis`/the CLI's diagnostics if available). Gate: a corpus program
-  with an error reports it.
+  with an error reports it. **Done 2026-12-15** (Review entry below): the
+  checker's reports ride the same publishDiagnostics channel; the Lookup
+  boundary is recorded, not hidden.
 - **W1.3** inlay hints: expected types at expression positions (source: "inline
   expected types"). Learn-or-kill signal lives here: *is IR↔CST mapping fast
   enough for per-keystroke use?* — measured on the corpus (wall time, per
@@ -293,3 +295,34 @@ starts (PLAN.md §5).
   top-level function), `list.find` returns Result, `bit_array.slice` with a
   negative take means "last N bytes" (the framing rest bug), and pattern
   assertions need `let assert`.
+- 2026-12-15, delegate (weave-m1, W1.2): **type diagnostics done, gate
+  PASSED.** When a document parses, its type failures come from the same
+  checker the `eyg check` command runs: `infer.check` over the parsed IR with
+  the CLI's own context (`infer.pure() |> with_effects(interface.types(
+  computer.effects())) |> with_declarations(check.extern_declarations(text))`
+  - `extern_declarations` made public in `check.gleam`, one table, two
+  consumers), reports through `diagnostics.from_analysis`, each site's span
+  converted exactly like a parse site. The checker's words reach the editor
+  verbatim (`type mismatch: Integer required, String supplied` in the demo).
+
+  **The Lookup boundary, recorded not hidden.** `infer.check` is a pure state
+  machine; a document whose imports the pure context cannot resolve stops at
+  `Lookup` (hub and file resolution are effects, and the core is pure). Such
+  a document keeps parse diagnostics and gets no invented type errors - tested
+  (`imported_program_keeps_parse_diagnostics_test`). The realistic corpus
+  programs import via relative paths, so at W1.2 depth they are parse-only;
+  resolving imports from the shell (file reads for relative imports) is the
+  named next step if an editor needs type errors on them.
+
+  **Gate evidence.** 2 new in-process tests (type error -> one positioned
+  severity-1 diagnostic containing the checker's message; import boundary ->
+  empty diagnostics); suite 246 passed. Demo extended: a didChange to
+  `let x = 5 / let y = !int_add(x, "2") / y` publishes the type mismatch over
+  real stdio - 7/7 PASS (`weave M1 headless LSP gate: PASS`).
+  `bin/agent/gate.sh gleam_cli` PASS.
+
+  **Trap hit:** `gleam test` repoints the generated `gleam@@private_main_*.mjs`
+  at the test module, so a demo that spawned it ran the test suite instead of
+  the server. The demo now imports the stable app module through its own
+  `demo/lsp_server_entry.mjs` wrapper (fallback: `gleam run`). Recorded for
+  `docs/world/traps.md` at clock-out.
