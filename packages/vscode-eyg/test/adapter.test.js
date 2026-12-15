@@ -11,6 +11,10 @@
 // - selection: the four structural commands send the requests the server
 //   defines, carry the right params, and apply the returned span as the
 //   editor selection - with a fake client and a fake editor, no vscode.
+// - transformations (W2.3): wrap and abstract send eyg/wrap and
+//   eyg/abstract with the remembered path, replace the document with the
+//   returned text, and clear the stale path; without a selection they say
+//   so instead of guessing.
 //
 // Run: node --test test/  (from packages/vscode-eyg)
 
@@ -157,6 +161,7 @@ function fakeEditor(initial) {
     cursor: initial.cursor || { line: 0, character: 0 },
     selection: initial.selection || null,
     set_selections: [],
+    replacements: [],
     errors: [],
   };
   return {
@@ -165,6 +170,11 @@ function fakeEditor(initial) {
     cursor: () => state.cursor,
     selection: () => state.selection,
     setSelection: (start, end) => state.set_selections.push({ start, end }),
+    replaceDocumentText: (text) => {
+      state.replacements.push(text);
+      state.doc = { ...state.doc, text };
+      state.selection = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
+    },
     reportError: (message) => state.errors.push(message),
   };
 }
@@ -282,4 +292,79 @@ test("selection: a server error is reported, not thrown", async () => {
   await controller.selectNode();
   assert.equal(editor.state.set_selections.length, 0);
   assert.match(editor.state.errors[0], /document does not parse/);
+});
+
+// Transformations (W2.3): wrap and abstract over the remembered path.
+
+test("transformations: wrap carries path, kind and label, then replaces", async () => {
+  const wrapped = `${text}\nlet wrapped = 1`;
+  const editor = fakeEditor({ doc, cursor: { line: 0, character: 8 } });
+  const client = fakeClient({
+    "eyg/selectNode": { path: [3, 0], span: [8, 9] },
+    "eyg/wrap": { text: wrapped },
+  });
+  const controller = new SelectionController({ client, editor });
+  await controller.selectNode();
+  await controller.wrap("lambda", "n");
+  assert.deepEqual(client.state.requests[1].params, {
+    textDocument: { uri: doc.uri },
+    path: [3, 0],
+    kind: "lambda",
+    label: "n",
+  });
+  // The returned text becomes the document, through the editor.
+  assert.deepEqual(editor.state.replacements, [wrapped]);
+  assert.equal(editor.state.doc.text, wrapped);
+  // The transformation replaced the document: the old path is stale, so
+  // the next grow says "select first" instead of growing into new text.
+  await controller.selectParent();
+  assert.equal(client.state.requests.length, 2);
+  assert.match(editor.state.errors.at(-1), /Select Node first/);
+});
+
+test("transformations: abstract carries the name and replaces", async () => {
+  const extracted = `${text}\nlet z = 5`;
+  const editor = fakeEditor({ doc, cursor: { line: 0, character: 8 } });
+  const client = fakeClient({
+    "eyg/selectNode": { path: [3], span: [4, 9] },
+    "eyg/abstract": { text: extracted },
+  });
+  const controller = new SelectionController({ client, editor });
+  await controller.selectNode();
+  await controller.abstract("z");
+  assert.deepEqual(client.state.requests[1].params, {
+    textDocument: { uri: doc.uri },
+    path: [3],
+    name: "z",
+  });
+  assert.deepEqual(editor.state.replacements, [extracted]);
+  assert.equal(editor.state.doc.text, extracted);
+  assert.equal(controller.paths.has(doc.uri), false);
+});
+
+test("transformations: without a selection, wrap and abstract say so", async () => {
+  const editor = fakeEditor({ doc });
+  const client = fakeClient({});
+  const controller = new SelectionController({ client, editor });
+  await controller.wrap("list", "");
+  await controller.abstract("z");
+  assert.equal(client.state.requests.length, 0);
+  assert.equal(editor.state.replacements.length, 0);
+  assert.equal(editor.state.errors.length, 2);
+  assert.match(editor.state.errors[0], /Select Node first/);
+});
+
+test("transformations: a server refusal is reported, not applied", async () => {
+  const editor = fakeEditor({ doc, cursor: { line: 0, character: 8 } });
+  const client = fakeClient({
+    "eyg/selectNode": { path: [3], span: [4, 9] },
+    "eyg/wrap": new Error("<handle> is reserved: effect-handler vocabulary cannot be a binding name"),
+  });
+  const controller = new SelectionController({ client, editor });
+  await controller.selectNode();
+  await controller.wrap("lambda", "handle");
+  assert.equal(editor.state.replacements.length, 0);
+  assert.match(editor.state.errors.at(-1), /reserved/);
+  // The refusal left the selection alone: the path is still usable.
+  assert.deepEqual(controller.paths.get(doc.uri), [3]);
 });

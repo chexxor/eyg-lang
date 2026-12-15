@@ -1,7 +1,7 @@
 {
   "name": "eyg",
   "displayName": "EYG",
-  "description": "EYG: syntax highlighting, diagnostics, inlay hints and structural selection via the eyg lsp server",
+  "description": "EYG: syntax highlighting, diagnostics, inlay hints, structural selection and transformations via the eyg lsp server",
   "version": "0.2.0",
   "main": "./extension.js",
   "activationEvents": [
@@ -23,7 +23,11 @@
       { "command": "eyg.selectNode", "title": "Select Node", "category": "EYG" },
       { "command": "eyg.selectParent", "title": "Select Parent", "category": "EYG" },
       { "command": "eyg.selectChild", "title": "Select Child", "category": "EYG" },
-      { "command": "eyg.expandSelection", "title": "Expand Selection to Node", "category": "EYG" }
+      { "command": "eyg.expandSelection", "title": "Expand Selection to Node", "category": "EYG" },
+      { "command": "eyg.wrapLambda", "title": "Wrap Selection in Lambda", "category": "EYG" },
+      { "command": "eyg.wrapList", "title": "Wrap Selection in List", "category": "EYG" },
+      { "command": "eyg.wrapRecord", "title": "Wrap Selection in Record Field", "category": "EYG" },
+      { "command": "eyg.abstract", "title": "Abstract Selection to Let", "category": "EYG" }
     ],
     "keybindings": [
       { "command": "eyg.selectNode", "key": "ctrl+alt+s", "when": "editorLangId == eyg" },

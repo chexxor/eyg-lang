@@ -1,10 +1,11 @@
-// The weave VS Code adapter (docs/plan/structured-editors/weave.md W1.5).
+// The weave VS Code adapter (docs/plan/structured-editors/weave.md).
 //
 // Thin by design: it spawns the `eyg lsp` server, routes diagnostics and
-// inlay hints to the editor, and binds the structural-selection commands to
-// the server's custom requests. Selection is never reimplemented here
-// (weave pitfall 3) - the logic lives in src/, and the headless adapter
-// test (test/) proves it without VS Code.
+// inlay hints to the editor, keeps the server's document store in sync,
+// and binds the structural-selection and transformation commands to the
+// server's custom requests. Selection and transformations are never
+// reimplemented here (weave pitfall 3) - the logic lives in src/, and the
+// headless adapter test (test/) proves it without VS Code.
 
 "use strict";
 
@@ -43,6 +44,11 @@ function activate(context) {
 
   controller = new SelectionController({ client, editor: vscode_editor() });
 
+  // Document sync (weave W2.3): the server's structural requests need the
+  // document text it holds, and the server advertises full sync
+  // (textDocumentSync: 1) - one contentChange carrying the whole document.
+  // Without these notifications every request would answer "document is not
+  // open" in real use (the M1 demos sent didOpen by hand).
   context.subscriptions.push(
     vscode.commands.registerCommand("eyg.selectNode", () =>
       controller.selectNode(),
@@ -56,6 +62,64 @@ function activate(context) {
     vscode.commands.registerCommand("eyg.expandSelection", () =>
       controller.expandSelection(),
     ),
+    vscode.commands.registerCommand("eyg.wrapLambda", () =>
+      prompt_wrap("lambda", "Wrap in lambda", "Parameter name"),
+    ),
+    vscode.commands.registerCommand("eyg.wrapList", () =>
+      controller.wrap("list", ""),
+    ),
+    vscode.commands.registerCommand("eyg.wrapRecord", () =>
+      prompt_wrap("record", "Wrap in record field", "Field name"),
+    ),
+    vscode.commands.registerCommand("eyg.abstract", () =>
+      prompt_abstract(),
+    ),
+    // Documents already open when the extension activates: the server
+    // starts empty, so every open .eyg document is announced once.
+    ...vscode.workspace.textDocuments.map((document) => {
+      if (document.languageId === "eyg" && client) {
+        client.notify("textDocument/didOpen", {
+          textDocument: {
+            uri: document.uri.toString(),
+            languageId: document.languageId,
+            version: document.version,
+            text: document.getText(),
+          },
+        });
+      }
+      return { dispose: () => {} };
+    }),
+    vscode.workspace.onDidOpenTextDocument((document) => {
+      if (document.languageId === "eyg" && client) {
+        client.notify("textDocument/didOpen", {
+          textDocument: {
+            uri: document.uri.toString(),
+            languageId: document.languageId,
+            version: document.version,
+            text: document.getText(),
+          },
+        });
+      }
+    }),
+    vscode.workspace.onDidChangeTextDocument((event) => {
+      if (event.document.languageId === "eyg" && client) {
+        client.notify("textDocument/didChange", {
+          textDocument: {
+            uri: event.document.uri.toString(),
+            version: event.document.version,
+          },
+          // Full sync: one change, the whole document.
+          contentChanges: [{ text: event.document.getText() }],
+        });
+      }
+    }),
+    vscode.workspace.onDidCloseTextDocument((document) => {
+      if (document.languageId === "eyg" && client) {
+        client.notify("textDocument/didClose", {
+          textDocument: { uri: document.uri.toString() },
+        });
+      }
+    }),
     vscode.languages.registerInlayHintsProvider(
       { language: "eyg" },
       {
@@ -88,6 +152,30 @@ async function request_hints(document) {
     // server answers with nothing. Either way: no hints.
     return [];
   }
+}
+
+// The label prompt the wrap and abstract commands share (weave W2.3):
+// cancelled means no request; an empty answer never reaches the server.
+async function prompt_wrap(kind, title, prompt) {
+  const label = await vscode.window.showInputBox({
+    title,
+    prompt,
+    validateInput: (value) =>
+      value.trim() === "" ? "a name is required" : null,
+  });
+  if (label === undefined) return;
+  await controller.wrap(kind, label);
+}
+
+async function prompt_abstract() {
+  const name = await vscode.window.showInputBox({
+    title: "Abstract to let",
+    prompt: "Name for the extracted binding",
+    validateInput: (value) =>
+      value.trim() === "" ? "a name is required" : null,
+  });
+  if (name === undefined) return;
+  await controller.abstract(name);
 }
 
 function to_vscode_hint(hint) {
@@ -155,6 +243,20 @@ function vscode_editor() {
         end.line,
         end.character,
       );
+    },
+    // A transformation answer (weave W2.3): replace the whole document and
+    // collapse the selection to the start - the old path is stale, and the
+    // didChange listener keeps the server's copy in sync.
+    async replaceDocumentText(text) {
+      const editor = vscode.window.activeTextEditor;
+      if (!editor) return;
+      const document = editor.document;
+      const whole = new vscode.Range(
+        document.positionAt(0),
+        document.positionAt(document.getText().length),
+      );
+      await editor.edit((builder) => builder.replace(whole, text));
+      editor.selection = new vscode.Selection(0, 0, 0, 0);
     },
     reportError(message) {
       vscode.window.showWarningMessage(message);
