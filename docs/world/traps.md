@@ -52,3 +52,11 @@ records the move (`notes/porting-modula-world-model.md`) stays local to `error-r
 - 2026-12-15 — a JS FFI must not return a plain array where Gleam expects a `List`: the
   javascript target uses cons cells, so stdlib functions crash on an array (editors/perf's
   argv FFI). Fixed with scalars. verify: `grep -q 'argv_count' editors/perf/src/perf_ffi.mjs && ! grep -q 'process.argv.slice(2);' editors/perf/src/perf_ffi.mjs`
+
+- 2026-12-15 — `gleam test` repoints the generated `gleam@@private_main_*.mjs` at the test module, so a
+  demo or script spawning that pointer runs the test suite instead of the app. Spawn the stable app module
+  through a dedicated entry file instead. verify: `grep -q 'eyg_cli.mjs' packages/gleam_cli/demo/lsp_server_entry.mjs`
+
+- 2026-12-15 — on Gleam 1.19.2 a partial labelled constructor pattern (`Branch(children: x)`) fails with
+  "Incorrect arity" and mis-binds the fields it does name — the error points elsewhere. Bind every field
+  (`Branch(node: _, children: x)`) or use `..`. verify: `grep -q 'Branch(node: _, children:' packages/gleam_parser/src/eyg/parser/selection.gleam`

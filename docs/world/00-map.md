@@ -61,7 +61,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 
 ## Where to look for a claim
 
-- entities: 14 · invariants: 9 · decisions: 5 · runbooks: 2 · traps: 12
+- entities: 14 · invariants: 9 · decisions: 5 · runbooks: 2 · traps: 14
 - suspect right now: ADR-007-one-report-two-encodings, agent.tooling, overlay.policy-gate
 - re-check everything: `npm run world` · gate: `npm run world:lint` · regenerate this index: `npm run world:map`
 <!-- END GENERATED -->
