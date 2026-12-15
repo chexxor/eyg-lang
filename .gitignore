@@ -9,3 +9,7 @@
 # pi installs project-local packages under .pi/npm/: an install artefact of this
 # machine (the npm tree of the declarations in .pi/settings.json), not source.
 .pi/npm/
+
+# Agent session state (handoffs, working notes) lives in .ai-work/: the state
+# of one session on one machine, like .pi/goals/, not repository material.
+.ai-work/
