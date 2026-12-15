@@ -75,7 +75,8 @@ one Lustre app over a pure core.
   `.eyg.json` via `eyg_ir` decode, render
   the cell tree, apply edits through one `update` function, re-render. No
   sidecar, no layout file: the document is the IR alone.
-- **L0.4 — Lustre app shell + signal recording.** Minimal app over L0.3
+- **L0.4 — Lustre app shell + signal recording. DONE 2026-12-15; the kill
+  gate is judged LEARN in the Review below.** Minimal app over L0.3
   (open, navigate the 3 core nodes, edit a value, see it re-render);
   demonstrate on the L0.1-covered corpus programs; record the learn-or-kill
   verdict in the Review below. Gate: `bin/agent/gate.sh lattice` PASS.
@@ -283,6 +284,52 @@ Boundaries recorded (not kill signals):
   than guessing; for a lens `cell.editor` built from the same node this
   should be unreachable, guarded anyway.
 
+## L0.4 note (2026-12-15)
+
+The Lustre app shell is done and the kill gate is judged (Review below).
+
+New modules:
+- `src/lattice/model.gleam` - the app state: the selected program, the IR
+  document (`node`), a failure, the leaf being edited, the undo stack.
+- `src/lattice/app.gleam` - `init`, the ONE `update` function, `main`. Every
+  message - mouse (click a leaf, pick a program) and key (type, submit,
+  cancel) - goes through the single `update` (source principle 6). Edits are
+  explicit, so they apply directly with one undo entry (lever's pitfall 5,
+  inferred edits, does not arise here; recorded).
+- `src/lattice/view.gleam` - the projection as a page: a program list, the
+  cell tree rendered by ONE recursive `render_cell` function (Constant ->
+  text, Property -> an editor button, Collection/Child -> recurse), and the
+  editor panel. The view carries no per-node code either - the M0 signal
+  holds in the view too.
+- `src/lattice/corpus.gleam` - the curated 4-program demo corpus embedded for
+  the app (generated from the verified snapshot entries: let chain, lambda +
+  apply, let inside a lambda, two-arg lambda). The coverage probe still uses
+  the full 32-program test snapshot; the two serve different purposes and
+  the overlap is recorded, not a drift risk.
+- `index.html` - the browser wiring, following lever's (imports
+  `build/dev/javascript/lattice/lattice/app.mjs`).
+
+The demonstration is headless (`test/lattice/app_test.gleam`, 7 tests):
+`update` is pure, so the tests drive the app's REAL message path over the
+corpus programs - that is the "demonstrate on corpus programs" evidence:
+init selects and decodes the first program; every embedded program opens to
+a non-empty projection; lambda, apply and let appear in their projections;
+the full edit cycle on 01_arith (click leaf -> type -> apply -> re-render
+shows `let x = 9` -> one undo entry -> undo restores exactly); the edit cycle
+on 03_identity (a leaf under a lambda and an apply); an invalid edit is
+refused with a reason, the document untouched, no undo entry; cancel closes
+the editor without editing.
+
+Evidence: `36 passed, no failures` (6 coverage + 12 cell + 11 document + 7
+app); `bin/agent/gate.sh lattice` PASS (javascript, pass=2 fail=0
+unverified=0 uncovered=0, 36 lattice + 158 EYG suite).
+
+Recorded boundary: the app demo is headless (it drives `update`); the browser
+shell compiles and is wired through index.html, but M0 does not run a
+headless-browser harness (lever's M2 had one). A lattice browser demo is
+deferred to a later milestone if the operator wants one - the pure core is
+the M0 evidence.
+
 ## Review
 
 - 2026-12-15, delegate (task `plan-revision`, goal expansion D5): created
@@ -330,3 +377,26 @@ Boundaries recorded (not kill signals):
   (3) the M0 kill signal stays "is a cell tree expressible without per-node
   imperative code?" - if the three core editors need hand-written per-node
   code, stop and report.
+- 2026-12-15, delegate (task `lattice-m0`, M0 close-out): **kill gate
+  judged - LEARN (YES).** The signal was *"is a cell tree expressible
+  without per-node imperative code?"* It is, and the evidence is threefold:
+  - L0.2: the three core editors (`lambda`/`apply`/`let`) are pure
+    structural functions and all 18 non-core constructors go through ONE
+    shared grammar-cell editor. No node needed hand-written per-node code.
+    The corpus-wide totality test (`editor` total and non-empty on all 32
+    representable programs; every Property lens path resolves) proves the
+    dispatch is total.
+  - L0.3: IR-only storage - the document is the IR alone, no sidecar. The
+    one edit channel (`document.update`) and the path surgery are correct
+    under the strongest safe property: a no-op edit is the identity over
+    every lens of every representable program.
+  - L0.4: the app shell drives the full cycle (open -> navigate -> edit ->
+    re-render -> undo) headlessly over the corpus programs, with one
+    `update` for mouse and key (principle 6); the view is one recursive
+    function too.
+  The kill gate does NOT fire - no stop-and-report condition arose at any
+  work item. M0 is complete. Gates: `bin/agent/gate.sh lattice` PASS on
+  every run (latest: 36 lattice + 158 EYG suite, pass=2 fail=0 unverified=0
+  uncovered=0); `bin/agent/audit.sh` exit 0 (run at close). Principles 1-6
+  and the pitfalls checklist are re-read and honoured at the M1/M2 close,
+  not here (M0 touches the cell framework, not notation or workspace).
