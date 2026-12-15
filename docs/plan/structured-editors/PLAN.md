@@ -151,7 +151,7 @@ rendering. Built on `morph` (`Editable`, `Projection`, `Buffer`).
 
 | package | milestone plan | status | findings |
 |---|---|---|---|
-| trunk | `trunk.md` | not started | — |
+| trunk | `trunk.md` | in progress (plan reviewed 2026-12-15) | — |
 | lever | `lever.md` | not started | — |
 | weave | `weave.md` | not started | — |
 | lattice | `lattice.md` | not started | — |
