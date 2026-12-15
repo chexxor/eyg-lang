@@ -745,3 +745,45 @@ the M0 evidence.
   suite honest and green); the ruling decides whether morph gains stack-safe
   `to_annotated` as trunk work. Evidence: suite 68 passed (62 + 6 L2.1),
   5 printed SKIP lines, no failures.
+- 2026-12-15, delegate (task `lattice-m2`, L2.2): **the three notations are
+  done** - text, table, diagram - as registry entries over the SAME
+  Cell/Lens vocabulary, with the registry-aware child renderer (the recorded
+  refinement) making them views: per-node dispatch, not root-only.
+  - `packages/lattice/src/lattice/notations.gleam`: `text()` (the sugar
+    layer, threaded), `table()` (records/lists as rows - `{` / `  label:
+    value` per line / `}`, and `[` / `  item` / `]`; empty record/list render
+    `{}`/`[]`), `diagram()` (case trees - `match <scrutinee>` + one indented
+    branch per line, `otherwise` last). The views: `text_view()` = [text],
+    `table_view()` = [table, text], `diagram_view()` = [diagram, text] -
+    the overlay first, `text` the catch-all (it applies to every node), so
+    every node resolves deterministically in every view.
+  - `packages/lattice/src/lattice/sugar.gleam` gained `editor_with(render,
+    node, path)` - the six editors thread `render` instead of self-recursing;
+    `editor` is `editor_with` with the self-recursive renderer. Pinned by
+    `text_view_renders_like_the_sugar_layer_test`: over all 32 corpus
+    programs the text view renders EXACTLY the sugar layer (text + lens
+    paths). The chain helpers `record_chain` / `list_chain` / `case_chain`
+    expose the editors' own peels with IR paths - ONE peel, two consumers
+    (the sugar editors and the notations), so a notation can never render a
+    chain the sugar layer would reject.
+  - **The canonical-inverse rule is honoured and pinned**: table row order is
+    `Record.fields` order (`table_row_order_is_the_fields_order_test` - 04
+    _record's record renders exactly `{\n  name: Alice\n  age: 30\n}`).
+  - **Nested dispatch works** (the refinement's point): `table_view_
+    renders_a_nested_record_as_rows_test` - 04_record's record is nested in a
+    let block and still renders as rows in the table view; the inline gathered
+    form is asserted ABSENT. Lists likewise (`05_list_pop`), cases likewise
+    (`12_tag_match`: `match ` + indented `Ok`/`Error` branches).
+  - **The recorded boundaries are pinned, not just prose**: a spread/overwrite
+    base does NOT meet the table notation (`spread_record_falls_through_to_text
+    _test`: the lookup says `text`, the render falls through to the M0 layer -
+    never a silent guess); the diagram lookup picks `diagram` for a case node
+    and `text` for a record node.
+  - **The strongest L2.2 property**: `lens_noop_identity_in_every_view_test`
+    - every lens of every view (text, table, diagram) of every one of the 32
+    corpus programs is a no-op edit that leaves the document unchanged, with
+    a vacuity guard. A notation never invents a path or a leaf value.
+  - Evidence: suite 76 passed, no failures (68 + 8 notation tests);
+    `bin/agent/gate.sh lattice` PASS (pass=2 fail=0 unverified=0
+    uncovered=0). The L2.4 signal (notation switch preserves selection and
+    undo) and the sidecar (L2.3) are the remaining M2 work items.

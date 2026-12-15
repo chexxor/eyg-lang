@@ -72,7 +72,7 @@ pub fn first_match_wins_test() {
           _ -> False
         }
       },
-      cell_tree: fn(_path, node) {
+      cell_tree: fn(_child, _path, node) {
         let #(exp, _) = node
         case exp {
           ir.Integer(value) -> cell.Constant("[" <> int.to_string(value) <> "]")
@@ -103,14 +103,14 @@ pub fn extend_gives_higher_priority_to_the_last_added_test() {
     notation.Notation(
       id: "first",
       applies_to: fn(_) { True },
-      cell_tree: fn(_path, _node) { cell.Constant("first") },
+      cell_tree: fn(_child, _path, _node) { cell.Constant("first") },
       default_for: False,
     )
   let second =
     notation.Notation(
       id: "second",
       applies_to: fn(_) { True },
-      cell_tree: fn(_path, _node) { cell.Constant("second") },
+      cell_tree: fn(_child, _path, _node) { cell.Constant("second") },
       default_for: False,
     )
   let registry =
@@ -134,7 +134,7 @@ pub fn default_entry_is_used_when_nothing_else_matches_test() {
           _ -> False
         }
       },
-      cell_tree: fn(_path, node) {
+      cell_tree: fn(_child, _path, node) {
         let #(exp, _) = node
         case exp {
           ir.Integer(_) -> cell.Constant("boxed")
@@ -156,7 +156,7 @@ pub fn lookup_is_total_without_any_default_test() {
     notation.Notation(
       id: "never",
       applies_to: fn(_) { False },
-      cell_tree: fn(_path, _node) { cell.Constant("?") },
+      cell_tree: fn(_child, _path, _node) { cell.Constant("?") },
       default_for: False,
     )
   let registry = notation.empty() |> notation.extend(never)

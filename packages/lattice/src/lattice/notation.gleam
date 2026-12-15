@@ -30,8 +30,15 @@ pub type Notation {
     id: String,
     /// Pure predicate: does this notation apply to this node?
     applies_to: fn(ir.Node(Nil)) -> Bool,
-    /// Pure renderer, the `cell.editor_at` shape: path + node -> cell tree.
-    cell_tree: fn(List(Int), ir.Node(Nil)) -> Cell,
+    /// Pure renderer. The FIRST argument is the registry-aware child
+    /// renderer (lattice.md, L2.2 design refinement): a notation is a VIEW,
+    /// so every child it builds must go back through the registry - otherwise
+    /// a self-recursive delegate (the sugar layer) swallows nested nodes and
+    /// the notation only ever fires at the document root. `render` supplies
+    /// it; a notation that ignores it renders its children with a delegate of
+    /// its own choosing.
+    cell_tree: fn(fn(List(Int), ir.Node(Nil)) -> Cell, List(Int), ir.Node(Nil)) ->
+      Cell,
     /// This entry wins when no other entry matches.
     default_for: Bool,
   )
@@ -43,12 +50,15 @@ pub type Registry {
 }
 
 /// The M0 structural dispatch: the deterministic default. Total, and proven
-/// on all 32 corpus programs at L0.2.
+/// on all 32 corpus programs at L0.2. It ignores the child renderer and
+/// recurses through `cell.editor_at` (the M0 behaviour, unchanged); views
+/// that need nested per-node dispatch put `text` (sugar, threaded) as their
+/// catch-all, not structural.
 pub fn structural() -> Notation {
   Notation(
     id: "structural",
     applies_to: fn(_) { True },
-    cell_tree: cell.editor_at,
+    cell_tree: fn(_child, path, node) { cell.editor_at(path, node) },
     default_for: True,
   )
 }
@@ -85,10 +95,15 @@ pub fn lookup(registry: Registry, node: ir.Node(Nil)) -> Notation {
   }
 }
 
-/// The cell tree for a node under `registry`, at `path`.
+/// The cell tree for a node under `registry`, at `path`. The child renderer
+/// closes over `registry`, so a notation's children are looked up again -
+/// per-node dispatch, the property that makes a notation a view.
 pub fn render(registry: Registry, path: List(Int), node: ir.Node(Nil)) -> Cell {
+  let child = fn(child_path: List(Int), child_node: ir.Node(Nil)) -> Cell {
+    render(registry, child_path, child_node)
+  }
   let notation = lookup(registry, node)
-  notation.cell_tree(path, node)
+  notation.cell_tree(child, path, node)
 }
 
 fn first_match(

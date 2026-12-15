@@ -52,22 +52,46 @@ import morph/editable as e
 /// sugared form falls back to the M0 editors, so the app can call this for
 /// every node and never forks the message surface.
 pub fn editor(node: ir.Node(Nil), path: List(Int)) -> Cell {
+  editor_with(
+    fn(child_path: List(Int), child_node: ir.Node(Nil)) -> Cell {
+      editor(child_node, child_path)
+    },
+    node,
+    path,
+  )
+}
+
+/// The threaded renderer (lattice.md, L2.2 design refinement): `render` is
+/// the child renderer the caller wants every recursive cell to go through -
+/// the notation registry supplies its own `render` here, so a nested record
+/// inside a let block still meets the table notation. `editor` is exactly
+/// `editor_with` with the self-recursive renderer (pinned by the test
+/// suite: the two agree on the whole corpus).
+pub fn editor_with(
+  render: fn(List(Int), ir.Node(Nil)) -> Cell,
+  node: ir.Node(Nil),
+  path: List(Int),
+) -> Cell {
   case editable_of(node) {
     e.Block(assigns, then, _) ->
-      with_fallback(path, node, block_editor(path, node, assigns, then))
+      with_fallback(path, node, block_editor(render, path, node, assigns, then))
     e.Function(patterns, body) ->
-      with_fallback(path, node, function_editor(path, node, patterns, body))
+      with_fallback(
+        path,
+        node,
+        function_editor(render, path, node, patterns, body),
+      )
     e.Call(func, args) ->
-      with_fallback(path, node, call_editor(path, node, func, args))
+      with_fallback(path, node, call_editor(render, path, node, func, args))
     e.Record(fields, rest) ->
-      with_fallback(path, node, record_editor(path, node, fields, rest))
+      with_fallback(path, node, record_editor(render, path, node, fields, rest))
     e.List(items, tail) ->
-      with_fallback(path, node, list_editor(path, node, items, tail))
+      with_fallback(path, node, list_editor(render, path, node, items, tail))
     e.Case(top, matches, otherwise) ->
       with_fallback(
         path,
         node,
-        case_editor(path, node, top, matches, otherwise),
+        case_editor(render, path, node, top, matches, otherwise),
       )
     // Leaves, Select and anything else the sugar layer does not cover: the M0
     // dispatch (which is itself total).
@@ -91,6 +115,136 @@ pub fn commit(
   document.replace_at(doc, root, ir.clear_annotation(rebuilt))
 }
 
+// ---------------------------------------------------------------------------
+// Chain helpers (L2.2): the peeled shapes the notations render, with IR
+// paths. They are the sugar editors' own peels, exposed so a notation renders
+// the SAME chain the sugar layer would - one peel, two consumers.
+// ---------------------------------------------------------------------------
+
+/// A record chain in display order (lattice.md, canonical-inverse rule):
+/// fields in `Record.fields` order (source order - `gather_extends` peels
+/// outside-in and reverses), each with its value node and IR path. The first
+/// field is the OUTERMOST layer of the IR chain (`to_annotated`'s fold_right
+/// shape). Error for anything but a plain record chain - a spread base is a
+/// recorded fallback boundary.
+pub fn record_chain(
+  path: List(Int),
+  node: ir.Node(Nil),
+) -> Result(List(#(String, ir.Node(Nil), List(Int))), Nil) {
+  case editable_of(node) {
+    e.Record(fields, None) -> {
+      case peel_record(path, node, fields, []) {
+        Ok(#(value_nodes, _tail_node)) -> {
+          Ok(
+            list.map2(fields, value_nodes, fn(field, value) {
+              let #(label, _value) = field
+              let #(value_path, value_node) = value
+              #(label, value_node, value_path)
+            }),
+          )
+        }
+        Error(Nil) -> Error(Nil)
+      }
+    }
+    _ -> Error(Nil)
+  }
+}
+
+/// A list chain: items with their IR paths. Error for a spread tail (a
+/// recorded fallback boundary) or anything but a plain list chain.
+pub fn list_chain(
+  path: List(Int),
+  node: ir.Node(Nil),
+) -> Result(List(#(ir.Node(Nil), List(Int))), Nil) {
+  case editable_of(node) {
+    e.List(items, None) -> {
+      case peel_cons(path, node, items, []) {
+        Ok(#(item_nodes, tail_node, _tail_path)) -> {
+          case tail_node {
+            #(ir.Tail, _) -> {
+              Ok(
+                list.map(item_nodes, fn(item) {
+                  let #(item_path, item_node) = item
+                  #(item_node, item_path)
+                }),
+              )
+            }
+            _ -> Error(Nil)
+          }
+        }
+        Error(Nil) -> Error(Nil)
+      }
+    }
+    _ -> Error(Nil)
+  }
+}
+
+/// A case chain: the scrutinee node and path, the branches in display order
+/// (label, node, path), and the optional otherwise (node, path). Error for
+/// anything but a plain case chain.
+pub fn case_chain(
+  path: List(Int),
+  node: ir.Node(Nil),
+) -> Result(
+  #(
+    ir.Node(Nil),
+    List(Int),
+    List(#(String, ir.Node(Nil), List(Int))),
+    Option(#(ir.Node(Nil), List(Int))),
+  ),
+  Nil,
+) {
+  let #(exp, _meta) = node
+  case exp {
+    // The outermost Apply wraps the match chain with the scrutinee (the
+    // shape case_editor matches).
+    ir.Apply(chain, top_node) -> {
+      case editable_of(node) {
+        e.Case(_top, matches, otherwise) -> {
+          case peel_case(descend(path, 0), chain, matches, []) {
+            Ok(#(branch_nodes, other_node, other_path)) -> {
+              case otherwise, other_node {
+                None, #(ir.NoCases, _) -> {
+                  Ok(#(
+                    top_node,
+                    descend(path, 1),
+                    branches(matches, branch_nodes),
+                    None,
+                  ))
+                }
+                Some(_), #(ir.NoCases, _) -> Error(Nil)
+                None, _ -> Error(Nil)
+                Some(_), _ -> {
+                  Ok(#(
+                    top_node,
+                    descend(path, 1),
+                    branches(matches, branch_nodes),
+                    Some(#(other_node, other_path)),
+                  ))
+                }
+              }
+            }
+            Error(Nil) -> Error(Nil)
+          }
+        }
+        _ -> Error(Nil)
+      }
+    }
+    _ -> Error(Nil)
+  }
+}
+
+fn branches(
+  matches: List(#(String, e.Expression)),
+  branch_nodes: List(#(List(Int), ir.Node(Nil))),
+) -> List(#(String, ir.Node(Nil), List(Int))) {
+  list.map2(matches, branch_nodes, fn(match, branch) {
+    let #(label, _value) = match
+    let #(branch_path, branch_node) = branch
+    #(label, branch_node, branch_path)
+  })
+}
+
 fn with_fallback(
   path: List(Int),
   node: ir.Node(Nil),
@@ -104,12 +258,6 @@ fn with_fallback(
 
 fn editable_of(node: ir.Node(Nil)) -> e.Expression {
   e.from_annotated(node)
-}
-
-/// One child cell: the sugar editor at `path`, which falls back to M0 by
-/// itself - the recursion is one function, not two.
-fn child(path: List(Int), node: ir.Node(Nil)) -> Cell {
-  editor(node, path)
 }
 
 fn descend(path: List(Int), index: Int) -> List(Int) {
@@ -151,19 +299,21 @@ fn join_cells(cells: List(Cell), sep: String) -> List(Cell) {
 // ---------------------------------------------------------------------------
 
 fn block_editor(
+  render: fn(List(Int), ir.Node(Nil)) -> Cell,
   path: List(Int),
   node: ir.Node(Nil),
   assigns: List(#(e.Pattern, e.Expression)),
   _then: e.Expression,
 ) -> Result(Cell, Nil) {
-  case walk_block(path, node, assigns, []) {
+  case walk_block(render, path, node, assigns, []) {
     Ok(#(rows, tail_node, tail_path)) ->
-      Ok(cell.Collection(list.append(rows, [child(tail_path, tail_node)])))
+      Ok(cell.Collection(list.append(rows, [render(tail_path, tail_node)])))
     Error(Nil) -> Error(Nil)
   }
 }
 
 fn walk_block(
+  render: fn(List(Int), ir.Node(Nil)) -> Cell,
   path: List(Int),
   node: ir.Node(Nil),
   assigns: List(#(e.Pattern, e.Expression)),
@@ -172,9 +322,12 @@ fn walk_block(
   case assigns {
     [] -> Ok(#(list.reverse(acc), node, path))
     [assign, ..rest] ->
-      case consume_assign(path, node, assign) {
+      case consume_assign(render, path, node, assign) {
         Ok(#(next_node, consumed, row)) ->
-          walk_block(steps(path, consumed), next_node, rest, [row, ..acc])
+          walk_block(render, steps(path, consumed), next_node, rest, [
+            row,
+            ..acc
+          ])
         Error(Nil) -> Error(Nil)
       }
   }
@@ -184,6 +337,7 @@ fn walk_block(
 // node, how many lets were consumed (one [1] step each from the assignment's
 // path), and the row cell.
 fn consume_assign(
+  render: fn(List(Int), ir.Node(Nil)) -> Cell,
   path: List(Int),
   node: ir.Node(Nil),
   assign: #(e.Pattern, e.Expression),
@@ -203,6 +357,7 @@ fn consume_assign(
                 body,
                 1,
                 assign_row(
+                  render,
                   [const_cell("let "), const_cell(name), const_cell(" = ")],
                   path,
                   definition,
@@ -211,19 +366,21 @@ fn consume_assign(
           }
         // A Destructure assignment maps its value to the base let's
         // definition and consumes the base let plus the fused field lets.
-        e.Destructure(_) -> consume_destructure(path, label, definition, body)
+        e.Destructure(_) ->
+          consume_destructure(render, path, label, definition, body)
       }
     _ -> Error(Nil)
   }
 }
 
 fn assign_row(
+  render: fn(List(Int), ir.Node(Nil)) -> Cell,
   prefix: List(Cell),
   path: List(Int),
   value: ir.Node(Nil),
 ) -> Cell {
   cell.Collection(
-    list.append(prefix, [child(descend(path, 0), value), const_cell("\n")]),
+    list.append(prefix, [render(descend(path, 0), value), const_cell("\n")]),
   )
 }
 
@@ -231,6 +388,7 @@ fn assign_row(
 // (the shape morph's do_gather_destructure matches). Collect the field names
 // for the pattern text; the final continuation is the node the walk stops at.
 fn consume_destructure(
+  render: fn(List(Int), ir.Node(Nil)) -> Cell,
   path: List(Int),
   base_label: String,
   base_definition: ir.Node(Nil),
@@ -247,7 +405,12 @@ fn consume_destructure(
           Ok(#(
             final_node,
             list.length(fields) + 1,
-            assign_row([const_cell(pattern_text)], path, base_definition),
+            assign_row(
+              render,
+              [const_cell(pattern_text)],
+              path,
+              base_definition,
+            ),
           ))
         }
       }
@@ -291,6 +454,7 @@ fn join_strings(items: List(String), sep: String) -> String {
 // ---------------------------------------------------------------------------
 
 fn function_editor(
+  render: fn(List(Int), ir.Node(Nil)) -> Cell,
   path: List(Int),
   node: ir.Node(Nil),
   patterns: List(e.Pattern),
@@ -315,7 +479,7 @@ fn function_editor(
               list.append(
                 join_cells(param_cells, ", "),
                 list.append([const_cell(") -> ")], [
-                  child(zeros(path, k), final_node),
+                  render(zeros(path, k), final_node),
                 ]),
               ),
             )),
@@ -360,6 +524,7 @@ fn peel_lambdas(
 // ---------------------------------------------------------------------------
 
 fn call_editor(
+  render: fn(List(Int), ir.Node(Nil)) -> Cell,
   path: List(Int),
   node: ir.Node(Nil),
   _func: e.Expression,
@@ -368,10 +533,10 @@ fn call_editor(
   let n = list.length(args)
   case peel_call(path, node, n, []) {
     Ok(#(func_node, arg_nodes)) -> {
-      let arg_cells = build_arg_cells(path, arg_nodes, n, 0, [])
+      let arg_cells = build_arg_cells(render, path, arg_nodes, n, 0, [])
       Ok(
         cell.Collection(list.append(
-          [child(zeros(path, n), func_node), const_cell("(")],
+          [render(zeros(path, n), func_node), const_cell("(")],
           list.append(join_cells(arg_cells, ", "), [const_cell(")")]),
         )),
       )
@@ -382,6 +547,7 @@ fn call_editor(
 
 // The argument cells in source order: args[i] sits at [0^(n-1-i), 1].
 fn build_arg_cells(
+  render: fn(List(Int), ir.Node(Nil)) -> Cell,
   path: List(Int),
   nodes: List(ir.Node(Nil)),
   n: Int,
@@ -391,8 +557,8 @@ fn build_arg_cells(
   case nodes {
     [] -> list.reverse(acc)
     [node, ..rest] -> {
-      let cell = child(list.append(zeros(path, n - 1 - i), [1]), node)
-      build_arg_cells(path, rest, n, i + 1, [cell, ..acc])
+      let cell = render(list.append(zeros(path, n - 1 - i), [1]), node)
+      build_arg_cells(render, path, rest, n, i + 1, [cell, ..acc])
     }
   }
 }
@@ -424,6 +590,7 @@ fn peel_call(
 // ---------------------------------------------------------------------------
 
 fn record_editor(
+  render: fn(List(Int), ir.Node(Nil)) -> Cell,
   path: List(Int),
   node: ir.Node(Nil),
   fields: List(#(String, e.Expression)),
@@ -441,7 +608,7 @@ fn record_editor(
               let #(value_path, value_node) = value
               cell.Collection([
                 const_cell(label <> ": "),
-                child(value_path, value_node),
+                render(value_path, value_node),
               ])
             })
           Ok(
@@ -495,6 +662,7 @@ fn peel_record(
 // ---------------------------------------------------------------------------
 
 fn list_editor(
+  render: fn(List(Int), ir.Node(Nil)) -> Cell,
   path: List(Int),
   node: ir.Node(Nil),
   items: List(e.Expression),
@@ -509,7 +677,7 @@ fn list_editor(
           let item_cells =
             list.map(item_nodes, fn(item) {
               let #(item_path, item_node) = item
-              child(item_path, item_node)
+              render(item_path, item_node)
             })
           // rest = None means the chain ends at the bare Tail node.
           case tail_node {
@@ -561,6 +729,7 @@ fn peel_cons(
 // ---------------------------------------------------------------------------
 
 fn case_editor(
+  render: fn(List(Int), ir.Node(Nil)) -> Cell,
   path: List(Int),
   node: ir.Node(Nil),
   _top: e.Expression,
@@ -576,13 +745,13 @@ fn case_editor(
           // otherwise = None means the chain ends at the bare NoCases node.
           case otherwise, other_node {
             None, #(ir.NoCases, _) ->
-              build_case(path, top_node, matches, branch_nodes, [])
+              build_case(render, path, top_node, matches, branch_nodes, [])
             Some(_), #(ir.NoCases, _) -> Error(Nil)
             None, _ -> Error(Nil)
             Some(_), _ ->
-              build_case(path, top_node, matches, branch_nodes, [
+              build_case(render, path, top_node, matches, branch_nodes, [
                 const_cell("; otherwise "),
-                child(other_path, other_node),
+                render(other_path, other_node),
               ])
           }
         Error(Nil) -> Error(Nil)
@@ -592,6 +761,7 @@ fn case_editor(
 }
 
 fn build_case(
+  render: fn(List(Int), ir.Node(Nil)) -> Cell,
   path: List(Int),
   top_node: ir.Node(Nil),
   matches: List(#(String, e.Expression)),
@@ -604,14 +774,14 @@ fn build_case(
       let #(branch_path, branch_node) = branch
       cell.Collection([
         const_cell(label <> " -> "),
-        child(branch_path, branch_node),
+        render(branch_path, branch_node),
       ])
     })
   Ok(
     cell.Collection(list.append(
       [
         const_cell("match "),
-        child(descend(path, 1), top_node),
+        render(descend(path, 1), top_node),
         const_cell(" { "),
       ],
       list.append(
