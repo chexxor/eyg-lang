@@ -1,0 +1,15 @@
+name = "holes"
+version = "0.0.0"
+target = "javascript"
+
+description = "Typed-holes editor prototype: the document is an IR term with explicit Vacant holes; fill, split and abstract move terms through holes so every intermediate state stays a legal term the checker classifies (docs/plan/structured-editors/prototypes.md P0.3)."
+licences = ["Apache-2.0"]
+
+[dependencies]
+gleam_stdlib = ">= 0.44.0 and < 2.0.0"
+eyg_analysis = { path = "../gleam_analysis" }
+eyg_ir = { path = "../gleam_ir" }
+eyg_parser = { path = "../gleam_parser" }
+
+[dev-dependencies]
+gleeunit = ">= 1.0.0 and < 2.0.0"

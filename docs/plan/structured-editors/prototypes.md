@@ -141,6 +141,35 @@ the source rates its cost highest. The operator picks any two.
 
 ## Review
 
+- 2026-12-15, delegate (P0.3 executed, task `next-two-editors-m0`):
+  typed-holes prototype built at M0 depth as `packages/holes/` (javascript
+  target; deps gleam_stdlib + the in-repo eyg_ir, eyg_parser, eyg_analysis -
+  no new external dependency; registered in CONTRIBUTING.md's javascript
+  list). The document is the IR term itself (`ir.Node(Expression(Nil))` with
+  `Vacant` holes); `fill`, `abstract` and `split` are pure and `fill_by_name`
+  reuses `ir.link.fill` (the declared-hole form the checker's extern table
+  names); classification is `eyg_analysis`'s checker reused with no new pass
+  (`classify` splits the reports into `Todo` and everything else).
+  **Kill signal: SURVIVES.** Evidence over the 32-program corpus snapshot
+  (generated from the manifest by `generate/corpus_snapshot.sh`): 15849
+  abstract/fill + 8282 split/refill round trips over every position of every
+  program; 2351 intermediate states classified by the checker, whose `Todo`
+  reports are exactly the document's holes; 736 Lookup boundaries (the
+  realistic imports - the same boundary `eyg check` carries). Gate:
+  `bin/agent/gate.sh holes` PASS (pass=2 fail=0, 69s); audit.sh exit 0.
+  Demos: 09_hole fill (incomplete -> complete), abstract, split scaffold,
+  text entry + declared-hole fill. Two deviations from the plan's letter,
+  recorded: (1) morph `Editable`/`Projection` is NOT the M0 document -
+  `from_annotated` panics on bare cons/extend/overwrite and carries the F5
+  destructuring gap, and the plan's Shape names the IR term, so morph
+  projection stays a host concern (post-M0, as lattice demonstrated). (2) The
+  classification sweep is exhaustive over small/medium/realistic and strided
+  (32) over the large class: the large programs are 2400-3250-position chains
+  and a full sweep is quadratic - one program alone timed out at 300 s before
+  the sweep split into legality (every position, no inference) +
+  classification (scheduled positions). Legality and round trip still cover
+  every position of every program.
+
 - 2026-12-15, delegate (finalisation, task `next-two-editors-scope`):
   selection ruled by the operator - **B (typed holes) + A (tile-based
   hybrid)**, recommendation approved (PLAN.md D8). Plan finalised before any
