@@ -192,3 +192,39 @@ findings document written, plan Review updated) before weave starts
   `entry.eyg` not re-run for this package.
 
   M0 complete. Next: M1 (L1.1 provenance investigation).
+
+- 2026-12-15, delegate (L1.1 provenance investigation): **the interpreter
+  exposes no value->node-path side table.** `eyg_interpreter` is a CEK
+  machine (`state.gleam`): `eval`/`apply`/`call` thread a `meta` span for
+  diagnostics but the produced `Value` carries no provenance, and the only
+  `Trace` is for stack traces. This confirms the source doc: provenance is
+  "the core research component" and must be built.
+
+  **Decision (L1.1): a lever-local shadow tracer, not an interpreter
+  change.** `eyg_interpreter`'s `Value(m, context)` is shared by the CLI,
+  website, morph and overlay; adding provenance to it is a breaking change
+  to a package every host builds, for a feature only lever needs. So
+  `lever/provenance.gleam` is a pure evaluator over the **pure IR subset**
+  (let, lambda, apply, variable, integer/string/binary literals, record
+  construction via Empty/Extend/Overwrite, list construction via Tail/Cons,
+  select, tag, case/NoCases) that returns the value *and* a provenance
+  mapping each value leaf to the IR node that produced it. Rationale:
+  - zero risk to shared packages (no gleam-gate ripple, no snapshot
+    review);
+  - M1's lenses (constant, record field, list element) are all pure;
+  - the source doc explicitly endorses a "shadow trace mode";
+  - programs that need builtins or effects fall through to the freshness
+    gate (L1.5): the real interpreter renders them, editing is refused with
+    "the code that made this" (L1.4).
+
+  **Divergence control:** for every pure corpus program a property test
+  asserts the shadow tracer's value equals the real interpreter's value, so
+  the canvas can show the traced value without drifting from M0.
+
+  **Honest scope:** the tracer is not an optimizing evaluator (pitfall 2 is
+  satisfied by construction - it is the only evaluator for traced programs,
+  and a shadow of the unoptimized path for the rest). Builtins are out of
+  scope at M1: a value whose origin is a builtin call is "computed",
+  editable only where a record/list leaf inside it is a literal. The
+  learn-or-kill signal (is tracing through apply/let tractable?) is
+  answered by what this tracer covers and where it stops.
