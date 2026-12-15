@@ -193,7 +193,7 @@ trigger before the work item that needs it (task `operator-decisions`).
 | O1 | gleeunit dev-dependency for editors/perf smoke tests | deferred | when a perf smoke test first needs it (the trunk harness runs without it) |
 | O2 | morph walk-closure extension timing | deferred | when lattice M1 (zipper navigation) or another editor first needs it |
 | O3 | which two editor prototypes to build (source's paradigms table) | deferred | before `next-two-editors-scope` work starts |
-| O4 | lever M2 coverage: extend the shadow tracer to builtins, or add pure list/constant demo programs to the corpus | deferred | at lever-m2 start (L2.1) |
+| O4 | lever M2 coverage: extend the shadow tracer to builtins, or add pure list/constant demo programs to the corpus | **trigger fired — asked 2026-12-15, awaiting ruling** | options, verified facts and recommendation recorded in `lever.md` L2.1; L2.3 (the measurement) is done and stable under every outcome (b864cc5e); L2.2 waits on the ruling |
 | — | LSP server home for weave M1 | **resolved by delegate**: `gleam_cli` (JS-only, bun — the runtime a VS Code adapter spawns; already depends on `eyg_parser` with the CST, `eyg_analysis`, `eyg_interpreter`; no new package, no new dependency, no escalation). The `packages/weave` split stays deferred; a separate package would be a new `gleam.toml` and needs an explicit operator flag. | revisit if the LSP outgrows `gleam_cli` |
 
 ## 9. Status board
