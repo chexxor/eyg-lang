@@ -844,3 +844,12 @@ the M0 evidence.
   notations, layout sidecar, signal demonstrated, demo shown. Principles and pitfalls
   re-read: the notation is a view, never a second document; the sidecar is never
   load-bearing; every signal line is executed, not asserted in prose.
+- 2026-12-15, delegate (operator rulings, PLAN.md D8): **F5 ruled B-for-now** —
+  proceed with the finding; the destructuring carve-out and the
+  `destructuring_programs_drift_test` pin stay. The long-term path is A (fix the
+  reverse direction + the AssignField/AssignPattern granularity pair, then delete
+  carve-out and pin), triggered by the first editor that needs destructuring
+  navigation. **F6 deferral confirmed** — the coverage skip above depth 200 stays
+  (printed, not silent) until `to_annotated` is stack-safe; triggered by the first
+  program needing round-trip above that depth. Both deferred paths are recorded in
+  `notes/structured-editors-future-options.md`.

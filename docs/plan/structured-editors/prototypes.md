@@ -5,10 +5,11 @@ Level 2 of 3 (PLAN.md §4). This plan owns the work items of goal tasks
 prototypes at M0 depth, selected by the operator from the source doc's
 "Paradigms worth considering" table (source §2; `SOURCE.md` line 162).
 
-**Status: DRAFT — selection PENDING (open decision O3, PLAN.md §8.1).** The
-candidate analyses below are decision material. The plan is finalised - two
-candidates selected, work items committed, Review filled in - after the
-operator's ruling. **No prototype code starts before that.**
+**Status: FINAL 2026-12-15 — selection ruled: B (typed holes, Hazelnut) + A
+(tile-based hybrid, tylr); the operator approved the recommendation (PLAN.md
+D8, §8.1 O3).** The candidate analyses below remain the decision record —
+including the two NOT built (C, D), mirrored in
+`notes/structured-editors-future-options.md`. Work starts at P0.3.
 
 ## Why this exists
 
@@ -111,15 +112,46 @@ and weave's CST is reusable. D has the lowest marginal cost but lattice M0
 already demonstrated its central datum; C is the most redundant with lever and
 the source rates its cost highest. The operator picks any two.
 
-## Work items (finalised after the ruling)
+## Work items (finalised 2026-12-15 after the ruling)
 
-- **P0.1** - selection recorded in PLAN.md §8.1 (O3 ruled) and here.
-- **P0.2** - this plan finalised: work items for the two selected prototypes
-  (M0 scope, learn-or-kill signal, gate per prototype), Review filled in.
-- **P0.3** - prototype 1 at M0 depth on the corpus; signal recorded; gates.
-- **P0.4** - prototype 2 at M0 depth on the corpus; signal recorded; gates.
+- **P0.1** - DONE 2026-12-15: selection recorded (PLAN.md §8.1 O3 ruled
+  B + A; D8 carries the F5/F6/gate.sh rulings).
+- **P0.2** - DONE 2026-12-15: this plan finalised (below); Review filled.
+  No prototype code exists before this point.
+- **P0.3 — typed holes prototype (Hazelnut), M0 depth.** Shape: the document
+  is an IR term with explicit `Vacant` holes; the operations fill, split and
+  abstract move terms through holes so every intermediate state stays a legal
+  IR term; the analysis pass classifies each state (complete vs "code
+  incomplete"). Reuses: morph `Editable`/`Projection`; the analysis pass;
+  corpus `09_hole.eyg`. Package shape: a new `packages/` package following the
+  lever/lattice pattern, dependencies limited to what those already use - a
+  new external dependency is an escalation, not a detail. Demo on the corpus:
+  hole-bearing programs edited through the prototype, one program per
+  operation. **Learn-or-kill signal:** is every intermediate editing state a
+  legal IR term, and does the checker classify each one without a new pass?
+  Gate: `bin/agent/gate.sh` on every touched package.
+- **P0.4 — tile-based hybrid prototype (tylr), M0 depth.** Shape: a text
+  document; the tile tree is delimiter groups (shards inside); an edit
+  regroups only the affected tiles, and regrouping must restore the partition
+  of the whole document. Reuses: weave's lossless CST for the text surface and
+  spans. Same package-shape rule as P0.3. Demo on the corpus: programs edited
+  through the tile layer, round-trip after edits. **Learn-or-kill signal:**
+  after one edit, does regrouping restore the tile partition of the whole
+  document (round-trip property over the corpus)? Gate likewise.
 
 ## Review
 
-(empty - filled when the selection is ruled and the plan is finalised,
-before any prototype work item starts)
+- 2026-12-15, delegate (finalisation, task `next-two-editors-scope`):
+  selection ruled by the operator - **B (typed holes) + A (tile-based
+  hybrid)**, recommendation approved (PLAN.md D8). Plan finalised before any
+  prototype code: P0.3/P0.4 carry the M0 scope, reuse list, kill signal and
+  gate for each prototype; the package-shape rule (new package, no new
+  external dependency without escalation) is stated so the escalation boundary
+  is explicit before work starts. The four candidate analyses above remain the
+  decision record, including the two not built (C, D) - mirrored in
+  `notes/structured-editors-future-options.md` so a future extension does not
+  re-derive them. Self-review per PLAN.md §4 (no scope- or cost-changing
+  revision, so self-review is the review): the plan follows the
+  lever.md/weave.md/lattice.md pattern (work items, signals, gates, Review);
+  the M0 depth contract comes from D5; the kill signals are the source doc's
+  own cost notes turned into falsifiable questions.
