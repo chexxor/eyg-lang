@@ -164,6 +164,9 @@ One line per guide, grouped as the website navigation groups them.
 - [IR semantics reference](/guides/ir-semantics-reference) - reference: the IR
   node taxonomy, evaluation rules, effect algebra, builtins and the guarantees
   every implementation shares.
+- [EYG type system reference](/guides/eyg-type-system-reference) - reference:
+  the type taxonomy, inference, type variables, mismatch semantics and effect
+  typing.
 - [Implementing EYG](/guides/implementing-eyg) - how-to: build a runtime or
   compiler against the IR and the conformance suites.
 

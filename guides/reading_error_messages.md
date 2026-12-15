@@ -415,7 +415,9 @@ The vocabulary is eight reasons; the first is the type mismatch this page opened
 first, then the **supplied** one - the type the position needs, then the type the value at the caret
 has - and the frame line says where the requirement came from: the callee's parameter, the body use
 that fixed a lambda's parameter, the first element of a list. When the disagreement is that the
-callee is not a function at all, the message says so instead of naming two types.
+callee is not a function at all, the message says so instead of naming two types. The type taxonomy
+and how inference names the types a mismatch can carry are the
+[EYG type system reference](/guides/eyg-type-system-reference).
 
 ```sh
 eyg check -c '!int_add(1, "2")'

@@ -8,6 +8,9 @@ order: 220
 Builtins are runtime-provided functionality.
 They used in scripts with the syntax `!name`.
 
+The type names used in the signatures below are defined in the
+[EYG type system reference](/guides/eyg-type-system-reference).
+
 Builtins have the same behaviour over all EYG implementations.
 A runtime agnostic test suite for builtins is [available](https://github.com/CrowdHailer/eyg-lang/blob/main/spec/evaluation/builtins_suite.json).
 
