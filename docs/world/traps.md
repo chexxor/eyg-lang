@@ -64,3 +64,7 @@ records the move (`notes/porting-modula-world-model.md`) stays local to `error-r
 - 2026-12-15 — `make_manifest.sh` `cd`s into `editors/corpus` before invoking `$EYG`, so a
   relative `EYG` path dies with exit 127 (the header's "run from the repository root" is a
   red herring). Pass an absolute path. verify: `grep -q 'cd "$(dirname "$0")/.."' editors/corpus/generate/make_manifest.sh`
+
+- 2026-12-15 — `gleam format` (1.19.2) line-wraps a leading `not` onto its own line and the parser
+  then reads `not` as an unknown variable; spell negation with a `case` (recorded in lattice.md).
+  verify: `grep -q 'fn negates' packages/lattice/test/lattice/app_test.gleam`
