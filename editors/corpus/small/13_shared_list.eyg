@@ -1,0 +1,4 @@
+// small 13: one let-bound list, two record fields - shared use (L2.3).
+let items = [1, 2, 3]
+let pair = {first: items, second: items}
+pair

@@ -21,6 +21,8 @@ features_for() {
     10_destructure) echo "records,destructuring" ;;
     11_infix) echo "operators" ;;
     12_tag_match) echo "tags,match" ;;
+    13_shared_list) echo "lists,records,shared" ;;
+    14_numeric_record) echo "records" ;;
     01_word_stats) echo "strings,lists,folds" ;;
     02_sign_counts) echo "lists,match,records,folds" ;;
     03_record_pipeline) echo "records,destructuring" ;;

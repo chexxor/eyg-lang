@@ -14,15 +14,18 @@ import lever/run
 //
 // Two surfaces are measured:
 //
-// - the corpus: the three programs below are the WHOLE editable corpus
-//   surface. 09_hole is refused by the tracer (a hole has no value); every
-//   other corpus program uses builtins, imports or externs and falls through
-//   to the freshness gate (L1.5). 03_identity's lambda application traces to
-//   Computed, so it freezes (L1.4) and offers no gesture at all.
+// - the corpus: the five programs below are the WHOLE editable corpus
+//   surface (13 and 14 joined at the L2.1 ruling - PLAN.md D7 - to give the
+//   list-element and constant lenses a demonstrable home, with 13 carrying
+//   the shared use the L2.3 finding asked for). 09_hole is refused by the
+//   tracer (a hole has no value); every other corpus program uses builtins,
+//   imports or externs and falls through to the freshness gate (L1.5).
+//   03_identity's lambda application traces to Computed, so it freezes
+//   (L1.4) and offers no gesture at all.
 // - designed probes: the ambiguity phenomena the tracer can produce (shared
-//   let-bound use, duplicated values), which the corpus does not contain.
-//   The finding for O4 (the coverage decision) is recorded in lever.md: the
-//   corpus surface is too thin to measure the rate on alone.
+//   let-bound use, duplicated values), which the corpus did not contain
+//   before D7. The L2.3 finding recorded in lever.md: without 13 and 14 the
+//   corpus surface was too thin to measure the rate on alone.
 
 fn report_of(src: String) -> ambiguity.Report {
   let assert Ok(node) = run.source_to_node(src)
@@ -39,6 +42,16 @@ const corpus_04_record =
 
 const corpus_10_destructure =
   "// small 10: record destructuring in let.\nlet person = {name: \"Bob\", age: 25, admin: True({})}\nlet {name, age} = person\n{name}"
+
+// Added at the L2.1 ruling (PLAN.md D7): the demo programs for the
+// list-element and constant lenses. 13 carries the shared use the L2.3
+// finding asked for: one let-bound list feeding two record fields, so every
+// element position is scope-ambiguous (one patch, both lists).
+const corpus_13_shared_list =
+  "// small 13: one let-bound list, two record fields - shared use (L2.3).\nlet items = [1, 2, 3]\nlet pair = {first: items, second: items}\npair"
+
+const corpus_14_numeric_record =
+  "// small 14: numeric record fields - constant lens targets (L2.2).\nlet point = {x: 3, y: 4}\npoint"
 
 pub fn corpus_03_identity_offers_no_gestures_test() {
   // The identity application's result is Computed: the tracer does not
@@ -141,6 +154,37 @@ pub fn let_chain_sharing_test() {
   ))
 }
 
+pub fn corpus_13_shared_list_is_scope_ambiguous_test() {
+  // Six positions, three provenance paths: every element of either list
+  // patches the shared literal, changing both lists. The demo shows the M3
+  // chooser's "apply to all occurrences" question without a chooser.
+  report_of(corpus_13_shared_list)
+  |> should.equal(
+    ambiguity.Report(
+      gestures: 6,
+      pinned: 6,
+      multi_edit_ambiguous: 0,
+      scope_ambiguous: 6,
+      duplicated: 0,
+    ),
+  )
+}
+
+pub fn corpus_14_numeric_record_pins_its_gestures_test() {
+  // Two numeric leaves, distinct paths: the constant lens's demo targets,
+  // every gesture pinned.
+  report_of(corpus_14_numeric_record)
+  |> should.equal(
+    ambiguity.Report(
+      gestures: 2,
+      pinned: 2,
+      multi_edit_ambiguous: 0,
+      scope_ambiguous: 0,
+      duplicated: 0,
+    ),
+  )
+}
+
 pub fn invariant_pinned_plus_multi_is_gestures_test() {
   // The measurement's invariant: every gesture's own path always satisfies,
   // so every gesture is pinned or multi-edit-ambiguous - never unsatisfied.
@@ -148,6 +192,8 @@ pub fn invariant_pinned_plus_multi_is_gestures_test() {
     report_of(corpus_03_identity),
     report_of(corpus_04_record),
     report_of(corpus_10_destructure),
+    report_of(corpus_13_shared_list),
+    report_of(corpus_14_numeric_record),
     report_of("let x = 5\nlet pair = {a: x, b: x}\npair"),
     report_of("let x = 5\nlet pair = {a: x, b: x, c: 7}\npair"),
     report_of("let pair = {a: 5, b: 5}\npair"),
