@@ -144,7 +144,7 @@ for pkg in "${pkgs[@]}"; do
 
   (
     cd "packages/$pkg"
-    gleam format --check src test
+    gleam format --check src test || exit 1
     for t in ${target_list# }; do
       if [ "$t" = "beam" ]; then
         gleam build --warnings-as-errors && gleam test
