@@ -11,6 +11,7 @@ the command that re-checks each one. Task state and session narrative do not bel
 | bin/ | bin/agent: the executable gates agents run before they claim a change is done: gate.sh (target-aware, fails closed), gate-all.sh, audit.sh (anti-rot linter for AGENTS.md and .agents/skills), new-skill.sh. |
 | dark/ | Effect work that is not safe enough for a package: site integrations (dnsimple, netlify) kept out of the public library. |
 | docs/ | The project world model (docs/world/) that the world_model tool reads: tier-0 map, entity pages, invariants, traps and decisions, each claim carrying a verify command. |
+| editors/ | editors/: assets shared by the three structured-editor experiments - the benchmark corpus (programs, manifest, selection harness) and generators; see docs/plan/structured-editors/PLAN.md. |
 | examples/ | Standalone demos outside the package library, e.g. an Erlang counter agent. |
 | eyg_packages/ | The EYG standard library: each package has entry.eyg (or index.eyg.json) and exposes its tests as the `tests` field. |
 | guides/ | Human documentation: syntax, effects, CLI, installation and embedding guides. |
