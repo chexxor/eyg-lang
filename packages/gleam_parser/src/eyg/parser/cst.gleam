@@ -137,20 +137,45 @@ fn build(stream: List(#(t.Token, Span)), node: ir.Node(Span)) -> Node {
     list.fold(children, #([], stream), fn(acc, child) {
       let #(nodes, rest) = acc
       let #(_, child_span) = child
-      let substream =
-        list.filter(rest, fn(item) {
-          let #(_, at) = item
-          contains(at, child_span)
-        })
-      let rest =
-        list.filter(rest, fn(item) {
-          let #(_, at) = item
-          !contains(at, child_span)
-        })
+      let #(substream, rest) = claim(rest, child_span)
       #([build(substream, child), ..nodes], rest)
     })
   let mine = list.map(remaining, leaf)
   Branch(node:, children: order(list.append(mine, branches)))
+}
+
+/// Partition `stream` into the items contained in `span` and the rest, in one
+/// pass. Both lists keep stream order, so the partition is exactly the one the
+/// pair of filters it replaces produced (weave W1.3: those two full passes per
+/// child were the per-keystroke bottleneck on the large corpus tier). Token
+/// starts are non-decreasing, so once a token starts after the span ends no
+/// later token can be inside it either: the untouched tail is all unclaimed
+/// and the scan stops there.
+fn claim(
+  stream: List(#(t.Token, Span)),
+  span: Span,
+) -> #(List(#(t.Token, Span)), List(#(t.Token, Span))) {
+  let #(_, span_end) = span
+  case stream {
+    [] -> #([], [])
+    [item, ..tail] -> {
+      let #(_, at) = item
+      case at.0 > span_end {
+        True -> #([], [item, ..tail])
+        False ->
+          case contains(at, span) {
+            True -> {
+              let #(yes, no) = claim(tail, span)
+              #([item, ..yes], no)
+            }
+            False -> {
+              let #(yes, no) = claim(tail, span)
+              #(yes, [item, ..no])
+            }
+          }
+      }
+    }
+  }
 }
 
 fn leaf(item: #(t.Token, Span)) -> Node {

@@ -202,7 +202,7 @@ trigger before the work item that needs it (task `operator-decisions`).
 |---|---|---|---|
 | trunk | `trunk.md` | complete 2026-12-15 (Review filled in) | `editors/perf/README.md` + trunk.md Review: repeatability answer, morph walk-closure finding |
 | lever | `lever.md` | complete 2026-12-15 (M0+M1, Review filled in) | `lever.md` Review: all 8 value constructors render; 25/30 corpus; no package resolution in browser scope; M1 provenance tracing tractable for the pure subset, browser-editable surface is pure record programs |
-| weave | `weave.md` | M0 complete 2026-12-15 (kill gate PASSED 30/30); M1 next | `weave.md` Review: lossless CST in `gleam_parser`, span-slicing render; IR spans overlap + trailing-let empty span → top-down partition, orphan hoisting (lossless, nesting degraded); `ir->cst` deferred to M1; hermetic corpus snapshot |
+| weave | `weave.md` | M0 complete 2026-12-15 (kill gate PASSED 30/30); M1 in progress (W1.3 measured: LEARN — BEAM < 100 ms everywhere, JS needs debounce >= 150 ms on the large tier) | `weave.md` Review: lossless CST in `gleam_parser`, span-slicing render; IR spans overlap + trailing-let empty span → top-down partition, orphan hoisting (lossless, nesting degraded); `ir->cst` deferred to M1; hermetic corpus snapshot; W1.3 single-pass `claim` build optimization ~2.5-2.9x JS, regression ceiling asserted |
 | lattice | `lattice.md` | planned 2026-12-15 (created at plan-revision); work not started | — |
 
 ## Review

@@ -128,6 +128,36 @@ hold at 100%, weave stops and reports (the named kill gate in the goal).
   enough for per-keystroke use?* — measured on the corpus (wall time, per
   AGENTS.md "measure before you quote a cost"). Gate: a measured per-keystroke
   budget on the large corpus programs, recorded.
+
+  **Measured 2026-12-15, post-optimization** (warm, slowest of 10, wall time,
+  `test/eyg/parser/edit_perf_test.gleam`; large tier = the 5 corpus programs
+  >= 4000 bytes; "full" = lex + drops + block + CST build + render):
+
+  | program | BEAM full | JS full | pre-opt BEAM | pre-opt JS |
+  |---|---|---|---|---|
+  | large/01_chain | 56.0 ms | 134.6 ms | 98.4 | 376 |
+  | large/02_record | 22.8 | 43.2 | 34.7 | 113 |
+  | large/03_tower | 72.1 | 122.5 | 97.3 | 308 |
+  | large/04_big_list | 28.1 | 47.7 | 46.8 | 135 |
+  | large/05_function_zoo | 55.6 | 119.3 | 87.6 | 347 |
+
+  The optimization: single-pass `claim` in `cst.gleam` replaces the per-child
+  double `list.filter`, with an early stop once token starts pass the span end
+  (starts are non-decreasing). ~1.4-1.75x on BEAM, ~2.5-2.9x on JS. The 30/30
+  round-trip kill gate still passes on both targets: losslessness is
+  independent of nesting, and any exact tiling passes.
+
+  **W1.3 verdict against the 100 ms/iter budget (a construct, recorded here):
+  LEARN, not kill.** BEAM passes every large program (max 72.1 ms). JS passes
+  the two shallow programs (02_record 43.2, 04_big_list 47.7) and fails the
+  three deep ones (01_chain 134.6, 03_tower 122.5, 05_function_zoo 119.3).
+  Per-keystroke use is viable with a debounce >= 150 ms on the large tier;
+  typical corpus programs (< 3 KB) sit far inside the budget. Recorded as
+  unmeasured: the full LSP tick adds inference (`gleam_analysis`) on top, which
+  may dominate — W1.2 measures the end-to-end tick before the editor claims
+  per-keystroke latency. A regression ceiling (`full_pipeline_ceiling_us =
+  250_000`, ~2x the measured JS worst case) is asserted in the perf test, so a
+  build regression fails a test instead of slowing the editor.
 - **W1.4** structural selection: `eyg/selectParent`, `eyg/selectChild`,
   `eyg/expandSelection` (expand/shrink a selection up/down the CST). Gate:
   property tests on the corpus — select-to-root then shrink back is the
@@ -212,3 +242,14 @@ starts (PLAN.md §5).
   is not installed on this host, so the adapter demonstration uses the
   headless-adapter-test path. M2 = selection property tests (W2.1) +
   transformation surface (W2.2) + demonstration (W2.3).
+- 2026-12-15, delegate (weave-m1, W1.3 measurement): CST build optimization
+  + per-keystroke budget measured; verdict **LEARN** (numbers and the
+  debounce verdict in W1.3 above). Single-pass `claim` in `cst.gleam`
+  (replaces the per-child double filter); perf probes committed
+  (`perf_clock.gleam`, `perf_ffi.mjs`, `edit_perf_test.gleam`, regression
+  ceiling asserted). 30/30 kill gate still passes both targets; 205 tests;
+  `bin/agent/gate.sh gleam_parser` PASS (beam + javascript) and the EYG
+  suite green (158 passed) in the same run. Toolchain traps hit and fixed:
+  this Gleam version has no parenthesized grouping (`let x = (a + b)` is a
+  syntax error - group with `{ }` or split into steps), and a line starting
+  with `(` is read as a continuation of the line above.
