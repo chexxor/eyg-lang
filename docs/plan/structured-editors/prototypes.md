@@ -184,3 +184,40 @@ the source rates its cost highest. The operator picks any two.
   lever.md/weave.md/lattice.md pattern (work items, signals, gates, Review);
   the M0 depth contract comes from D5; the kill signals are the source doc's
   own cost notes turned into falsifiable questions.
+
+- 2026-12-15, delegate (P0.4 executed, task `next-two-editors-m0`):
+  tile-based hybrid prototype built at M0 depth as `packages/tiles/`
+  (javascript target; deps gleam_stdlib + the in-repo eyg_parser only - no new
+  external dependency; registered in CONTRIBUTING.md's javascript list). The
+  document is text partitioned into delimiter-group tiles (shards inside,
+  nested tiles inside those); `scan` runs over the lexer's token stream and is
+  TOTAL - text with unmatched delimiters is not rejected, its openers are
+  recorded as `Opener`s and stray closers as `Mismatch`es (the tile paradigm's
+  incomplete state, the analogue of the typed holes' `Todo`); `replace_content`
+  + `regroup` are the edit, `check_partition` the partition invariant, and
+  `locality` the preservation guarantee. The CST is reused as a datum only
+  (the corpus sweep asserts every program is CST-representable) - the tile
+  layer does not need it, and an edited document need not parse for the tile
+  layer to say something true.
+  **Kill signal: SURVIVES.** Evidence over the 32-program corpus text snapshot
+  (`generate/corpus_text_snapshot.sh`): every program scans to a valid,
+  clean partition and is CST-parseable; 2856 no-op tile edits (every tile of
+  every program, shard replaced by its own bytes) regroup to the byte-exact
+  original document; 2856 length-change edits (shard + one byte) regroup to a
+  valid partition with locality preserved - every untouched tile still there
+  at its own span (before the edit) or shifted span (after). Gate:
+  `bin/agent/gate.sh tiles` PASS (pass=2 fail=0, 93s). Demos: a record-literal
+  shard edit on small/04 (before/after tile text), and the incomplete state on
+  small/01 with one closer deleted (openers name the position).
+  Three findings recorded, each caught by the tests before commit: (1) the
+  first scan duplicated the parent on the stack when closing a nested group
+  (`[grow(parent, tile), ..rest]` re-added the parent already at rest's head),
+  which broke nesting and duplicated openers - fixed to consume the parent;
+  (2) a mismatched closer now consumes the innermost group instead of leaving
+  a phantom opener behind; (3) `locality` was O(old x new) per edit - quadratic
+  per program on the 1211-tile tower - and mis-shifted tiles before the edited
+  region; rewritten as a single forward merge walk (expected spans are
+  non-decreasing for any delta, so one cursor suffices), which also fixed the
+  suite's runtime from >400 s (timeout) to 72 s. The scan bug and the locality
+  bug are why the corpus sweep exists: both passed the hand-built unit tests
+  and failed only at corpus scale.

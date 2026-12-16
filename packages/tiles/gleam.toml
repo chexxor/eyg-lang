@@ -1,0 +1,13 @@
+name = "tiles"
+version = "0.0.0"
+target = "javascript"
+
+description = "Tile-based hybrid editor prototype: the document is text partitioned into delimiter-group tiles with shards inside; an edit replaces text and regrouping rescans the whole document (docs/plan/structured-editors/prototypes.md P0.4)."
+licences = ["Apache-2.0"]
+
+[dependencies]
+gleam_stdlib = ">= 0.44.0 and < 2.0.0"
+eyg_parser = { path = "../gleam_parser" }
+
+[dev-dependencies]
+gleeunit = ">= 1.0.0 and < 2.0.0"
