@@ -23,6 +23,13 @@ constraint: "Weave stays host-editor-based (not browser)").
 - **M2** (task `weave-m2`, added at plan-revision, PLAN.md D5): selection
   property tests across hosts + transformation surface. Learn-or-kill: *does
   expand-shrink satisfy "up then down = identity" as a property test?*
+- **M3** (planned 2026-12-16, **operator review pending** — O5, PLAN.md §8.1):
+  command-surface expansion digesting
+  `.ai-work/structured-editors/weave-research-notes.md`: the 10-command floor,
+  the chain tier (`insertMember`/`removeMember`), one effects semantic command,
+  the imports file tier, and the HUD as one transform table rendered three
+  ways. Plan below; **no M3 work item starts before the operator reviews it**
+  (PLAN.md §4 — scope-changing revisions go to the operator).
 
 Out of scope (PLAN.md D5, source §"weave"): Emacs/Neovim adapters, dependency
 analysis, structural clipboard beyond cut/copy/paste — M4. The transformation
@@ -215,6 +222,223 @@ hold at 100%, weave stops and reports (the named kill gate in the goal).
   plus observed output (PLAN.md D6).
 - M2 gates: `bin/agent/gate.sh <pkg>` PASS; `bin/agent/audit.sh` exit 0;
   Review entry + findings updated.
+
+## M3 work items (planned 2026-12-16 — operator review pending, O5)
+
+Source: `.ai-work/structured-editors/weave-research-notes.md` (research agent,
+2026-12-16; operator request: "Please digest and add/update the docs and
+project plan for that Weave implementation"). This section is the digest and a
+plan, not a scope change in force. The trigger to start any item below is the
+operator's review (PLAN.md §4; O5 in PLAN.md §8.1).
+
+**The floor, and why it is small.** Verified against this repo's `gleam_ir`
+(2026-12-16, `packages/gleam_ir/src/eyg/ir/tree.gleam`): the `Expression` type
+has 18 constructors and exactly three carry children — `Lambda(label, body)`,
+`Apply(func, argument)`, `Let(label, definition, body)`. `Extend`, `Select`,
+`Overwrite`, `Tag`, `Case`, `Perform`, `Handle` carry a label; `Variable`,
+`Binary`, `Integer`, `String`, `Tail`, `Cons`, `Vacant`, `Empty`, `NoCases`,
+`Builtin`, `Reference` are leaves. So there is no generic tree surgery to
+support: three shapes cover the language. And `Vacant` is a legal expression
+in any slot, so one `clear` command is always valid everywhere, and
+"insert" is "wrap, then leave one child vacant". The research agent's revised
+floor is **10 entries** (its two parts count slightly differently — §1 lands
+at 8 node/chain commands, the coverage part adds the handler command and the
+file-tier provider; the plan binds the set below, not the count).
+
+| # | command | semantics | note |
+|---|---|---|---|
+| 1 | `selectNode` (keep) | expand selection to the innermost node containing the cursor | the targeting primitive; everything else needs it |
+| 2 | expand / shrink | via the host's `registerSelectionRangeProvider`, not a server command | **replaces the hand-rolled `expandSelection`** — one provider function gives expand *and* shrink plus multi-cursor; the built-in keys already exist |
+| 3 | `clear` | replace the selected node with `Vacant` | always legal (Vacant fits any slot); the current commands are all monotonic — nothing removes or repairs. The single highest-value addition. `apply(f, arg)` clears to `Vacant`, never to `f` (silently dropping an argument changes arity and the type error lands somewhere confusing); `let`/`lambda` offer "unwrap → body" as a secondary |
+| 4 | `wrap` (kind picker) | `lambda` / `let` / `apply` / `match`, chosen from a quick-pick | one command, N kinds — one hotkey, not four; prefill the kinds that make the hole type-check, from the type shadow. `match` is an insert-into-an-`Apply`-chain, not a new shape (`Case` is a leaf; an arm is an apply spine) |
+| 5 | `insertSibling` | insert `Vacant` as a sibling at the current level | the most frequent edit in EYG (blocks are sequences of `let`s). One rule to property-test: **insert at the position implied by screen order, not tree order** (a block is nested `Let`s; `user.name` is `Apply(Select("name"), Variable("user"))` — the mismatch is the documented cause of ambiguity in structural editors) |
+| 6 | `moveUp` / `moveDown` | reorder among siblings | needs dependency awareness (only reorder independent bindings); deferrable — reorder is the one command users tolerate doing by cut/paste |
+| 7 | `insertMember` | insert a member of the innermost **chain**: `cons`/`empty` (list), `extend`/`empty` (record), `case`/`no_cases` (match), nested `apply` spines (arguments) | the generic version of "add a field", "add an element", "add a match arm", "add an argument". Without these, the most common edit in the language has no command. Dispatch on the kind of the innermost chain around the selection |
+| 8 | `removeMember` | remove a chain member | the inverse of 7; the repair half of the chain tier |
+| 9 | `install-handler` | install a handler for an unhandled effect, sourced from the enclosing function's inferred type | the **only semantic command** the effects surface needs (see W3.8); `handle` returns a function, so `handle E(h)(init)` is ordinary application over an apply spine |
+| 10 | file tier: `DefinitionProvider` on import paths + add-import-at-vacant snippet | click the import path → open the target; insert `let x = import "…"` at a `Vacant` as a snippet | file-level, not node transforms; different undo scope. Do **not** unify with the node/chain tiers. "Move file and update importers" is a later workspace refactor |
+
+The test for whether a construct needs a command is not "is it in the surface
+language?" but: *can I express this edit as select a node, then apply one of
+the shapes?* If yes, no new command. If I need to know which chain I'm in, it's
+a member command. If I need to know about *another file*, it's not a structural
+command at all.
+
+### W3.1 retire the hand-rolled expand, adopt the host's expand/shrink
+
+`registerSelectionRangeProvider` is the documented contract between extensions
+and the editor's Expand/Shrink Selection feature: return a hierarchy of ranges
+per position (each contained by its parent), built from the CST node spans once;
+both directions and multi-cursor fall out. The server's `eyg/expandSelection`
+request stays (the headless hosts use it), but the adapter stops contributing a
+keybinding command that duplicates the built-in. Gate: the built-in expand/shrink
+keys work on a corpus file; no custom expand keybinding remains in
+`package.json`.
+
+### W3.2 `clear` (replace with `Vacant`)
+
+The repair half. Per-node-kind semantics are in the table above; the rule is
+that `clear` is never refused for shape reasons (Vacant fits any slot) — only
+for the reserved-name rule (F4) if a name is involved. Gate: `clear` on one
+node of every corpus program yields a document that passes the M0 contract
+(parse + lossless render), and the type shadow reports what the hole requires.
+
+### W3.3 `wrap` as one command with a kind picker
+
+Generalizes the four shipped `eyg.wrap*`/`eyg.abstract` commands into one
+`eyg/wrap` request with a `kind` argument; the adapter offers a quick-pick
+ordered by the type shadow. `let` kind leaves a second hole (`let _ = ?`),
+which is what makes hole navigation (#next, the notes' first "beyond the floor"
+command) necessary rather than nice. Gate: the W2.3 stdio demo re-run through
+the single request, plus the kind picker's ordering asserted against the type
+shadow.
+
+### W3.4 `insertSibling` + the four property invariants
+
+Before command #7 lands, the notes' four invariants are property-tested over
+the corpus (cheap; they catch the class of bug that killed EYG's earlier
+editors):
+
+1. `shrink(expand(sel)) == sel` — for every node in a corpus, both directions.
+2. `expand` from any leaf terminates at the file root and never returns a
+   non-containing range.
+3. `clear` then `expand` lands on the same node (holes are nodes, not gaps).
+4. After every command, the document still parses and the selection is inside
+   exactly one node.
+
+Invariant 1 is the W1.4 anchored round trip restated at command level (the
+span-degradation finding stands: anchored, not per-node own-start); 2–4 are
+new. Gate: all four hold over all 32 programs; recorded like the W1.4 suite.
+
+### W3.5 chain tier: `insertMember` / `removeMember`
+
+One command pair, dispatching on the innermost chain kind (`cons`/`extend`/
+`case`/apply spine). Renaming a field is **not** a command: `extend`/`select`/
+`overwrite` carry a label, so a field rename is ordinary text editing on the
+label. Learn-or-kill signal for the chain tier: *does one dispatch rule cover
+every chain shape in the corpus?* — measurable by enumerating the corpus's
+chain nodes and asserting the dispatch resolves each. Gate: the M0 contract per
+result (refuse rather than guess — principle 5), plus the dispatch-coverage
+measurement recorded.
+
+### W3.6 `moveUp` / `moveDown` (deferrable)
+
+Dependency-aware sibling reorder: only independent bindings may swap (the
+dependency analysis the notes defer for copy/paste is the same one). Ship 1–8
+without it if time-constrained; recorded as deferrable, not forgotten.
+
+### W3.7 HUD: one transform table, three renderers
+
+```
+applicable(node) -> [ { id, title, keybinding?, enabled, reason? } ]
+```
+
+- **Code actions** (`CodeActionProvider`, `CodeActionKind.Refactor`, `Ctrl+.`)
+  — the canonical "what can I do here" menu; this *is* the HUD, and it is where
+  the `wrap` kind picker and the effect picker naturally belong.
+- **Keybindings** — entries with a `keybinding` field, bound to the same ids.
+- **Inlay-hint label parts with `command`** — the always-on affordance strip
+  for the top 2–3 actions.
+
+If a command exists in only one of the three, it's a bug: either it's
+undiscoverable, or it's unaccelerated. Three details that decide whether it
+feels good: (1) gate everything on a `setContext('eyg.nodeMode')` flag — the
+selection-exactly-matches-a-node-span predicate `selectNode` already uses —
+with `when` clauses on decorations, hints, keybindings and menu contributions;
+(2) **always offer a baseline action** (`select parent` is perfect) or the
+lightbulb disappears and the feature learns to be unreliable; (3) re-publish on
+selection change, debounced ~100 ms, never during a drag. Two to avoid: do not
+stack the HUD on the same line as the type shadows (they collide; put the HUD
+at the end of the node's span or move type shadows into the decoration layer);
+do not make the HUD status-bar-only (ambient count, never the menu). Gate: a
+headless adapter test that, for a sampled node of every corpus program, the
+three renderers offer the same set.
+
+### W3.8 effects: zero structural commands, one semantic command, two diagnostics
+
+Verified in this repo's IR: `Perform(label)` and `Handle(label)` are leaves;
+`handle` returns a function, so installing a handler is bulk `apply` over an
+apply spine — `wrap` and `insertMember` already cover every structural move.
+What effects need is semantic assistance:
+
+- **effect-name picker**: "wrap in perform" lists the effect labels the type
+  checker knows in scope, pre-filling the argument from the expected type — a
+  completion-shaped action, not a transform.
+- **`install-handler`** (command #9): given a selection inside a function's
+  body, offer "install handler for `Log`" where `Log` comes from the unhandled
+effects in the enclosing function's inferred type. One `handle` installs one
+effect label; handling multiple effects is N nested wraps and the nesting order
+matters when handlers share state — recorded, not hidden. Handling changes the
+type (the effect row shrinks); the type shadow should show the change *before*
+the user commits — the differentiator.
+- **two diagnostics the compiler won't give you**: `perform` at module top level
+  is a bug (modules are pure; it fails with `unhandled effect` at the import);
+  `handle` in the wrong position produces a type error far from the edit —
+  localise it, and let the type shadow say "this handler does not cover `Log`,
+  which is still performed here".
+
+Gate: the install-handler command produces a document whose effect row shrank
+(asserted via the checker), and the two diagnostics fire on hand-built broken
+programs.
+
+### W3.9 imports: the file tier
+
+Verified in this repo: `import` is not an IR expression constructor — the
+parser resolves it to a `Reference` leaf, and the path must be a string literal
+resolved relative to the source file. Consequences for the extension:
+
+| concern | tier | what to do |
+|---|---|---|
+| resolve an import path | file | `DefinitionProvider`: click the path → open the target. Cheapest high-value feature available |
+| add an import | file | snippet at a `Vacant`: `let x = import "…"` — not a tree command |
+| non-string-literal path | file | the parser already blames it; surface the parser's words |
+| `import` in a shared/published module | file | diagnostic: published modules have no source directory; imports fail for them |
+| rename/move a file | workspace | "move file and update importers" — later, not M3 |
+
+Do not unify the file tier with the node/chain tiers: different undo scopes,
+different dependency analyses, different failure modes.
+
+### Explicitly NOT in M3 (the notes' own exclusions)
+
+- **Structural copy/paste** — real but not floor; paste needs scope/capture
+  checking, which is the dependency analysis `moveUp`/`moveDown` wants anyway;
+  build it once, then both.
+- **Rename** — the text editor and inlay hints already do it; don't fight them.
+- **Split/join, extract-to-let, case-split** — compositions of the floor
+  (extract-to-let *is* the shipped `abstract`; extract = wrap-in-let + clear on
+  the original). Add them as macros only after users complain about the
+  keystrokes; each is otherwise a second implementation of something shipped.
+- **Beyond the floor** (the notes' next four, sequenced after M3): `nextHole`/
+  `prevHole` (wrapping creates holes faster than you can fill them),
+  `selectSibling` (expand is only vertical), structural copy/paste, `showContext`
+  (the breadcrumb — folded into W3.7's decoration layer).
+
+### Substrate decision (recorded, to be confirmed at review)
+
+The floor continues in `gleam_parser`'s `transform.gleam` (text surgery over
+the M0 CST, the W2.2 substrate): losslessness is enforced per result by the M0
+contract, and no new dependency edge appears. The research notes' alternative —
+vendor `morph` for the analysis-aware insert family (`insert_variable`,
+`make_record`, `make_case`, ...) — is *already half-wired*: `morph` is a
+`gleam_cli` dependency (`gleam.toml`) and the CLI TUI binds the family
+(`tui/state.gleam`: `v` insert_variable, `c` call_function, `r` create_record,
+`m` insert_case, ...). If a member/insert command needs a *well-typed* slot
+rather than a `Vacant` slot, the morph family is the backing — but bridging
+weave's text document to a morph buffer is new work. Recommendation: ship the
+floor on `transform.gleam` with `Vacant` slots; take in the morph family only
+for commands that need analysis. Whichever path: **no new `gleam.toml`
+dependency** (PLAN.md §3 escalation rule), because morph is already a
+`gleam_cli` dependency.
+
+### M3 gates (all items)
+
+`bin/agent/gate.sh <pkg>` PASS for every touched package on every target it
+supports; `bin/agent/audit.sh` exit 0; the four invariants (W3.4) and the
+chain-dispatch coverage (W3.5) recorded like the W1.4 suite; a stdio demo per
+new command family (the W2.3 pattern: the adapter's own modules against the
+real server, exact expected text, refusals reported not applied); Review entry
++ status board updated. `eyg_packages/` untouched, so `entry.eyg` is not the
+changed-surface gate.
 
 ## Pitfalls checklist (source §weave) — honoured, checked at close
 
@@ -687,3 +911,52 @@ starts (PLAN.md §5).
   caps in the corpus transform property (medium+realistic 8 paths, large 2)
   are a re-parse cost bound, not a coverage doubt - every result that IS
   produced holds the M0 contract.
+- 2026-12-16, delegate (M3 plan, digest of the research notes; operator
+  request: "Please digest and add/update the docs and project plan for that
+  Weave implementation"): **M3 section added; no code, operator review
+  pending (O5).** The research agent's notes
+  (`.ai-work/structured-editors/weave-research-notes.md`, two parts: the
+  command-floor analysis and the coverage/effects/imports/HUD analysis) are
+  digested into the M3 work items above. What the digest changed and why:
+
+  - **The IR-shape claims were re-verified against this tree before being
+    written into the plan** (the notes cite the published `eyg_ir` 3.2.0
+    hexdocs): `gleam_ir`'s `Expression` has 18 constructors, exactly three
+    carry children (`Lambda`, `Apply`, `Let`), and `Extend`/`Select`/
+    `Overwrite`/`Tag`/`Case`/`Perform`/`Handle` carry labels - the notes hold.
+    One nuance the notes get right and this repo makes explicit: `Perform` and
+    `Handle` are leaves, which is why the effects surface needs zero structural
+    commands.
+  - **The notes' command count is recorded as a set, not a number**: part 1
+    lands at 8 (3 current, minus the duplicated expand, plus clear/wrap/
+    insertSibling/move/insertMember/removeMember), the coverage part says 10
+    (counting expand and shrink separately, plus the handler command and the
+    file-tier provider). The plan binds the 10-row table; the discrepancy is
+    arithmetic in the notes, not a scope question.
+  - **`registerSelectionRangeProvider` replaces the hand-rolled
+    `expandSelection` keybinding** (W3.1): the server keeps the request (the
+    headless hosts use it), the adapter drops the duplicate command. This is
+    the one *deletion* in the plan - the notes' opening move, kept.
+  - **Substrate recorded, not assumed** (W3 substrate decision): the floor
+    continues in `gleam_parser/transform.gleam` (the W2.2 substrate, M0
+    contract per result, no new dependency); the morph analysis-aware insert
+    family is already a `gleam_cli` dependency and already bound in the CLI
+    TUI (`tui/state.gleam`), so it is the backing for any command that needs a
+    *well-typed* slot rather than a `Vacant` one - but the text-to-morph-buffer
+    bridge is new work, so the recommendation is floor-first. No new
+    `gleam.toml` dependency on any path (PLAN.md §3).
+  - **Cross-references that keep the plan honest**: extract-to-let is the
+    already-shipped `abstract` (the notes list it as a future composition); the
+    `split` gap recorded at W2.2 stays a gap; the span-degradation finding
+    (W1.4) constrains invariant 1 (anchored, not per-node own-start); the
+    W2.3 stdio-demo pattern is the gate shape for every new command family.
+  - **Not in the plan, on the notes' own authority**: structural copy/paste
+    (needs the capture check), rename (the text editor does it),
+    split/join/case-split (compositions; macros later). The notes' "next four"
+    (nextHole/prevHole, selectSibling, structural copy, showContext) are
+    sequenced after M3, with showContext folded into W3.7's decoration layer.
+
+  This entry is the plan's Review record for the digest; the M3 items start
+  only on the operator's review of O5 (PLAN.md §8.1). `commands.md` gained the
+  matching "planned expansion" section; PLAN.md gained O5 and a status-board
+  note.

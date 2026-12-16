@@ -45,7 +45,36 @@ records the corrected wording.
 `make_open_case`, `perform`, `insert_builtin`, `insert_named_reference`.
 These take the current analysis so the inserted node is well-typed — the
 editors must keep analysis fresh after edits (morph's buffer rule: edits clear
-analysis, navigation keeps it).
+analysis, navigation keeps it). The CLI TUI binds the family today
+(`packages/gleam_cli/src/eyg/cli/tui/state.gleam`: `v` insert_variable,
+`c` call_function, `r` create_record, `m` insert_case, ...); none of the three
+structured editors binds it at M0–M2 depth.
+
+## Planned expansion (weave M3 — pending operator review, O5)
+
+The plan of record is `weave.md` §"M3 work items"; this section records only
+the vocabulary delta. The research digest (2026-12-16) adds:
+
+| command | tier | semantics |
+|---|---|---|
+| `clear` | node | replace the selected node with `Vacant` — always legal (Vacant fits any slot); the repair half of a monotonic surface |
+| `wrap` (kind picker) | node | one command, kinds `lambda`/`let`/`apply`/`match`, ordered by the type shadow; generalizes the shipped `wrap`/`abstract` requests |
+| `insertSibling` | node | insert `Vacant` at the screen-order position (not tree order) among siblings |
+| `moveUp` / `moveDown` | node | dependency-aware sibling reorder; deferrable |
+| `insertMember` / `removeMember` | chain | dispatch on the innermost chain kind — `cons`/`empty` (list), `extend`/`empty` (record), `case`/`no_cases` (match), nested `apply` spines (arguments); the generic "add/remove a field, element, arm, argument" |
+| `install-handler` | semantic | install a handler for an unhandled effect sourced from the enclosing function's inferred type; the only effects command (`perform`/`handle` are IR leaves, so effects need zero structural commands) |
+| import resolution / add-import snippet | file | `DefinitionProvider` on import paths; snippet at a `Vacant` — file tier, never unified with the node/chain tiers (different undo scopes) |
+
+Two host-binding consequences, recorded here because this document owns
+bindings: expand/shrink moves to the host's `registerSelectionRangeProvider`
+(the hand-rolled `expandSelection` command is retired from the adapter; the
+server keeps the request for headless hosts), and the HUD is one
+`applicable(node)` transform table rendered three ways — CodeActionProvider
+(canonical), keybindings, inlay-hint label parts. A field rename is not a
+command: `extend`/`select`/`overwrite` carry a label, so it is ordinary text
+editing. Commands explicitly not added: structural copy/paste (needs the
+capture check), rename (the text editor does it), split/join/case-split
+(compositions — `abstract` already is extract-to-let).
 
 ## Host bindings
 
