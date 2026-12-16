@@ -68,3 +68,7 @@ records the move (`notes/porting-modula-world-model.md`) stays local to `error-r
 - 2026-12-15 — `gleam format` (1.19.2) line-wraps a leading `not` onto its own line and the parser
   then reads `not` as an unknown variable; spell negation with a `case` (recorded in lattice.md).
   verify: `grep -q 'fn negates' packages/lattice/test/lattice/app_test.gleam`
+
+- 2026-12-16 — `git stash` on a clean tree is a no-op, but a following `git stash pop` pops an OLD
+  unrelated stash (this worktree popped the 2026-12-14 externs rescue); recover with `git reset --hard HEAD`.
+  Never stash pop to test - `mv` untracked files aside. verify: `git stash list | grep -q 'rescue: mystery worktree state'`
